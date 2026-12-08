@@ -1,4 +1,4 @@
-"""Builds app/ui/i18n-data.js from the (pt, en, es) rows below.
+r"""Builds app/ui/i18n-data.js from the (pt, en, es) rows below.
 
 Run from the project folder: .venv\Scripts\python.exe -I tools/gen_i18n.py app/ui/i18n-data.js
 """
@@ -116,11 +116,11 @@ S = [
     ("Árvore de Natal", "Christmas tree", "Árbol de Navidad"),
     ("Pinheiro ao lado da hora", "Pine tree next to the time", "Pino al lado de la hora"),
     ("Xadrez", "Checkers", "Cuadros"),
-    ("Fundo quadriculado", "Checkered background", "Fondo cuadriculado"),
+    ("Faixas xadrez em cima e embaixo", "Checkered bands above and below", "Franjas de cuadros arriba y abajo"),
     ("Cor sólida", "Solid color", "Color sólido"),
-    ("Só a hora, na sua cor", "Just the time, in your color", "Solo la hora, en tu color"),
+    ("Fundo na sua cor, números pretos", "Background in your color, black digits", "Fondo en tu color, números negros"),
     ("Ampulheta", "Hourglass", "Reloj de arena"),
-    ("Areia caindo", "Falling sand", "Arena cayendo"),
+    ("Ampulheta ao lado da hora", "Hourglass next to the time", "Reloj de arena al lado de la hora"),
     ("Despertador", "Alarm clock", "Despertador"),
     ("Relógio de sino", "Bell clock", "Reloj de campana"),
     ("Contornos", "Outlines", "Contornos"),
@@ -371,6 +371,8 @@ S = [
     ("Relógio, texto, efeitos, lâmpada e desenhos ficam com as cores fiéis", "Clock, text, effects, lamp and drawings keep true colors", "Reloj, texto, efectos, lámpara y dibujos mantienen los colores fieles"),
     ("Sem ela os tons médios saem claros demais e o laranja vira amarelo", "Without it mid tones come out too light and orange turns yellow", "Sin ella los tonos medios salen demasiado claros y el naranja se vuelve amarillo"),
     ("Cores da tela", "Display colors", "Colores de la pantalla"),
+    ("Força da correção", "Correction strength", "Fuerza de la corrección"),
+    ("Se as cores ainda parecem lavadas na tela, aumente. Se ficam escuras demais, diminua. O padrão é 2,2.", "If colors still look washed out on the display, raise it. If they get too dark, lower it. The default is 2.2.", "Si los colores todavía se ven lavados en la pantalla, súbela. Si quedan demasiado oscuros, bájala. El valor por defecto es 2,2."),
     ("Valem para todos os GIFs, desenhos e modos. Mudar reenvia os GIFs no próximo Enviar playlist.", "They apply to every GIF, drawing and mode. Changing them resends the GIFs on the next Send playlist.", "Se aplican a todos los GIFs, dibujos y modos. Cambiarlos reenvía los GIFs en el próximo Enviar playlist."),
     ("Brilho, contraste, saturação e correção para LED valem para a tela toda. O brilho fica no topo, e o resto no botão da tela.", "Brightness, contrast, saturation and LED correction apply to the whole display. Brightness is at the top, the rest is under the display button.", "El brillo, el contraste, la saturación y la corrección para LED se aplican a toda la pantalla. El brillo está arriba y lo demás en el botón de la pantalla."),
     ("Brilho da tela", "Display brightness", "Brillo de la pantalla"),
@@ -461,7 +463,7 @@ P = [
     (r"^(.+) está na biblioteca\. Arraste para a playlist\.$", "$1 is in the library. Drag it to the playlist.", "$1 está en la biblioteca. Arrástralo a la playlist."),
     (r"^(.+) salvo na biblioteca$", "$1 saved to the library", "$1 guardado en la biblioteca"),
     (r"^(.+), noite$", "$1, night", "$1, de noche"),
-    (r"^Atualizado às (\d{1,2}:\d{2})$", "Updated at $1", "Actualizado a las $1"),
+    (r"^Atualizado às (.+)$", "Updated at $1", "Actualizado a las $1"),
     (r"^Ao vivo · (\d+)$", "Live · $1", "En vivo · $1"),
     (r"^Cena (\d+)$", "Scene $1", "Escena $1"),
     (r"^Modo noturno: (\d+)% das (\d{1,2}:\d{2}) às (\d{1,2}:\d{2})$", "Night mode: $1% from $2 to $3", "Modo nocturno: $1% de $2 a $3"),

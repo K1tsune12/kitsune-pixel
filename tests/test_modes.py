@@ -97,6 +97,13 @@ def test_led_correction_darkens_mode_colors(api):
     assert api._library.settings["lamp"] == "#808080"
 
 
+def test_led_correction_turns_off_nearly_dark_channels():
+    assert modes.led_color((255, 122, 26), 2.2) == (255, 50, 0)  # orange stays orange, without a blue tint
+    assert modes.led_color((255, 255, 255), 2.2) == (255, 255, 255)
+    assert modes.led_color((0, 0, 0), 2.2) == (0, 0, 0)
+    assert modes.led_color((255, 122, 26), 1.0) == (255, 122, 26)
+
+
 def test_text_is_cleaned_and_remembered(api):
     api.show_text({"text": "  oi   raposa ", "mode": 99, "speed": 1, "colorMode": -3, "color": "zzz"})
     path, args, kwargs = calls(api)[-1]

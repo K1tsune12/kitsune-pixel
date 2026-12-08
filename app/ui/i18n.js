@@ -126,7 +126,15 @@
     observe();
   }
 
-  window.KPI18n = { use, t, get lang() { return lang; } };
+  // dates and times as each language writes them: 08/12 in Portuguese and Spanish, 12/08 in English
+  const LOCALES = { "pt-BR": "pt-BR", en: "en-US", es: "es-ES" };
+  const pad = (n) => String(n).padStart(2, "0");
+  const locale = () => LOCALES[lang] || "pt-BR";
+  const dayMonth = (d) => (lang === "en" ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`);
+  const time = (d, hour24 = true) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: !hour24 });
+  const stamp = (d, hour24 = true) => `${dayMonth(d)} ${time(d, hour24)}`;
+
+  window.KPI18n = { use, t, locale, dayMonth, time, stamp, get lang() { return lang; } };
 
   // the last language, at once, so the page does not flash Portuguese while the settings load
   let saved = null;

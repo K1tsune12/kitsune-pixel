@@ -213,3 +213,10 @@ def test_fox_timer_and_saved_animation(setup):
     assert api._library.get(item["id"])["name"] == "Efeito: Arco-íris" and item["params"]["resample"] == "pixel"
     with pytest.raises(Exception, match="inválid"):
         api.save_animation("x", frames, [100], 32, 32)
+
+
+def test_fox_clock_date_order_follows_the_language():
+    when = dt.datetime(2026, 12, 8, 9, 5)
+    day_first, _ = live.fox_clock_frames(when, date=True)
+    month_first, _ = live.fox_clock_frames(when, date=True, month_first=True)
+    assert day_first[0].tobytes() != month_first[0].tobytes()

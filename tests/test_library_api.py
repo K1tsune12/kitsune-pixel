@@ -172,3 +172,11 @@ def test_color_settings_belong_to_the_display(api):
     assert used["saturation"] == 2.0 and used["gamma"] == 1.0
     _, after = api._library.output(a)
     assert after != before  # the GIF is drawn again, so the next sync sends it again
+
+
+def test_led_correction_strength(api):
+    assert api._gamma() == 2.2
+    assert api.set_setting("ledGamma", 9)["ledGamma"] == 3.0
+    assert api._gamma() == 3.0 and api._library.effective({})["gamma"] == 3.0
+    api.set_setting("ledCorrection", False)
+    assert api._gamma() == 1.0

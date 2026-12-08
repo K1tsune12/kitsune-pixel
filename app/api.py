@@ -167,12 +167,14 @@ class Api:
     def set_setting(self, key: str, value):
         allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool, "language": str,
                    "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool,
-                   "screenContrast": float, "screenSaturation": float}
+                   "screenContrast": float, "screenSaturation": float, "ledGamma": float}
         if key not in allowed:
             raise UserError(f"Configuração desconhecida: {key}")
         value = allowed[key](value)
         if key in ("screenContrast", "screenSaturation"):
             value = round(min(2.0, max(0.0, value)), 2)
+        if key == "ledGamma":
+            value = round(min(3.0, max(1.2, value)), 2)
         if key == "language":
             if value not in desktop.LANGUAGES:
                 raise UserError(f"Idioma desconhecido: {value}")
@@ -449,7 +451,7 @@ class Api:
     # ---------- built-in modes ----------
 
     def _gamma(self) -> float:
-        return 2.2 if self._library.settings.get("ledCorrection", True) else 1.0
+        return self._library.led_gamma()
 
     def _remember(self, key: str, value) -> None:
         self._library.settings[key] = value

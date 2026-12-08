@@ -87,10 +87,17 @@ def parse_hex(value, default=(255, 255, 255)) -> tuple[int, int, int]:
 
 
 def led_color(rgb: tuple[int, int, int], gamma: float) -> tuple[int, int, int]:
-    """The same LED correction the GIFs get, for colors the device draws itself."""
+    """
+    The same LED correction the GIFs get, for colors the device draws itself.
+
+    A channel the correction leaves almost dark is turned off: at low brightness the display seems to light
+    it at its smallest step anyway, which tints an orange pink.
+    """
     if gamma <= 1.01:
         return rgb
-    return tuple(round(255 * (c / 255) ** gamma) for c in rgb)
+    out = [round(255 * (c / 255) ** gamma) for c in rgb]
+    top = max(out)
+    return tuple(0 if c < top * 0.04 else c for c in out)
 
 
 def clean_text(text) -> str:

@@ -12,9 +12,9 @@
   const CLOCKS = [
     ["Contorno arco-íris", "Moldura colorida que gira"],
     ["Árvore de Natal", "Pinheiro ao lado da hora"],
-    ["Xadrez", "Fundo quadriculado"],
-    ["Cor sólida", "Só a hora, na sua cor"],
-    ["Ampulheta", "Areia caindo"],
+    ["Xadrez", "Faixas xadrez em cima e embaixo"],
+    ["Cor sólida", "Fundo na sua cor, números pretos"],
+    ["Ampulheta", "Ampulheta ao lado da hora"],
     ["Despertador", "Relógio de sino"],
     ["Contornos", "Linhas finas em volta"],
     ["Cantos RGB", "Cores nos cantos"],
@@ -126,6 +126,10 @@
     9: ["111", "101", "111", "001", "111"], "/": ["001", "001", "010", "100", "100"],
   };
 
+  const tr = (text) => (window.KPI18n ? KPI18n.t(text) : text);
+  const dayMonth = (d) => (window.KPI18n ? KPI18n.dayMonth(d) : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`);
+  const hour24 = () => (M.clock ? M.clock.hour24 !== false : true);
+
   function buffer(w, h) { return new Uint8ClampedArray(w * h * 3); }
   function put(buf, w, h, x, y, c) {
     if (x < 0 || y < 0 || x >= w || y >= h) return;
@@ -136,6 +140,108 @@
     rows.forEach((row, ry) => [...row].forEach((bit, rx) => {
       if (bit === "1") for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) put(buf, w, h, x + rx * scale + sx, y + ry * scale + sy, c);
     }));
+  }
+
+  // ---------- the clock styles as the 32x32 display draws them (read from photos of the device) ----------
+
+  const rows = (s) => s.trim().split(/\s+/);
+  const F35 = {
+    0: rows("111 101 101 101 111"), 1: rows("010 110 010 010 111"), 2: rows("111 001 111 100 111"),
+    3: rows("111 001 111 001 111"), 4: rows("101 101 111 001 001"), 5: rows("111 100 111 001 111"),
+    6: rows("111 100 111 101 111"), 7: rows("111 001 001 001 001"), 8: rows("111 101 111 101 111"),
+    9: rows("111 101 111 001 111"),
+  };
+  const F45 = {
+    0: rows("1111 1001 1001 1001 1111"), 1: rows("0010 0110 0010 0010 0111"), 2: rows("1111 0001 1111 1000 1111"),
+    3: rows("1111 0001 0111 0001 1111"), 4: rows("1001 1001 1111 0001 0001"), 5: rows("1111 1000 1111 0001 1111"),
+    6: rows("1111 1000 1111 1001 1111"), 7: rows("1111 0001 0010 0100 0100"), 8: rows("1111 1001 1111 1001 1111"),
+    9: rows("1111 1001 1111 0001 1111"),
+  };
+  const F47 = {
+    0: rows("1111 1001 1001 1001 1001 1001 1111"), 1: rows("0010 0110 0010 0010 0010 0010 0111"),
+    2: rows("1111 0001 0001 1111 1000 1000 1111"), 3: rows("1111 0001 0001 1111 0001 0001 1111"),
+    4: rows("1001 1001 1001 1001 1111 0001 0001"), 5: rows("1111 1000 1000 1111 0001 0001 1111"),
+    6: rows("1111 1000 1000 1111 1001 1001 1111"), 7: rows("1111 0001 0001 0010 0100 0100 0100"),
+    8: rows("1111 1001 1001 1111 1001 1001 1111"), 9: rows("1111 1001 1001 1111 0001 0001 1111"),
+  };
+  const F57 = {
+    0: rows("01110 10001 10001 10001 10001 10001 01110"), 1: rows("00100 01100 00100 00100 00100 00100 01110"),
+    2: rows("01110 10001 00001 00010 00100 01000 11111"), 3: rows("11111 00010 00100 00010 00001 10001 01110"),
+    4: rows("00010 00110 01010 10010 11111 00010 00010"), 5: rows("11111 10000 11110 00001 00001 10001 01110"),
+    6: rows("00110 01000 10000 11110 10001 10001 01110"), 7: rows("11111 10001 00001 00010 00100 00100 00100"),
+    8: rows("01110 10001 10001 01110 10001 10001 01110"), 9: rows("01110 10001 10001 01111 00001 00010 01100"),
+  };
+
+  // pictures in 2x2 blocks; each letter is a color
+  const TREE = rows("...S... ..GGG.. ..RGG.. .GGGSG. .GWGGG. GGGGGPG GOGTGGG ...T...");
+  const HOURGLASS = rows("WWWWWW .W..W. .W..W. ..WW.. .WSSW. .WSSW. WWWWWW");
+  const ART_COLORS = {
+    S: [34, 240, 247], G: [26, 212, 176], R: [228, 20, 48], W: [240, 255, 244], P: [248, 184, 248],
+    O: [224, 172, 152], T: [166, 188, 164], D: [20, 144, 236], L: [32, 232, 247], V: [200, 212, 252],
+  };
+  // the alarm clock frame, left half; the right half is its mirror
+  const ALARM_LEFT = [
+    "..DDDDDD......LL", "..DDDDDD......LL", "DDDDDDLLLLLLLLLL", "DDDDDDLLLLLLLLLL",
+    "DDDDLL..........", "DDDDLL..........", "DDLL............", "DDLL............",
+    "DDLL............", "..LL............",
+    ...Array(16).fill(".LL............."),
+    "...LL...........", "...LL...........", ".DDDDLL.........", ".DDDDLL.........",
+    ".DDDD..LLLLLLLLL", ".DDDD..LLLLLLLLL",
+  ];
+  const ALARM = ALARM_LEFT.map((half) => half + [...half].reverse().join(""));
+  // the checkered bands: blocks of 2x2 that mirror around the middle
+  const CHECK_A = [0, 4, 8, 12, 18, 22, 26, 30];
+  const CHECK_B = [2, 6, 10, 14, 16, 20, 24, 28];
+
+  function art(buf, w, h, pic, x0, y0, scale) {
+    pic.forEach((line, ry) => [...line].forEach((ch, rx) => {
+      const c = ART_COLORS[ch];
+      if (c) for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) put(buf, w, h, x0 + rx * scale + sx, y0 + ry * scale + sy, c);
+    }));
+  }
+  function block(buf, w, h, x, y, c) { for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) put(buf, w, h, x + sx, y + sy, c); }
+
+  /** Draws one of the display's own clock styles on 32x32. text is HHMM. Returns false for a style it does not know. */
+  function deviceClock(buf, w, h, style, text, c, t) {
+    const [h1, h2, m1, m2] = [...text];
+    const digits = (font, places) => places.forEach(([d, x, y]) => glyph(buf, w, h, font[d], x, y, c, 2));
+    if (style === 0) {
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        if (x > 1 && y > 1 && x < 30 && y < 30) continue;
+        const angle = Math.atan2(y - 15.5, x - 15.5) / (2 * Math.PI);
+        put(buf, w, h, x, y, hsv(angle + t / 4000, 0.85, 1));
+      }
+      digits(F45, [[h1, 8, 4], [h2, 18, 4], [m1, 8, 18], [m2, 18, 18]]);
+      block(buf, w, h, 4, 20, c); block(buf, w, h, 4, 24, c);
+      return true;
+    }
+    if (style === 1 || style === 4) {
+      digits(F47, [[h1, 5, 1], [h2, 14, 1]]);
+      block(buf, w, h, 24, 4, c); block(buf, w, h, 24, 10, c);
+      if (style === 1) { art(buf, w, h, TREE, 0, 16, 2); digits(F47, [[m1, 15, 17], [m2, 24, 17]]); }
+      else { art(buf, w, h, HOURGLASS, 0, 17, 2); digits(F47, [[m1, 13, 17], [m2, 22, 17]]); }
+      return true;
+    }
+    if (style === 2) {
+      const band = (y, cols, color) => cols.forEach((x) => block(buf, w, h, x, y, color));
+      band(0, CHECK_A, ART_COLORS.S); band(2, CHECK_B, ART_COLORS.S); band(4, CHECK_A, ART_COLORS.V);
+      band(26, CHECK_A, ART_COLORS.V); band(28, CHECK_B, ART_COLORS.S); band(30, CHECK_A, ART_COLORS.S);
+      digits(F35, [[h1, 1, 12], [h2, 8, 12], [m1, 18, 12], [m2, 25, 12]]);
+      block(buf, w, h, 15, 14, c); block(buf, w, h, 15, 18, c);
+      return true;
+    }
+    if (style === 3) {
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) put(buf, w, h, x, y, c);
+      [[h1, 7, 1], [h2, 19, 1], [m1, 7, 17], [m2, 19, 17]].forEach(([d, x, y]) => glyph(buf, w, h, F57[d], x, y, [0, 0, 0], 2));
+      return true;
+    }
+    if (style === 5) {
+      art(buf, w, h, ALARM, 0, 0, 1);
+      digits(F35, [[h1, 10, 6], [h2, 18, 6], [m1, 10, 18], [m2, 18, 18]]);
+      block(buf, w, h, 7, 20, c); block(buf, w, h, 7, 24, c);
+      return true;
+    }
+    return false;
   }
 
   function clockFrame(opts, t, w, h) {
@@ -159,12 +265,13 @@
       [...text].forEach((d, i) => glyph(buf, w, h, DIGITS[d], fx + i * 6 + (i >= 2 ? 2 : 0), fy, c));
       if (Math.floor(t / 1000) % 2 === 0) { put(buf, w, h, fx + 12, fy + 2, c); put(buf, w, h, fx + 12, fy + 4, c); }
       if (opts.date) {
-        const date = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+        const date = dayMonth(now);
         [...date].forEach((ch, i) => glyph(buf, w, h, SMALL[ch], 7 + i * 4, 26, c.map((v) => v * 0.7)));
       }
       return buf;
     }
-    // decorations, roughly like the device draws them
+    if (w === 32 && h === 32 && deviceClock(buf, w, h, style, text, c, t)) return buf;
+    // the rest is a guess: styles 6 and 7, and panels that are not 32x32
     if (style === 2) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x >> 2) + (y >> 2)) % 2) put(buf, w, h, x, y, [40, 40, 52]);
     if (style === 0 || style === 6) {
       for (let i = 0; i < 2 * (w + h); i++) {
@@ -189,7 +296,7 @@
     });
     if (Math.floor(t / 500) % 2) { put(buf, w, h, x0 + 2 * digitW, y0 + 2, c); put(buf, w, h, x0 + 2 * digitW, y0 + 4, c); }
     if (opts.date) {
-      const date = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+      const date = dayMonth(now);
       const dx = Math.floor((w - date.length * 4) / 2) + 1;
       [...date].forEach((ch, i) => glyph(buf, w, h, SMALL[ch], dx + i * 4, y0 + 11, c.map((v) => v * 0.7)));
     }
@@ -362,7 +469,7 @@
     $("#textSave").addEventListener("click", () => {
       if (!M.text.text.trim() || !M.textStrip) { core().toast("info", "Escreva algum texto"); return; }
       const [frames, durations] = textAnimation();
-      saveFrames(`Texto: ${M.text.text.trim().slice(0, 28)}`, frames, durations);
+      saveFrames(`${tr("Texto")}: ${M.text.text.trim().slice(0, 28)}`, frames, durations);
     });
     $("#textShow").addEventListener("click", () => {
       if (!M.text.text.trim()) { core().toast("info", "Escreva algum texto"); return; }
@@ -403,7 +510,7 @@
     $("#effectShow").addEventListener("click", () => activate("Efeito", () => core().call("show_effect", M.effect)));
     $("#effectSave").addEventListener("click", () => {
       const [frames, durations] = effectAnimation();
-      saveFrames(`Efeito: ${EFFECTS[M.effect.style][0]}`, frames, durations);
+      saveFrames(`${tr("Efeito")}: ${tr(EFFECTS[M.effect.style][0])}`, frames, durations);
     });
     syncEffects();
   }
@@ -505,7 +612,7 @@
     $("#weatherTemp").textContent = `${w.temp}°C`;
     $("#weatherPlace").textContent = info.place.name;
     $("#weatherLabel").textContent = `${w.label}${w.isDay ? "" : ", noite"}`;
-    $("#weatherUpdated").textContent = `Atualizado às ${new Date(w.fetched * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+    $("#weatherUpdated").textContent = `Atualizado às ${window.KPI18n ? KPI18n.time(new Date(w.fetched * 1000), hour24()) : ""}`;
   }
 
   async function loadWeatherPreview() {
@@ -632,9 +739,9 @@
     swatches($('[data-swatches="draw"]'), () => d.color, (c) => { d.color = c; if (d.tool === "erase" || d.tool === "pick") d.tool = "pen"; syncDraw(); });
     $("#drawShow").addEventListener("click", () => activate("Desenho", () => core().call("show_drawing", b64(d.pixels), d.w, d.h)));
     $("#drawSave").addEventListener("click", async () => {
-      const stamp = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+      const stamp = window.KPI18n ? KPI18n.stamp(new Date(), hour24()) : new Date().toLocaleString("pt-BR");
       try {
-        const item = await core().call("save_drawing", `Desenho ${stamp}`, b64(d.pixels), d.w, d.h);
+        const item = await core().call("save_drawing", `${tr("Desenho")} ${stamp}`, b64(d.pixels), d.w, d.h);
         core().addItem(item);
         core().toast("ok", `${item.name} salvo na biblioteca`);
       } catch (_) { /* toast shown */ }
@@ -747,7 +854,7 @@
       const rgb = buffer(w, h);
       const c = hexToRgb(M.lamp);
       for (let i = 0; i < w * h; i++) rgb.set(c, i * 3);
-      saveFrames(`Lâmpada ${M.lamp.toUpperCase()}`, [rgb], [1000]);
+      saveFrames(`${tr("Lâmpada")} ${M.lamp.toUpperCase()}`, [rgb], [1000]);
     });
     $("#foxTimerBtn").addEventListener("click", async () => {
       const k = core();
@@ -829,6 +936,7 @@
       const on = !(core().S.settings.ledCorrection !== false);
       core().S.settings = await core().call("set_setting", "ledCorrection", on);
       core().refreshRenders();
+      $("#ledGammaField").hidden = !on;
       KPModes.onDevice();
     });
     syncEco();

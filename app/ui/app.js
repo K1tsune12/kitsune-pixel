@@ -6,7 +6,7 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
   const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmt = (n, digits = 1) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  const fmt = (n, digits = 1) => Number(n).toLocaleString(window.KPI18n ? KPI18n.locale() : "pt-BR", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
   const SUPPORTED = [".gif", ".webp", ".png", ".apng", ".jpg", ".jpeg", ".bmp"];
   const TIMES = [[5, "5 s"], [10, "10 s"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [600, "10 min"]];
   const SWATCHES = ["#000000", "#ffffff", "#ff7a1a", "#ffd166", "#1b1340", "#0b3d3a", "#3b0a1e", "#1f2937"];
@@ -1229,6 +1229,11 @@
       paintSlider(input);
       $(`#${key}Out`).textContent = `${Math.round(input.value * 100)}%`;
     }
+    const gammaInput = $("#ledGamma");
+    if (document.activeElement !== gammaInput) gammaInput.value = S.settings.ledGamma ?? 2.2;
+    paintSlider(gammaInput);
+    $("#ledGammaOut").textContent = fmt(gammaInput.value, 2);
+    $("#ledGammaField").hidden = S.settings.ledCorrection === false;
     $("#powerToggle").classList.toggle("on", info.screenOn !== false);
     $("#flipToggle").classList.toggle("on", !!S.settings.flipped);
     $("#autoConnectToggle").classList.toggle("on", S.settings.autoConnect !== false);
@@ -1318,6 +1323,17 @@
       });
       input.addEventListener("dblclick", () => { input.value = 1; input.dispatchEvent(new Event("input")); });
     }
+    const gammaInput = $("#ledGamma");
+    let gammaTimer = null;
+    gammaInput.addEventListener("input", () => {
+      paintSlider(gammaInput);
+      $("#ledGammaOut").textContent = fmt(gammaInput.value, 2);
+      clearTimeout(gammaTimer);
+      gammaTimer = setTimeout(async () => {
+        try { S.settings = await call("set_setting", "ledGamma", Number(gammaInput.value)); refreshRenders(); } catch (_) { /* toast */ }
+      }, 300);
+    });
+    gammaInput.addEventListener("dblclick", () => { gammaInput.value = 2.2; gammaInput.dispatchEvent(new Event("input")); });
     $("#powerToggle").addEventListener("click", async () => {
       const on = !$("#powerToggle").classList.contains("on");
       try { await call("set_power", on); $("#powerToggle").classList.toggle("on", on); } catch (_) { /* toast */ }

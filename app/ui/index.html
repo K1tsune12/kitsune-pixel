@@ -624,6 +624,11 @@
       <span><b>Corrigir cores para LED</b><small>Sem ela os tons médios saem claros demais e o laranja vira amarelo</small></span>
       <i class="switch"></i>
     </button>
+    <div class="field" id="ledGammaField">
+      <label>Força da correção <output id="ledGammaOut"></output></label>
+      <input type="range" class="slider" id="ledGamma" min="1.2" max="3" step="0.05">
+      <p class="hint">Se as cores ainda parecem lavadas na tela, aumente. Se ficam escuras demais, diminua. O padrão é 2,2.</p>
+    </div>
   </section>
 
   <section class="drawer-section" id="ecoSection" hidden>

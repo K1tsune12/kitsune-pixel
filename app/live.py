@@ -97,8 +97,9 @@ def _time_digits(img: Image.Image, digits: str, y: int, color, colon: bool) -> N
 
 # ---------- fox clock ----------
 
-def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True
-                     ) -> tuple[list[Image.Image], list[int]]:
+def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
+                     month_first: bool = False) -> tuple[list[Image.Image], list[int]]:
+    """The fox over the time; the date is day/month, or month/day for English."""
     hours = now.hour if hour24 else (now.hour % 12 or 12)
     digits = f"{hours:02d}{now.minute:02d}"
     frames, durations = [], []
@@ -108,7 +109,7 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
         _fox(img, 8, 0, blink)
         _time_digits(img, digits, 17 if date else 20, color, colon)
         if date:
-            label = f"{now.day:02d}/{now.month:02d}"
+            label = f"{now.month:02d}/{now.day:02d}" if month_first else f"{now.day:02d}/{now.month:02d}"
             _text(img, label, SMALL, (BASE - _text_width(label, SMALL)) // 2 + 1, 26, _dim(color, 0.7))
         frames.append(img)
         durations.append(ms)

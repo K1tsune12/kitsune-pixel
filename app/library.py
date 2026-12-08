@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     "ledCorrection": True,
     # color settings of the display, applied to every GIF (not stored per item)
     "screenContrast": 1.0,
+    "ledGamma": 2.2,  # strength of the LED correction when it is on
     "screenSaturation": 1.0,
     "language": "pt-BR",
     "startHidden": True,
@@ -238,12 +239,21 @@ class Library:
 
     # ---------- rendering ----------
 
+    def led_gamma(self) -> float:
+        s = self.settings
+        if not s.get("ledCorrection", True):
+            return 1.0
+        try:
+            return min(3.0, max(1.0, float(s.get("ledGamma", 2.2))))
+        except (TypeError, ValueError):
+            return 2.2
+
     def effective(self, params: dict | None) -> dict:
         """Brightness, contrast, saturation and LED correction belong to the display, not to each GIF."""
         p = convert.normalize_params(params)
         s = self.settings
         p.update(brightness=1.0, contrast=s.get("screenContrast", 1.0), saturation=s.get("screenSaturation", 1.0),
-                 gamma=2.2 if s.get("ledCorrection", True) else 1.0)
+                 gamma=self.led_gamma())
         return convert.normalize_params(p)
 
     def render(self, item_id: str, params: dict | None = None) -> convert.Rendered:

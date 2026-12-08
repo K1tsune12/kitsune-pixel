@@ -158,7 +158,8 @@ class LiveScheduler:
             return "clock"
         if kind == "foxclock":
             clock = self._api._library.settings.get("clock") or {}
-            return self._today().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
+            return (self._today().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
+                    + str(self._api._library.settings.get("language")))
         if kind == "weather":
             data = self.current_weather()
             return f"{data['fetched']}:{data['temp']}:{data['kind']}" if data else None
@@ -206,7 +207,8 @@ class LiveScheduler:
             clock = settings.get("clock") or {}
             frames, durations = live.fox_clock_frames(
                 self._today(), modes.parse_hex(clock.get("color"), (255, 122, 26)),
-                bool(clock.get("hour24", True)), bool(clock.get("date", True)))
+                bool(clock.get("hour24", True)), bool(clock.get("date", True)),
+                month_first=settings.get("language") == "en")
         elif kind == "weather":
             data = self.current_weather(force_error=True)
             frames, durations = live.fox_weather_frames(data)
