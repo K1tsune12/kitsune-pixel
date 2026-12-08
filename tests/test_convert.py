@@ -134,3 +134,33 @@ def test_led_gamma_darkens_mid_tones_only_in_the_gif(stripes):
         r, g, b = gif.convert("RGB").getpixel((0, 0))
     assert r == 255 and 45 <= g <= 55 and b <= 3
     assert source.frames
+
+
+def _moving_blob_source():
+    from PIL import ImageDraw
+    frames = []
+    for i in range(6):
+        img = Image.new("RGBA", (200, 200), (235, 215, 205, 255))  # a light plain background
+        ImageDraw.Draw(img).ellipse((10 + i * 30, 20 + i * 25, 50 + i * 30, 60 + i * 25), fill=(150, 80, 200, 255))
+        frames.append(img)
+    return convert.Source(frames=frames, durations=[80] * 6, width=200, height=200)
+
+
+def test_cutout_turns_the_plain_background_into_the_background_color():
+    source = _moving_blob_source()
+    plain = convert.render(source, (32, 32), {})
+    cut = convert.render(source, (32, 32), {"cutout": True})
+    assert max(plain.frames[0].getpixel((31, 31))) > 100  # the light background lights the LEDs
+    assert cut.frames[0].getpixel((31, 31)) == (0, 0, 0)  # gone with cutout
+
+
+def test_follow_keeps_the_drawing_big_while_it_moves():
+    source = _moving_blob_source()
+
+    def lit(frame):
+        return sum(1 for px in frame.get_flattened_data() if max(px) > 40)
+
+    still = convert.render(source, (32, 32), {"cutout": True})
+    follow = convert.render(source, (32, 32), {"cutout": True, "follow": True})
+    assert lit(follow.frames[0]) > 3 * lit(still.frames[0])
+    assert convert.normalize_params({"follow": 1, "cutout": 0})["follow"] is True

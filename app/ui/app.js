@@ -635,6 +635,16 @@
     $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => setParam(b.dataset.toggle, !S.draft[b.dataset.toggle])));
     $("#rotateBtn").addEventListener("click", () => setParam("rotate", (S.draft.rotate + 90) % 360));
     $("#flipBtn").addEventListener("click", () => setParam("flip", !S.draft.flip));
+    $("#subjectBtn").addEventListener("click", async () => {
+      if (!S.draft || !S.selected) return;
+      let found = null;
+      try { found = await call("subject_frame", S.selected); } catch (_) { return; }
+      if (!found) { toast("info", "O desenho já ocupa a tela toda, não tem o que aproximar"); return; }
+      S.draft.fit = found.fit;
+      S.draft.pan_x = found.pan_x;
+      S.draft.pan_y = found.pan_y;
+      setParam("zoom", found.zoom);
+    });
     $("#centerBtn").addEventListener("click", () => {
       if (!S.draft) return;
       S.draft.pan_x = 0;

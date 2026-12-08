@@ -283,6 +283,9 @@ class Library:
         _write_json(preview_path, {"key": key, "preview": preview})
         return preview, rendered.gif
 
+    def subject_frame(self, item_id: str) -> dict | None:
+        return convert.subject_frame(self.cache.get(self.item_path(item_id)))
+
     def source_info(self, item_id: str) -> dict:
         return convert.source_thumbnail(self.cache.get(self.item_path(item_id)))
 
@@ -314,4 +317,7 @@ def _auto_params(source: convert.Source) -> dict:
     """Pixel art keeps hard edges, everything else is averaged, which looks far better on a tiny panel."""
     counts = source.frames[0].convert("RGB").getcolors(4096)
     pixel_art = counts is not None and len(counts) <= 48
-    return {"resample": "pixel" if pixel_art else "smooth", "fit": "fill"}
+    params = {"resample": "pixel" if pixel_art else "smooth", "fit": "fill"}
+    if not pixel_art:  # a drawing small in the middle of a plain background: zoom in on it
+        params.update(convert.subject_frame(source) or {})
+    return params

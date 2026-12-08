@@ -243,6 +243,11 @@ class Api:
         return self._library.source_info(item_id)
 
     @_friendly
+    def subject_frame(self, item_id: str) -> dict | None:
+        """Zoom and pan that frame the drawing, or None when there is nothing to frame."""
+        return self._library.subject_frame(item_id)
+
+    @_friendly
     def save_params(self, item_id: str, params: dict) -> dict:
         meta = self._library.set_params(item_id, params)
         return self._item_summary(meta)
