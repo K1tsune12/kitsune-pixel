@@ -33,6 +33,9 @@ models should work too, but they have not been tried.
 - **Device controls**: brightness, screen on and off, 180 degree flip, clock sync and a night mode that dims the
   display on a schedule.
 - **Export** any item as a GIF at 1x, 10x or 20x for sharing.
+- **Languages**: Portuguese, English and Spanish, switched from the settings panel.
+- **Tray and start with Windows**: start with Windows straight to the tray, minimize or close to the tray so the live
+  screens keep running, and quit from the tray menu. Starting the app again brings the running window forward.
 
 ## Install
 
@@ -93,6 +96,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/live.py` | Fox clock, weather and timer drawings |
 | `app/scheduler.py` | Pins or interleaves the live screens |
 | `app/weather.py` | CEP and city lookup, current conditions |
+| `app/desktop.py` | Start with Windows, tray icon, single running copy |
+| `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |

@@ -17,10 +17,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import convert, live, modes, samples, scheduler, weather
+from . import convert, desktop, live, modes, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
-from .paths import downloads_dir
+from .paths import VERSION, downloads_dir
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ class Api:
         self._fetch = weather.http_json
         self._live = scheduler.LiveScheduler(self)
         self._resume_memo: tuple[float, object] = (0.0, None)
+        self._desktop = None  # (WindowKeeper, Tray) when running as the real app
 
     # ---------- infrastructure (not exposed: underscore) ----------
 
@@ -137,6 +138,25 @@ class Api:
             "deviceSlots": self._known_slots() if self._device.address else {},
             "defaults": convert.DEFAULT_PARAMS,
             "live": self._live.state(),
+            "app": self._app_info(),
+        }
+
+    _DIALOG_WORDS = {
+        "pt-BR": {"images": "GIFs e imagens", "all": "Todos os arquivos"},
+        "en": {"images": "GIFs and images", "all": "All files"},
+        "es": {"images": "GIFs e imágenes", "all": "Todos los archivos"},
+    }
+
+    def _words(self, key: str) -> str:
+        words = self._DIALOG_WORDS.get(self._library.settings.get("language"), self._DIALOG_WORDS["pt-BR"])
+        return words[key]
+
+    def _app_info(self) -> dict:
+        return {
+            "version": VERSION,
+            "autostart": desktop.autostart_enabled(),
+            "canAutostart": desktop.autostart_command() is not None,
+            "dataFolder": str(self._library.root),
         }
 
     @_friendly
@@ -145,12 +165,37 @@ class Api:
 
     @_friendly
     def set_setting(self, key: str, value):
-        allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool}
+        allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool, "language": str,
+                   "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool}
         if key not in allowed:
             raise UserError(f"Configuração desconhecida: {key}")
-        self._library.settings[key] = allowed[key](value)
+        value = allowed[key](value)
+        if key == "language":
+            if value not in desktop.LANGUAGES:
+                raise UserError(f"Idioma desconhecido: {value}")
+            if self._desktop:
+                self._desktop[1].set_language(value)
+        self._library.settings[key] = value
         self._library.save_settings()
         return self._library.settings
+
+    @_friendly
+    def set_autostart(self, enabled: bool) -> dict:
+        try:
+            desktop.set_autostart(bool(enabled))
+        except (RuntimeError, OSError) as error:
+            raise UserError(str(error)) from error
+        return self._app_info()
+
+    @_friendly
+    def open_data_folder(self) -> None:
+        os.startfile(self._library.root)
+
+    def quit_app(self) -> None:
+        if self._desktop:
+            self._desktop[0].quit()
+        elif self._window is not None:
+            self._window.destroy()
 
     # ---------- library ----------
 
@@ -160,7 +205,7 @@ class Api:
         patterns = ";".join(f"*{ext}" for ext in SUPPORTED_EXTENSIONS)
         paths = self._window.create_file_dialog(
             webview.FileDialog.OPEN, allow_multiple=True,
-            file_types=(f"GIFs e imagens ({patterns})", "Todos os arquivos (*.*)"))
+            file_types=(f"{self._words('images')} ({patterns})", f"{self._words('all')} (*.*)"))
         return self._import_paths(paths or [])
 
     def _import_paths(self, paths) -> list[dict]:

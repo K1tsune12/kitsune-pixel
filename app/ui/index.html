@@ -64,6 +64,10 @@
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/></symbol>
     <symbol id="i-fox" viewBox="0 0 24 24"><path d="M4 4l4.5 4h7L20 4v8a8 8 0 0 1-16 0z"/><path d="M9 12h.01M15 12h.01M10.5 16.5 12 17.5l1.5-1"/></symbol>
     <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3 15h5l1.5 2.5h5L16 15h5"/><path d="M5.5 6h13L21 15v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4z"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M5 17h14"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   </defs>
 </svg>
@@ -98,6 +102,7 @@
       </span>
       <svg class="icon"><use href="#i-bt"/></svg>
     </button>
+    <button class="icon-btn top-gear" id="settingsBtn" type="button" title="Configurações"><svg class="icon"><use href="#i-gear"/></svg></button>
   </header>
 
   <main class="layout">
@@ -647,6 +652,47 @@
     </div>
   </section>
 
+</aside>
+
+<aside class="drawer" id="settingsDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Configurações</h2>
+    <button class="icon-btn" id="settingsClose" type="button" title="Fechar"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+
+  <section class="drawer-section">
+    <h3>Idioma</h3>
+    <div class="segmented" id="langPick">
+      <button type="button" data-value="pt-BR" data-i18n-skip>Português</button>
+      <button type="button" data-value="en" data-i18n-skip>English</button>
+      <button type="button" data-value="es" data-i18n-skip>Español</button>
+    </div>
+  </section>
+
+  <section class="drawer-section">
+    <h3>Janela</h3>
+    <button class="toggle-row" id="autostartToggle" type="button">
+      <svg class="icon"><use href="#i-power"/></svg>
+      <span><b>Iniciar com o Windows</b><small id="autostartHint">Abre sozinho quando você entra no PC</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="startHiddenToggle" type="button">
+      <svg class="icon"><use href="#i-tray"/></svg>
+      <span><b>Começar na bandeja</b><small>Ao iniciar com o Windows, fica só o ícone perto do relógio</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="minimizeTrayToggle" type="button">
+      <svg class="icon"><use href="#i-minimize"/></svg>
+      <span><b>Minimizar para a bandeja</b><small>Some da barra de tarefas e fica perto do relógio</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="closeTrayToggle" type="button">
+      <svg class="icon"><use href="#i-x"/></svg>
+      <span><b>Fechar para a bandeja</b><small>O X esconde a janela e o relógio e o clima ao vivo continuam</small></span>
+      <i class="switch"></i>
+    </button>
+  </section>
+
   <section class="drawer-section">
     <h3>Preferências</h3>
     <button class="toggle-row" id="ledCorrectionToggle" type="button">
@@ -666,6 +712,18 @@
         <button type="button" data-value="square">Quadrado</button>
         <button type="button" data-value="flat">Pixel</button>
       </div>
+    </div>
+  </section>
+
+  <section class="drawer-section">
+    <h3>Sobre</h3>
+    <div class="about-row">
+      <span>Kitsune Pixel <b id="appVersion"></b></span>
+      <small>Projeto independente, não é do iDotMatrix</small>
+    </div>
+    <div class="btn-grid">
+      <button class="btn" id="openDataBtn" type="button"><svg class="icon"><use href="#i-folder"/></svg>Pasta dos dados</button>
+      <button class="btn" id="quitBtn" type="button"><svg class="icon"><use href="#i-power"/></svg>Sair do app</button>
     </div>
   </section>
 </aside>
@@ -699,6 +757,8 @@
 
 <div class="toasts" id="toasts"></div>
 
+<script src="i18n-data.js"></script>
+<script src="i18n.js"></script>
 <script src="led.js"></script>
 <script src="app.js"></script>
 <script src="modes.js"></script>

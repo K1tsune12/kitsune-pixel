@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 APP_NAME = "Kitsune Pixel"
+VERSION = "1.0.0"
 
 
 def data_dir() -> Path:

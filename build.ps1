@@ -24,6 +24,7 @@ New-Item -ItemType Directory -Force build | Out-Null
     --collect-all bleak `
     --collect-submodules winrt `
     --collect-all idotmatrix `
+    --hidden-import pystray._win32 `
     --distpath dist --workpath build\pyinstaller `
     run.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

@@ -1,0 +1,109 @@
+import pytest
+
+from app import desktop
+from app.api import Api
+from app.library import Library
+from tests.test_modes import ModeDevice
+
+
+class FakeKey:
+    def __init__(self, store):
+        self.store = store
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeWinreg:
+    """Just enough of winreg for the Run key."""
+    HKEY_CURRENT_USER = "HKCU"
+    REG_SZ = 1
+
+    def __init__(self):
+        self.values = {}
+
+    def OpenKey(self, root, path):
+        return FakeKey(self.values)
+
+    CreateKey = OpenKey
+
+    def QueryValueEx(self, key, name):
+        if name not in key.store:
+            raise FileNotFoundError(name)
+        return key.store[name], self.REG_SZ
+
+    def SetValueEx(self, key, name, reserved, kind, value):
+        key.store[name] = value
+
+    def DeleteValue(self, key, name):
+        if name not in key.store:
+            raise FileNotFoundError(name)
+        del key.store[name]
+
+
+def test_autostart_round_trip():
+    reg = FakeWinreg()
+    assert not desktop.autostart_enabled(reg)
+    assert desktop.set_autostart(True, reg, '"C:\\app.exe" --tray')
+    assert reg.values["Kitsune Pixel"].endswith("--tray")
+    assert not desktop.set_autostart(False, reg)
+    assert not desktop.set_autostart(False, reg)  # already off is fine
+
+
+def test_autostart_needs_the_installed_app():
+    # from the sources there is no exe to start
+    assert desktop.autostart_command() is None
+    with pytest.raises(RuntimeError, match="instalado"):
+        desktop.set_autostart(True, FakeWinreg())
+
+
+class FakeWindow:
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        return lambda *a: self.calls.append(name)
+
+
+def test_window_keeper_follows_the_settings():
+    window, settings = FakeWindow(), {}
+    keeper = desktop.WindowKeeper(window, settings)
+    assert keeper.on_closing() is True
+    keeper.on_minimized()
+    assert window.calls == []
+
+    settings.update(closeToTray=True, minimizeToTray=True)
+    assert keeper.on_closing() is False
+    keeper.on_minimized()
+    assert window.calls == ["hide", "hide"]
+    keeper.show()
+    assert window.calls[-2:] == ["show", "restore"]
+    keeper.quit()
+    assert window.calls[-1] == "destroy" and keeper.on_closing() is True
+
+
+def test_window_settings_and_language(tmp_path):
+    api = Api(Library(tmp_path), device_factory=ModeDevice)
+    state = api.get_state()
+    assert state["settings"]["language"] == "pt-BR" and state["settings"]["closeToTray"] is False
+    assert state["app"]["version"] and state["app"]["canAutostart"] is False
+    assert api.set_setting("language", "es")["language"] == "es"
+    assert api.set_setting("closeToTray", 1)["closeToTray"] is True
+    with pytest.raises(Exception, match="Idioma"):
+        api.set_setting("language", "xx")
+    with pytest.raises(Exception, match="instalado"):
+        api.set_autostart(True)
+
+
+def test_web_cache_is_cleared_only_when_the_ui_changes(tmp_path):
+    from app import main
+    cache = tmp_path / "webview" / "EBWebView" / "Default" / "Cache"
+    cache.mkdir(parents=True)
+    main._drop_stale_ui_cache(tmp_path)
+    assert not cache.exists() and (tmp_path / "ui-stamp.txt").exists()
+    cache.mkdir()
+    main._drop_stale_ui_cache(tmp_path)
+    assert cache.exists()

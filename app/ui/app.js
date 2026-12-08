@@ -195,7 +195,7 @@
           <button type="button" data-act="dup" title="Duplicar">${icon("copy")}</button>
           <button type="button" data-act="del" class="danger" title="Excluir">${icon("trash")}</button>
         </div>
-        <div class="card-name" title="${esc(item.name)}">${esc(item.name)}</div>
+        <div class="card-name" data-i18n-skip title="${esc(item.name)}">${esc(item.name)}</div>
         <div class="card-meta">${cardMeta(item)}</div>`;
       card._canvas = $("canvas", card);
       card._frame = -1;
@@ -862,7 +862,7 @@
       slot.innerHTML = `
         <div class="slot-num">${num}${dot}</div>
         <canvas draggable="true"></canvas>
-        <div class="slot-name" title="${esc(item.name)}">${esc(item.name)}</div>
+        <div class="slot-name" data-i18n-skip title="${esc(item.name)}">${esc(item.name)}</div>
         <button type="button" class="slot-time">${icon("clock")}${secondsLabel(entry.time)}</button>
         <button type="button" class="slot-remove" title="Tirar da playlist">${icon("x")}</button>`;
       slot._canvas = $("canvas", slot);
@@ -1100,7 +1100,60 @@
 
   function closeDrawer() {
     $("#drawer").classList.remove("open");
+    $("#settingsDrawer").classList.remove("open");
     $("#scrim").hidden = true;
+  }
+
+  // ---------- settings drawer ----------
+
+  function openSettings() {
+    $("#drawer").classList.remove("open");
+    $("#settingsDrawer").classList.add("open");
+    $("#scrim").hidden = false;
+    renderSettings();
+  }
+
+  function renderSettings() {
+    const app = S.app || {};
+    const set = S.settings;
+    const auto = $("#autostartToggle");
+    auto.classList.toggle("on", !!app.autostart);
+    auto.disabled = !app.canAutostart;
+    $("#autostartHint").textContent = app.canAutostart ? "Abre sozinho quando você entra no PC" : "Só no app instalado";
+    $("#startHiddenToggle").classList.toggle("on", set.startHidden !== false);
+    $("#startHiddenToggle").disabled = !app.autostart;
+    $("#minimizeTrayToggle").classList.toggle("on", !!set.minimizeToTray);
+    $("#closeTrayToggle").classList.toggle("on", !!set.closeToTray);
+    $$("#langPick button").forEach((b) => b.classList.toggle("active", b.dataset.value === (set.language || "pt-BR")));
+    $("#appVersion").textContent = app.version || "";
+  }
+
+  function bindSettings() {
+    $("#settingsBtn").addEventListener("click", openSettings);
+    $("#settingsClose").addEventListener("click", closeDrawer);
+    $("#autostartToggle").addEventListener("click", async () => {
+      const on = !$("#autostartToggle").classList.contains("on");
+      try { S.app = await call("set_autostart", on); } catch (_) { /* toast */ }
+      renderSettings();
+    });
+    const pref = (id, key, fallback) => $(id).addEventListener("click", async () => {
+      const on = !(S.settings[key] ?? fallback);
+      try { S.settings = await call("set_setting", key, on); } catch (_) { /* toast */ }
+      renderSettings();
+    });
+    pref("#startHiddenToggle", "startHidden", true);
+    pref("#minimizeTrayToggle", "minimizeToTray", false);
+    pref("#closeTrayToggle", "closeToTray", false);
+    $$("#langPick button").forEach((b) => b.addEventListener("click", async () => {
+      try { S.settings = await call("set_setting", "language", b.dataset.value); } catch (_) { return; }
+      window.KPI18n?.use(b.dataset.value);
+      renderSettings();
+    }));
+    $("#openDataBtn").addEventListener("click", () => call("open_data_folder").catch(() => {}));
+    $("#quitBtn").addEventListener("click", async () => {
+      const ok = await confirmDialog("Sair do Kitsune Pixel?", "A tela continua com a playlist. Relógio e clima ao vivo param até você abrir o app de novo.", "Sair");
+      if (ok) call("quit_app").catch(() => {});
+    });
   }
 
   function renderDevice() {
@@ -1351,15 +1404,18 @@
     bindPlaylist();
     bindLibrary();
     bindDrawer();
+    bindSettings();
     const state = await window.pywebview.api.get_state();
     S.items = state.items;
     S.playlist = state.playlist;
     S.settings = state.settings;
+    if (window.KPI18n && KPI18n.lang !== (S.settings.language || "pt-BR")) KPI18n.use(S.settings.language || "pt-BR");
     S.panel = state.panel;
     S.device = state.device;
     S.deviceSlots = state.deviceSlots || {};
     S.defaults = state.defaults;
     S.live = state.live || null;
+    S.app = state.app || {};
     $("#panelLabel").textContent = `${S.panel[0]} × ${S.panel[1]}`;
     $("#inspector").classList.add("disabled");
     renderLibrary();
