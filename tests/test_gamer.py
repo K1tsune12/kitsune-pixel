@@ -88,7 +88,7 @@ def test_options_are_cleaned():
     clean = gamer.clean({"theme": "neon", "rows": ["cpu", "cpu", "x", "ram", "gpu", "temp"], "every": 7,
                          "auto": 1, "games": [" a.exe ", "", 3]})
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
-                     "games": ["a.exe", "3"]}
+                     "games": ["a.exe", "3"], "mascot": False}
 
 
 # ---------- game mode ----------
@@ -182,3 +182,21 @@ def test_gamer_info_for_the_page(game):
     info = api.gamer_info()
     assert info["snap"]["fps"] == 87 and info["preview"]["width"] == 32 and info["game"] is None
     assert info["options"]["theme"] == "arcade"
+
+
+def test_mascot_keeps_dark_parts_inside_and_drops_the_background():
+    from PIL import Image, ImageDraw
+    picture = Image.new("RGB", (200, 160), (20, 22, 45))  # a dark plain background
+    draw = ImageDraw.Draw(picture)
+    draw.ellipse((40, 20, 160, 140), fill=(160, 90, 200))  # purple blob
+    draw.ellipse((75, 50, 125, 100), fill=(5, 5, 5))  # black ball inside it, darker than the background
+    sprite = gamer.make_mascot(picture)
+    assert sprite.size == (16, 16)
+    px = sprite.load()
+    assert px[0, 0][3] == 0  # background gone
+    center = px[8, 8]
+    assert center[3] == 255 and max(center[:3]) < 40  # the black ball stays, lifted off pure black
+    frames, _ = gamer.frames(SNAP, {"theme": "purple", "mascot": True}, sprite)
+    assert len(frames) == 4
+    assert gamer.clean({"mascot": 1})["mascot"] is True
+    assert gamer.key(SNAP, {"mascot": True}) != gamer.key(SNAP, {"mascot": False})

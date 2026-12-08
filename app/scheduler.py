@@ -20,6 +20,8 @@ import logging
 import threading
 import time
 
+from PIL import Image
+
 from . import gamer, live, modes, telemetry, weather
 
 log = logging.getLogger(__name__)
@@ -166,6 +168,22 @@ class LiveScheduler:
     def gamer_options(self) -> dict:
         return gamer.clean(self._api._library.settings.get("gamer"))
 
+    def gamer_mascot(self):
+        """The user's own sprite (mascot.png in the data folder), re-read only when the file changes."""
+        path = self._api._library.root / "mascot.png"
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            return None
+        if getattr(self, "_mascot_stamp", None) != stamp:
+            try:
+                with Image.open(path) as picture:
+                    self._mascot = picture.convert("RGBA")
+                self._mascot_stamp = stamp
+            except OSError:
+                return None
+        return self._mascot
+
     def _watch_game(self, now: float) -> None:
         if now - self._game_checked < GAME_CHECK_SECONDS:
             return
@@ -297,7 +315,7 @@ class LiveScheduler:
             frames, durations = live.fox_weather_frames(data)
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
-            frames, durations = gamer.frames(snap, self.gamer_options())
+            frames, durations = gamer.frames(snap, self.gamer_options(), self.gamer_mascot())
         else:
             raise ValueError(f"Tela ao vivo desconhecida: {kind}")
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())

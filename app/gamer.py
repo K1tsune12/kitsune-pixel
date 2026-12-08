@@ -15,7 +15,9 @@ from .samples import FOX
 THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple")
 METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp")
 TEMPS = ("gputemp", "cputemp")
-DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": []}
+DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
+           "mascot": False}
+MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
 EVERY = (2, 3, 5, 10)
 
 LETTERS = {
@@ -275,16 +277,77 @@ def _retro_finish(img: Image.Image) -> None:
 
 # ---------- frames ----------
 
-def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], list[int]]:
+def make_mascot(picture: Image.Image) -> Image.Image:
+    """
+    Turns any picture into a 16x16 sprite: the background (transparent, or the plain color around the edges) is
+    removed, the rest is cropped and fitted. The edge color is only removed where it touches the border, so dark
+    parts inside the drawing stay.
+    """
+    src = picture.convert("RGBA")
+    src.thumbnail((128, 128), Image.LANCZOS)
+    w, h = src.size
+    px = src.load()
+    alpha = [px[x, y][3] for y in range(h) for x in range(w)]
+    if min(alpha) > 200:  # no transparency: flood the background in from the border
+        edge = [px[x, y][:3] for x in range(w) for y in (0, h - 1)] + [px[x, y][:3] for y in range(h) for x in (0, w - 1)]
+        base = tuple(sorted(c[i] for c in edge)[len(edge) // 2] for i in range(3))
+
+        def near(c):
+            return sum((a - b) ** 2 for a, b in zip(c[:3], base)) < 45 ** 2
+
+        todo = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+        seen = set()
+        while todo:
+            x, y = todo.pop()
+            if (x, y) in seen or not (0 <= x < w and 0 <= y < h):
+                continue
+            seen.add((x, y))
+            if near(px[x, y]):
+                px[x, y] = (0, 0, 0, 0)
+                todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    box = src.getchannel("A").point(lambda a: 255 if a > 100 else 0).getbbox()
+    if box:
+        src = src.crop(box)
+    src.thumbnail((MASCOT, MASCOT), Image.LANCZOS)
+    out = Image.new("RGBA", (MASCOT, MASCOT), (0, 0, 0, 0))
+    out.paste(src, ((MASCOT - src.width) // 2, (MASCOT - src.height) // 2))
+    pixels = out.load()
+    for y in range(MASCOT):
+        for x in range(MASCOT):
+            r, g, b, a = pixels[x, y]
+            if a < 110:
+                pixels[x, y] = (0, 0, 0, 0)
+            else:  # pure black would be an unlit LED: keep it a very dark gray so the shape stays
+                pixels[x, y] = (max(r, 14), max(g, 12), max(b, 20), 255)
+    return out
+
+
+def _mascot(img: Image.Image, mascot: Image.Image, step: int) -> None:
+    bob = 1 if step in (1, 2) else 0  # floats like the ghost
+    src = mascot.load()
+    for y in range(MASCOT):
+        for x in range(MASCOT):
+            r, g, b, a = src[x, y]
+            if a:
+                _put(img, x, y - 1 + bob, (r, g, b))
+
+
+def frames(snap: dict, options: dict | None = None,
+           mascot: Image.Image | None = None) -> tuple[list[Image.Image], list[int]]:
     opts = {**DEFAULT, **(options or {})}
     theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
     pal = PALETTES[theme]
     rows = clean_rows(opts.get("rows"))
     react = mood(snap)
+    own = mascot if opts.get("mascot") else None
     out, durations = [], []
     for step in range(4):
         img = _canvas()
-        if theme == "ghost":
+        if own is not None:
+            if theme in ("ghost", "purple"):
+                _gradient(img)
+            _mascot(img, own, step)
+        elif theme == "ghost":
             _gradient(img)
             _ghost(img, step)
         elif theme == "purple":
@@ -294,7 +357,7 @@ def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], 
         else:
             _fox(img, 0, -1, blink=step == 3)
             _headset(img, step)
-        if theme == "cyber" and step != 3:
+        if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
         _reaction(img, react, step)
         _fps(img, snap.get("fps"), pal, step)
@@ -314,7 +377,7 @@ def key(snap: dict, options: dict | None = None) -> str:
     opts = {**DEFAULT, **(options or {})}
     rows = clean_rows(opts.get("rows"))
     values = [metric(snap, r)[0] for r in rows]
-    return f"{opts['theme']}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}"
+    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}"
 
 
 def clean_rows(rows) -> list[str]:
@@ -330,7 +393,7 @@ def clean(options: dict | None) -> dict:
     every = int(o.get("every", 3))
     games = [str(g).strip()[:60] for g in (o.get("games") or []) if str(g).strip()][:30]
     return {"theme": o["theme"] if o.get("theme") in THEMES else "arcade", "rows": rows, "auto": bool(o.get("auto")),
-            "every": every if every in EVERY else 3, "games": games}
+            "every": every if every in EVERY else 3, "games": games, "mascot": bool(o.get("mascot"))}
 
 
 assert BASE == 32

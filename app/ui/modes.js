@@ -645,7 +645,7 @@
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -659,6 +659,13 @@
     $("#gamerRows").innerHTML = GAMER_ROWS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
     $("#gamerEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
     $$("#gamerThemes button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), theme: b.dataset.v })));
+    $("#gamerMascotPick").addEventListener("click", async () => {
+      try {
+        const next = await core().call("pick_mascot");
+        if (next) { core().S.settings.gamer = next; syncGamer(); refreshGamer(); }
+      } catch (_) { /* toast */ }
+    });
+    $("#gamerMascotOff").addEventListener("click", () => saveGamer({ ...gamerOptions(), mascot: false }));
     $$("#gamerEvery button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), every: Number(b.dataset.v) })));
     $$("#gamerRows button").forEach((b) => b.addEventListener("click", () => {
       const o = gamerOptions();
@@ -720,6 +727,12 @@
       const info = await window.pywebview.api.gamer_info();
       M.gamerPreview = core().LED.decodePreview(info.preview);
       renderGamerStatus(info);
+      const img = $("#gamerMascotImg");
+      const on = !!(info.mascot && info.options && info.options.mascot);
+      if (info.mascot && img.getAttribute("src") !== info.mascot) img.src = info.mascot;
+      img.hidden = !on;
+      $("#gamerMascotOff").hidden = !on;
+      $("#gamerMascotPick").textContent = on ? "Trocar imagem" : "Usar uma imagem minha";
     } catch (error) { console.warn(error); } finally { M.gamerBusy = false; }
   }
 

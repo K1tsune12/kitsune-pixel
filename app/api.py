@@ -678,12 +678,33 @@ class Api:
         return clean
 
     @_friendly
+    def pick_mascot(self) -> dict | None:
+        """Opens a picture of the user's, turns it into a 16x16 sprite and puts it in place of the fox."""
+        import webview
+        patterns = ";".join(f"*{ext}" for ext in SUPPORTED_EXTENSIONS)
+        paths = self._window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=(f"{self._words('images')} ({patterns})", f"{self._words('all')} (*.*)"))
+        if not paths:
+            return None
+        with Image.open(paths[0]) as picture:
+            picture.seek(0)
+            sprite = gamer.make_mascot(picture)
+        sprite.save(self._library.root / "mascot.png")
+        return self.set_gamer({**self._live.gamer_options(), "mascot": True})
+
+    def _mascot_url(self) -> str | None:
+        path = self._library.root / "mascot.png"
+        if not path.exists():
+            return None
+        return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+
+    @_friendly
     def gamer_info(self) -> dict:
         """Fresh readings, where they come from, the game being played and the picture, for the Gamer page."""
         live_ = self._live
         _, preview = live_.render("gamer")
         return {"options": live_.gamer_options(), "snap": dict(live_.snap),
-                "game": live_.game["name"] if live_.game else None, "preview": preview}
+                "game": live_.game["name"] if live_.game else None, "preview": preview, "mascot": self._mascot_url()}
 
     @_friendly
     def weather_info(self, refresh: bool = False) -> dict:
