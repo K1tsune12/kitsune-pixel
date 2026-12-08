@@ -61,6 +61,9 @@
     <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
     <symbol id="i-tools" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/></symbol>
+    <symbol id="i-fox" viewBox="0 0 24 24"><path d="M4 4l4.5 4h7L20 4v8a8 8 0 0 1-16 0z"/><path d="M9 12h.01M15 12h.01M10.5 16.5 12 17.5l1.5-1"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   </defs>
 </svg>
@@ -79,6 +82,7 @@
       <button type="button" data-nav="clock"><svg class="icon"><use href="#i-clock"/></svg>Relógio</button>
       <button type="button" data-nav="text"><svg class="icon"><use href="#i-type"/></svg>Texto</button>
       <button type="button" data-nav="effects"><svg class="icon"><use href="#i-sparkle"/></svg>Efeitos</button>
+      <button type="button" data-nav="weather"><svg class="icon"><use href="#i-cloud"/></svg>Clima</button>
       <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
       <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
     </nav>
@@ -369,7 +373,8 @@
             <div class="swatches" data-swatches="textbg"></div>
           </div>
         </div>
-        <div class="page-foot">
+        <div class="page-foot two">
+          <button class="btn btn-big" id="textSave" type="button"><svg class="icon"><use href="#i-import"/></svg><span><b>Salvar</b><small>Vira GIF para a playlist</small></span></button>
           <button class="btn btn-big btn-accent" id="textShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar texto</b><small>Pausa a playlist</small></span></button>
         </div>
       </div>
@@ -394,8 +399,46 @@
             <div class="swatches" data-swatches="effect"></div>
           </div>
         </div>
-        <div class="page-foot">
+        <div class="page-foot two">
+          <button class="btn btn-big" id="effectSave" type="button"><svg class="icon"><use href="#i-import"/></svg><span><b>Salvar</b><small>Vira GIF para a playlist</small></span></button>
           <button class="btn btn-big btn-accent" id="effectShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar efeito</b><small>Pausa a playlist</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- weather -->
+    <section class="page" data-page="weather">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="weather"></canvas><div class="device-glare"></div></div>
+        <p class="hint center" id="weatherHint">É exatamente o que vai para a tela. Com o app aberto, o clima é atualizado a cada 15 minutos.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Clima</h2><small>A raposinha mostra o tempo lá fora</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Lugar</label>
+            <div class="search-row">
+              <input class="text-input" id="weatherQuery" maxlength="60" spellcheck="false" placeholder="CEP ou cidade, ex.: 01310-100 ou Curitiba">
+              <button class="btn btn-accent" id="weatherSearch" type="button"><svg class="icon"><use href="#i-search"/></svg>Buscar</button>
+            </div>
+            <p class="hint">O CEP vai para o ViaCEP e a cidade para o Open-Meteo, os dois gratuitos. Nada mais sai do PC.</p>
+          </div>
+          <div class="weather-card" id="weatherCard" hidden>
+            <div class="weather-temp" id="weatherTemp"></div>
+            <div class="weather-info">
+              <b id="weatherPlace"></b>
+              <span id="weatherLabel"></span>
+              <small id="weatherUpdated"></small>
+            </div>
+            <button class="icon-btn" id="weatherRefresh" type="button" title="Atualizar agora"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div class="callout">
+            <svg class="icon"><use href="#i-info"/></svg>
+            <p>Para o clima aparecer de tempos em tempos entre os GIFs, ligue-o em <b>Ao vivo</b>, na playlist.</p>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big btn-accent" id="weatherShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar clima</b><small>Fica na tela e se atualiza sozinho</small></span></button>
         </div>
       </div>
     </section>
@@ -445,7 +488,10 @@
           <div class="tool-card-head"><svg class="icon"><use href="#i-bulb"/></svg><div><h2>Lâmpada</h2><small>A tela inteira de uma cor só</small></div></div>
           <div class="lamp-preview" id="lampPreview"></div>
           <div class="swatches" data-swatches="lamp"></div>
-          <button class="btn btn-accent" id="lampShow" type="button"><svg class="icon"><use href="#i-bulb"/></svg>Acender</button>
+          <div class="btn-grid">
+            <button class="btn btn-accent" id="lampShow" type="button"><svg class="icon"><use href="#i-bulb"/></svg>Acender</button>
+            <button class="btn" id="lampSave" type="button"><svg class="icon"><use href="#i-import"/></svg>Salvar</button>
+          </div>
         </div>
 
         <div class="tool-card">
@@ -467,6 +513,7 @@
             <button class="btn" data-timer="restart" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Continuar</button>
             <button class="btn" data-timer="stop" type="button"><svg class="icon"><use href="#i-x"/></svg>Parar</button>
           </div>
+          <button class="btn btn-fox" id="foxTimerBtn" type="button"><svg class="icon"><use href="#i-fox"/></svg><span><b>Timer com a raposinha</b><small>Roda sozinho, mesmo com o PC desligado</small></span></button>
         </div>
 
         <div class="tool-card">
@@ -521,6 +568,7 @@
       </div>
       <div class="playlist-actions">
         <span class="sync-state" id="syncState"></span>
+        <button class="btn btn-ghost live-btn" id="liveBtn" type="button" title="Relógio e clima ao vivo entre os GIFs, com o app aberto"><svg class="icon"><use href="#i-live"/></svg><span id="liveBtnLabel">Ao vivo</span></button>
         <button class="btn btn-ghost" id="clearPlaylistBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg>Esvaziar</button>
         <button class="btn btn-ghost" id="resyncBtn" type="button" title="Reenvia todos os slots, útil se você mexeu na tela pelo app do celular"><svg class="icon"><use href="#i-refresh"/></svg>Reenviar tudo</button>
         <button class="btn btn-accent" id="syncBtn" type="button"><svg class="icon"><use href="#i-send"/></svg>Enviar playlist</button>
@@ -636,6 +684,14 @@
 
 <!-- time picker popover -->
 <div class="popover" id="timePopover" hidden></div>
+<div class="live-pop" id="livePop" hidden>
+  <div class="live-pop-head"><b>Ao vivo entre os GIFs</b><small>Precisa do app aberto. Com ele fechado, a tela roda só os GIFs.</small></div>
+  <div class="live-items" id="liveItems"></div>
+  <label>A cada</label>
+  <div class="chip-grid four" id="liveEvery"></div>
+  <label>Fica na tela por</label>
+  <div class="chip-grid four" id="liveDuration"></div>
+</div>
 
 <div class="drop-overlay" id="dropOverlay" hidden>
   <div><svg class="icon"><use href="#i-import"/></svg><b>Solte para importar</b><span>GIF, WebP, PNG, JPG</span></div>

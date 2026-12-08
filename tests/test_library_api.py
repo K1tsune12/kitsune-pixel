@@ -142,7 +142,17 @@ def test_show_now_uses_index_none(api):
     assert api._device.uploads[0][0] is None
 
 
+def test_empty_playlist_needs_an_explicit_wipe(api):
+    device = api._device
+    with pytest.raises(Exception, match="vazia"):
+        api.sync_playlist(False)
+    assert device.clears == [] and device.uploads == []
+    result = api.sync_playlist(False, True)
+    assert result["cleared"] == 12 and device.clears == [list(range(12))]
+
+
 def test_sync_requires_connection(api):
+    api.set_playlist([{"item": ids(api)[0], "time": 10}])
     api._device.state = "disconnected"
     with pytest.raises(Exception, match="Conecte"):
         api.sync_playlist(False)

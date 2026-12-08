@@ -10,10 +10,14 @@ import hashlib
 import json
 import logging
 import os
+import io
 import threading
+import time
 from pathlib import Path
 
-from . import convert, modes, samples
+from PIL import Image
+
+from . import convert, live, modes, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import downloads_dir
@@ -46,6 +50,9 @@ class Api:
         self._window = None
         self._busy = threading.Lock()
         self._device = device_factory(self._emit)
+        self._fetch = weather.http_json
+        self._live = scheduler.LiveScheduler(self)
+        self._resume_memo: tuple[float, object] = (0.0, None)
 
     # ---------- infrastructure (not exposed: underscore) ----------
 
@@ -72,6 +79,7 @@ class Api:
         settings = self._library.settings
         if settings.get("autoConnect") and settings.get("deviceAddress"):
             threading.Thread(target=self._auto_connect, daemon=True).start()
+        self._live.start()
 
     def _auto_connect(self) -> None:
         settings = self._library.settings
@@ -83,6 +91,7 @@ class Api:
             log.info("auto connect failed: %s", error)
 
     def _shutdown(self) -> None:
+        self._live.stop()
         self._device.shutdown()
 
     def _connect(self, address: str, name: str | None) -> dict:
@@ -127,6 +136,7 @@ class Api:
             "slotCount": SLOT_COUNT,
             "deviceSlots": self._known_slots() if self._device.address else {},
             "defaults": convert.DEFAULT_PARAMS,
+            "live": self._live.state(),
         }
 
     @_friendly
@@ -288,31 +298,34 @@ class Api:
 
             seconds = self._device.run(self._device.upload(gif, None, progress=progress), timeout=600)
             self._emit("progress", {"label": "", "done": 1, "total": 1, "finished": True})
+            self._live.took_over()
             return {"seconds": round(seconds, 1), "bytes": len(gif), "paused": True}
         finally:
             self._busy.release()
 
     @_friendly
-    def sync_playlist(self, force: bool = False) -> dict:
-        """Writes the playlist into the device's slots, skipping what is known to be there already."""
+    def sync_playlist(self, force: bool = False, wipe_empty: bool = False) -> dict:
+        """Writes the playlist into the device's slots, skipping what is known to be there already.
+
+        An empty playlist would erase every slot, so it is refused unless the caller confirmed it (wipe_empty).
+        """
+        if not wipe_empty and not any(self._library.playlist):
+            raise UserError("A playlist está vazia. Adicione GIFs antes de enviar.")
         if not self._busy.acquire(blocking=False):
             raise UserError("Já tem um envio em andamento")
         try:
-            return self._sync_playlist(bool(force))
+            result = self._sync_playlist(bool(force))
         finally:
             self._busy.release()
+        self._resume_memo = (0.0, None)
+        self._live.resumed()
+        return result
 
     def _sync_playlist(self, force: bool) -> dict:
         if self._device.state != "connected":
             raise UserError("Conecte a tela primeiro")
         library, known = self._library, self._known_slots()
-        playlist = library.playlist
-        wanted: dict[int, tuple[str, bytes, int, str]] = {}
-        for slot, entry in enumerate(playlist):
-            if entry:
-                _, gif = library.output(entry["item"])
-                fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{entry['time']}"
-                wanted[slot] = (entry["item"], gif, entry["time"], fingerprint)
+        wanted = self._wanted()
 
         to_clear = [slot for slot in range(SLOT_COUNT)
                     if slot not in wanted and (force or known.get(str(slot), "unknown") is not None)]
@@ -351,6 +364,40 @@ class Api:
         return {"sent": len(to_send), "cleared": len(to_clear), "bytes": sent_bytes, "items": len(wanted),
                 "deviceSlots": known}
 
+    def _wanted(self) -> dict[int, tuple[str, bytes, int, str]]:
+        wanted = {}
+        for slot, entry in enumerate(self._library.playlist):
+            if entry:
+                _, gif = self._library.output(entry["item"])
+                fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{entry['time']}"
+                wanted[slot] = (entry["item"], gif, entry["time"], fingerprint)
+        return wanted
+
+    def _resume_target(self):
+        """The first slot the device holds as the playlist says (writing it again resumes the cycle), or None."""
+        stamp, cached = self._resume_memo
+        if time.monotonic() - stamp < 5:
+            return cached
+        known = self._known_slots()
+        target = None
+        for slot, (_, gif, seconds, fingerprint) in sorted(self._wanted().items()):
+            if known.get(str(slot)) == fingerprint:
+                target = (slot, gif, seconds)
+                break
+        self._resume_memo = (time.monotonic(), target)
+        return target
+
+    def _resume_cycle(self) -> bool:
+        target = self._resume_target()
+        if target is None or not self._busy.acquire(blocking=False):
+            return False
+        try:
+            slot, gif, seconds = target
+            self._device.run(self._device.upload(gif, slot, seconds), timeout=120)
+            return True
+        finally:
+            self._busy.release()
+
     # ---------- built-in modes ----------
 
     def _gamma(self) -> float:
@@ -360,10 +407,13 @@ class Api:
         self._library.settings[key] = value
         self._library.save_settings()
 
-    def _run(self, action, timeout: float = 20):
+    def _run(self, action, timeout: float = 20, takeover: bool = True):
         if self._busy.locked():
             raise UserError("Espere o envio terminar")
-        return self._device.run(self._device.command(action), timeout=timeout)
+        result = self._device.run(self._device.command(action), timeout=timeout)
+        if takeover:
+            self._live.took_over()
+        return result
 
     @staticmethod
     def _hex(rgb) -> str:
@@ -378,7 +428,7 @@ class Api:
         style = min(modes.CLOCK_STYLES - 1, max(0, int(options.get("style", 0))))
         color = modes.parse_hex(options.get("color"), (255, 255, 255))
         clean = {"style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
-                 "color": self._hex(color)}
+                 "color": self._hex(color), "fox": False}
         gamma = self._gamma()
 
         async def action(client):
@@ -479,7 +529,8 @@ class Api:
         brightness = min(100, max(5, int(options.get("brightness", 10))))
         enabled = bool(options.get("enabled"))
         self._run(lambda client: client.eco.set_mode(enabled=enabled, start_hour=start[0], start_minute=start[1],
-                                                     end_hour=end[0], end_minute=end[1], eco_brightness=brightness))
+                                                     end_hour=end[0], end_minute=end[1], eco_brightness=brightness),
+                  takeover=False)
         clean = {"enabled": enabled, "start": "%02d:%02d" % start, "end": "%02d:%02d" % end, "brightness": brightness}
         self._remember("eco", clean)
         return clean
@@ -491,6 +542,7 @@ class Api:
         try:
             gif = modes.drawing_gif(base64.b64decode(rgb_base64), int(width), int(height), self._gamma())
             seconds = self._device.run(self._device.upload(gif, None), timeout=120)
+            self._live.took_over()
             return {"seconds": round(seconds, 1)}
         finally:
             self._busy.release()
@@ -502,3 +554,113 @@ class Api:
         meta = self._library.import_bytes(f"{name}.png", png)
         meta = self._library.set_params(meta["id"], {**meta["params"], "resample": "pixel"})
         return self._item_summary(meta)
+
+    @_friendly
+    def save_animation(self, name: str, frames_base64: list, durations: list, width: int, height: int) -> dict:
+        """Stores frames drawn by the UI (text, effect, lamp) as a GIF item, so it can go into the playlist."""
+        width, height = int(width), int(height)
+        count = len(frames_base64 or [])
+        if not count or count != len(durations or []) or count > convert.MAX_SOURCE_FRAMES:
+            raise UserError("Animação inválida")
+        frames = []
+        for data in frames_base64:
+            raw = base64.b64decode(data)
+            if len(raw) != width * height * 3:
+                raise UserError("Animação com tamanho inválido")
+            frames.append(Image.frombytes("RGB", (width, height), raw))
+        buffer = io.BytesIO()
+        frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], loop=0, disposal=2,
+                       optimize=False, duration=[max(20, int(ms)) for ms in durations])
+        name = " ".join(str(name or "").split())[:40] or "Animação"
+        meta = self._library.import_bytes(f"{name}.gif", buffer.getvalue())
+        self._library.rename(meta["id"], name)  # the file name loses dashes and colons on the way in
+        meta = self._library.set_params(meta["id"], {**meta["params"], "resample": "pixel", "colors": "auto"})
+        return self._item_summary(meta)
+
+    # ---------- live screens ----------
+
+    @_friendly
+    def set_live(self, options: dict) -> dict:
+        clean = scheduler.clean_live(options)
+        if "weather" in clean["items"] and not self._library.settings.get("weatherPlace"):
+            raise UserError("Escolha o lugar do clima na página Clima primeiro")
+        self._remember("live", clean)
+        self._live.settings_changed()
+        return clean
+
+    @_friendly
+    def live_preview(self, kind: str) -> dict:
+        if kind not in ("foxclock", "weather"):
+            raise UserError(f"Tela ao vivo desconhecida: {kind}")
+        _, preview = self._live.render(kind)
+        return preview
+
+    @_friendly
+    def show_live(self, kind: str, options: dict | None = None) -> dict:
+        if kind not in scheduler.KINDS:
+            raise UserError(f"Tela ao vivo desconhecida: {kind}")
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        if options and kind in ("clock", "foxclock"):
+            previous = self._library.settings.get("clock") or {}
+            style = int(options.get("style", 0))
+            if not 0 <= style < modes.CLOCK_STYLES:
+                style = int(previous.get("style", 0))
+            self._remember("clock", {
+                "style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
+                "color": self._hex(modes.parse_hex(options.get("color"), (255, 122, 26))), "fox": kind == "foxclock"})
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            key = self._live.key(kind)
+            self._live.send(kind)
+        finally:
+            self._busy.release()
+        self._live.took_over(pinned=kind)
+        self._live.sent_key = key
+        return self._live.state()
+
+    @_friendly
+    def weather_info(self, refresh: bool = False) -> dict:
+        place = self._library.settings.get("weatherPlace")
+        data = None
+        if place:
+            if refresh:
+                self._live.weather = None
+            data = self._live.current_weather(force_error=True)
+        return {"place": place, "weather": data}
+
+    @_friendly
+    def set_weather_place(self, query: str) -> dict:
+        place = weather.resolve(query, self._fetch)
+        place["query"] = " ".join(str(query).split())
+        data = weather.current(place["lat"], place["lon"], self._fetch)
+        self._remember("weatherPlace", place)
+        data["place"] = place["name"]
+        data["fetched"] = self._live._clock()
+        self._live.weather = data
+        return {"place": place, "weather": data}
+
+    @_friendly
+    def show_fox_timer(self, minutes: int, seconds: int = 0) -> dict:
+        total = min(99, max(0, int(minutes))) * 60 + min(59, max(0, int(seconds)))
+        if total <= 0:
+            raise UserError("Escolha um tempo maior que zero")
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            clock = self._library.settings.get("clock") or {}
+            frames, durations = live.fox_timer_frames(total, modes.parse_hex(clock.get("color"), (255, 122, 26)))
+            gif, _ = live.encode(frames, durations, tuple(self._library.panel), self._gamma())
+
+            def progress(done: int, total_: int) -> None:
+                self._emit("progress", {"label": "Enviando o timer", "done": done, "total": total_})
+
+            sent = self._device.run(self._device.upload(gif, None, progress=progress), timeout=600)
+            self._emit("progress", {"label": "", "done": 1, "total": 1, "finished": True})
+        finally:
+            self._busy.release()
+        self._live.took_over()
+        return {"seconds": round(sent, 1), "bytes": len(gif)}

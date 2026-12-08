@@ -15,7 +15,15 @@ models should work too, but they have not been tried.
 - **LED color correction**: the display shows raw palette values, which look washed out. Kitsune Pixel applies a 2.2
   gamma to what it sends, so oranges stay orange. The preview and exports keep the original colors.
 - **Playlist**: 12 slots with their own display time. They live on the display and survive a power cycle. Only the
-  slots that changed are sent again.
+  slots that changed are sent again. Sending an empty playlist erases the display, so it always asks first.
+- **Modes as playlist items**: scrolling text, effects and the lamp can be saved as GIFs and placed in the playlist
+  like any other item.
+- **Live screens**: a native clock, a fox clock drawn by the app and a fox that shows the weather. Pin one, or let the
+  app slip it between the GIFs every few minutes for a few seconds and then bring the cycle back. They need the app
+  open; with it closed the display keeps playing the GIFs.
+- **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
+  minutes.
+- **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
   and rainbow color modes, 7 effects with your own colors, a lamp, timer, stopwatch, scoreboard and music rhythm
@@ -33,6 +41,10 @@ phone app (the display accepts one connection at a time) and click the device ch
 for it. No Windows pairing is needed: the display shows up as `IDM-` followed by six characters.
 
 Your library and settings are kept in `%APPDATA%\Kitsune Pixel`.
+
+The weather is the only feature that goes online. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
+[Open-Meteo](https://open-meteo.com) geocoding, and the current conditions on the Open-Meteo forecast API. Both are
+free and need no account. Nothing else leaves the PC.
 
 ## Build from source
 
@@ -78,6 +90,9 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/library.py` | The library on disk, render cache and playlist |
 | `app/device.py` | The Bluetooth LE side, on its own asyncio loop |
 | `app/modes.py` | Helpers for the built-in modes and drawings |
+| `app/live.py` | Fox clock, weather and timer drawings |
+| `app/scheduler.py` | Pins or interleaves the live screens |
+| `app/weather.py` | CEP and city lookup, current conditions |
 | `app/api.py` | The bridge the web UI calls |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |

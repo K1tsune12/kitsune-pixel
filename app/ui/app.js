@@ -74,6 +74,12 @@
         case "toast":
           toast(payload.kind || "info", payload.text);
           break;
+        case "live":
+          S.live = payload;
+          if (payload.paused) S.paused = true;
+          renderPlaylist();
+          window.KPModes?.onLive();
+          break;
         case "library":
           S.items = payload.items;
           renderLibrary();
@@ -876,6 +882,10 @@
     if (!connected()) {
       state.className = "sync-state";
       state.innerHTML = `${icon("bt")}Conecte a tela para enviar`;
+    } else if (S.live && (S.live.pinned || S.live.showing)) {
+      state.className = "sync-state ok";
+      state.innerHTML = `${icon("live")}Ao vivo${S.live.pinned ? "" : " agora"}: ${esc(S.live.label)}`;
+      state.title = S.live.pinned ? "Clique em Enviar playlist para voltar a ela" : "Volta para os GIFs sozinho";
     } else if (S.paused) {
       state.className = "sync-state pending";
       state.innerHTML = `${icon("pause-circle")}Pausada: outra coisa está na tela`;
@@ -974,13 +984,14 @@
     if (S.busy) return;
     if (!connected()) { openDrawer(); toast("info", "Conecte a tela primeiro"); return; }
     await flushSave();
-    if (!S.playlist.some(Boolean)) {
-      const ok = await confirmDialog("Apagar a playlist da tela?", "A playlist está vazia. Enviar vai apagar os GIFs guardados na tela.", "Apagar da tela");
+    const empty = !S.playlist.some(Boolean);
+    if (empty) {
+      const ok = await confirmDialog("Apagar a playlist da tela?", "A playlist está vazia. Enviar vai apagar os GIFs guardados na tela, e eles não voltam.", "Apagar da tela", true);
       if (!ok) return;
     }
     setBusy(true);
     try {
-      const r = await call("sync_playlist", !!force);
+      const r = await call("sync_playlist", !!force, empty);
       S.deviceSlots = r.deviceSlots || {};
       S.paused = false;
       const kept = r.items - r.sent;
@@ -1348,6 +1359,7 @@
     S.device = state.device;
     S.deviceSlots = state.deviceSlots || {};
     S.defaults = state.defaults;
+    S.live = state.live || null;
     $("#panelLabel").textContent = `${S.panel[0]} × ${S.panel[1]}`;
     $("#inspector").classList.add("disabled");
     renderLibrary();
@@ -1357,7 +1369,7 @@
     loadPreviews();
     if (S.items.length) select(S.items[0].id);
     window.KPCore = {
-      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, connected,
+      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected,
       async addItem() {
         S.items = await call("list_items");
         renderLibrary();

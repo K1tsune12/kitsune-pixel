@@ -84,7 +84,7 @@ def test_clock_syncs_time_first_and_remembers(api):
     assert names == ["common.get_device_info", "clock.show"]
     kwargs = calls(api)[1][2]
     assert kwargs["style"] == modes.CLOCK_STYLES - 1
-    assert api._library.settings["clock"] == {"style": 7, "date": True, "hour24": True, "color": "#ff7a1a"}
+    assert api._library.settings["clock"] == {"style": 7, "date": True, "hour24": True, "color": "#ff7a1a", "fox": False}
 
 
 def test_led_correction_darkens_mode_colors(api):

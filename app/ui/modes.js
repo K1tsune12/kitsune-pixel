@@ -18,7 +18,16 @@
     ["Despertador", "Relógio de sino"],
     ["Contornos", "Linhas finas em volta"],
     ["Cantos RGB", "Cores nos cantos"],
+    ["Raposinha", "Ao vivo, desenhada pelo app"],
   ];
+  const FOX_CLOCK = 8;
+  const LIVE_KINDS = [
+    ["clock", "clock", "Relógio da tela", "O estilo escolhido na página Relógio"],
+    ["foxclock", "fox", "Raposa com relógio", "A raposinha com a hora e a data"],
+    ["weather", "cloud", "Raposa com clima", "O tempo do lugar escolhido na página Clima"],
+  ];
+  const LIVE_EVERY = [1, 2, 3, 5, 10, 15, 30, 60];
+  const LIVE_DURATION = [10, 15, 20, 30, 45, 60, 120, 300];
   const EFFECTS = [
     ["Arco-íris horizontal", "Faixas deslizando"],
     ["Pontos no escuro", "Brilhos coloridos"],
@@ -138,6 +147,23 @@
     if (!opts.hour24) hours = hours % 12 || 12;
     const text = String(hours).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
     const s = w >= 32 ? 1 : 0;
+    if (style === FOX_CLOCK) {
+      const blink = t % 4000 > 3860;
+      const fox = core().LED.foxRGB(blink);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const j = (y * 16 + x) * 3;
+        if (fox[j] + fox[j + 1] + fox[j + 2] > 0) put(buf, w, h, 8 + x, y, [fox[j], fox[j + 1], fox[j + 2]]);
+      }
+      const fy = opts.date ? 17 : 20;
+      const fx = 4;
+      [...text].forEach((d, i) => glyph(buf, w, h, DIGITS[d], fx + i * 6 + (i >= 2 ? 2 : 0), fy, c));
+      if (Math.floor(t / 1000) % 2 === 0) { put(buf, w, h, fx + 12, fy + 2, c); put(buf, w, h, fx + 12, fy + 4, c); }
+      if (opts.date) {
+        const date = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+        [...date].forEach((ch, i) => glyph(buf, w, h, SMALL[ch], 7 + i * 4, 26, c.map((v) => v * 0.7)));
+      }
+      return buf;
+    }
     // decorations, roughly like the device draws them
     if (style === 2) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x >> 2) + (y >> 2)) % 2) put(buf, w, h, x, y, [40, 40, 52]);
     if (style === 0 || style === 6) {
@@ -268,13 +294,17 @@
   function initClock() {
     const s = core().S.settings;
     M.clock = { style: 0, date: true, hour24: true, color: "#ff7a1a", ...(s.clock || {}) };
+    if (M.clock.fox) M.clock.style = FOX_CLOCK;
     const grid = $("#clockStyles");
     grid.innerHTML = CLOCKS.map(([name, sub], i) => `<button type="button" class="tile" data-i="${i}"><canvas width="16" height="16"></canvas><span><b>${name}</b><small>${sub}</small></span></button>`).join("");
     $$(".tile", grid).forEach((tile) => tile.addEventListener("click", () => { M.clock.style = Number(tile.dataset.i); syncClock(); }));
     $("#clockDate").addEventListener("click", () => { M.clock.date = !M.clock.date; syncClock(); });
     $("#clock24").addEventListener("click", () => { M.clock.hour24 = !M.clock.hour24; syncClock(); });
     swatches($('[data-swatches="clock"]'), () => M.clock.color, (c) => { M.clock.color = c; syncClock(); });
-    $("#clockShow").addEventListener("click", () => activate("Relógio", () => core().call("show_clock", M.clock)));
+    $("#clockShow").addEventListener("click", () => {
+      if (M.clock.style === FOX_CLOCK) activate("Raposa com relógio", () => core().call("show_live", "foxclock", M.clock));
+      else activate("Relógio", () => core().call("show_clock", M.clock));
+    });
     syncClock();
   }
 
@@ -286,6 +316,11 @@
       core().LED.drawPixels(canvas, clockFrame({ ...M.clock, style: i, date: false }, 0, 32, 32), 32, 32);
     });
     $("#clockDate").classList.toggle("on", M.clock.date);
+    const fox = M.clock.style === FOX_CLOCK;
+    $('[data-page="clock"] .hint.center').textContent = fox
+      ? "A raposinha é desenhada pelo app e atualizada a cada minuto, então precisa do app aberto."
+      : "Prévia aproximada. Cada estilo é desenhado pela própria tela.";
+    $("#clockShow small").textContent = fox ? "Fica na tela com o app aberto" : "Pausa a playlist";
     $("#clock24").classList.toggle("on", M.clock.hour24);
     $('[data-swatches="clock"]')._sync?.();
   }
@@ -313,6 +348,11 @@
     swatches($('[data-swatches="text"]'), () => M.text.color, (c) => { M.text.color = c; if (M.text.colorMode !== 1) M.text.colorMode = 1; syncText(); });
     swatches($('[data-swatches="textbg"]'), () => M.text.background || M.lastBg, (c) => { M.text.background = c; M.lastBg = c; syncText(); });
     $("#textBgToggle").addEventListener("click", () => { M.text.background = M.text.background ? null : M.lastBg; syncText(); });
+    $("#textSave").addEventListener("click", () => {
+      if (!M.text.text.trim() || !M.textStrip) { core().toast("info", "Escreva algum texto"); return; }
+      const [frames, durations] = textAnimation();
+      saveFrames(`Texto: ${M.text.text.trim().slice(0, 28)}`, frames, durations);
+    });
     $("#textShow").addEventListener("click", () => {
       if (!M.text.text.trim()) { core().toast("info", "Escreva algum texto"); return; }
       activate("Texto", () => core().call("show_text", M.text));
@@ -350,6 +390,10 @@
       syncEffects();
     });
     $("#effectShow").addEventListener("click", () => activate("Efeito", () => core().call("show_effect", M.effect)));
+    $("#effectSave").addEventListener("click", () => {
+      const [frames, durations] = effectAnimation();
+      saveFrames(`Efeito: ${EFFECTS[M.effect.style][0]}`, frames, durations);
+    });
     syncEffects();
   }
 
@@ -366,6 +410,154 @@
       M.effect.colors.splice(Number(b.dataset.i), 1);
       syncEffects();
     }));
+  }
+
+  // ---------- saving modes as GIFs (so they can go into the playlist) ----------
+
+  async function saveFrames(name, frames, durations) {
+    const [w, h] = panel();
+    try {
+      const item = await core().call("save_animation", name, frames.map(b64), durations, w, h);
+      await core().addItem(item);
+      core().toast("ok", `${item.name} está na biblioteca. Arraste para a playlist.`, 6000);
+    } catch (_) { /* toast shown */ }
+  }
+
+  function textAnimation() {
+    const [w, h] = panel();
+    const strip = M.textStrip;
+    const opts = { ...M.text };
+    const step = textStepMs(opts.speed);
+    const frames = [], durations = [];
+    const add = (t, ms) => { frames.push(textFrame(opts, t, w, h).slice()); durations.push(Math.round(ms)); };
+    const travel = opts.mode === 1 || opts.mode === 2 ? strip.width + w : opts.mode === 3 || opts.mode === 4 ? strip.height + h : 0;
+    if (travel) {
+      // whole pixels per frame, never faster than a GIF can play (20 ms) and at most 600 frames
+      const k = Math.max(1, Math.ceil(travel / 600), Math.ceil(20 / step));
+      for (let p = 0; p < travel; p += k) add(p * step, k * step);
+    } else if (opts.mode === 5) {
+      add(0, 500); add(500, 500);
+    } else if (opts.mode === 6) {
+      for (let i = 0; i < 16; i++) add((i * 2513) / 16, 2513 / 16);
+    } else if (opts.colorMode >= 2) {
+      const period = 1500 + opts.colorMode * 400;
+      for (let i = 0; i < 24; i++) add((i * period) / 24, period / 24);
+    } else {
+      add(0, 1000);
+    }
+    return [frames, durations];
+  }
+
+  function effectAnimation() {
+    const [w, h] = panel();
+    const opts = { ...M.effect, colors: [...M.effect.colors] };
+    const plan = { 0: [30, 100], 3: [30, 100], 4: [30, 100], 5: [8, 80], 2: [40, 150] }[opts.style] || [20, 140];
+    const frames = [], durations = [];
+    for (let i = 0; i < plan[0]; i++) { frames.push(effectFrame(opts, i * plan[1], w, h).slice()); durations.push(plan[1]); }
+    return [frames, durations];
+  }
+
+  // ---------- weather ----------
+
+  function initWeather() {
+    const place = core().S.settings.weatherPlace;
+    if (place) $("#weatherQuery").value = place.query || place.name;
+    const search = async () => {
+      const query = $("#weatherQuery").value.trim();
+      if (!query) { core().toast("info", "Digite um CEP ou o nome da cidade"); return; }
+      const button = $("#weatherSearch");
+      button.disabled = true;
+      try {
+        const info = await core().call("set_weather_place", query);
+        core().S.settings.weatherPlace = info.place;
+        showWeather(info);
+        loadWeatherPreview();
+      } catch (_) { /* toast */ } finally { button.disabled = false; }
+    };
+    $("#weatherSearch").addEventListener("click", search);
+    $("#weatherQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") search(); });
+    $("#weatherRefresh").addEventListener("click", async () => {
+      try { showWeather(await core().call("weather_info", true)); loadWeatherPreview(); } catch (_) { /* toast */ }
+    });
+    $("#weatherShow").addEventListener("click", () => {
+      if (!core().S.settings.weatherPlace) { core().toast("info", "Escolha o lugar primeiro"); $("#weatherQuery").focus(); return; }
+      activate("Clima", () => core().call("show_live", "weather"));
+    });
+  }
+
+  function showWeather(info) {
+    const card = $("#weatherCard");
+    if (!info || !info.weather) { card.hidden = true; return; }
+    const w = info.weather;
+    card.hidden = false;
+    $("#weatherTemp").textContent = `${w.temp}°C`;
+    $("#weatherPlace").textContent = info.place.name;
+    $("#weatherLabel").textContent = `${w.label}${w.isDay ? "" : ", noite"}`;
+    $("#weatherUpdated").textContent = `Atualizado às ${new Date(w.fetched * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+
+  async function loadWeatherPreview() {
+    if (!core().S.settings.weatherPlace) { M.weatherPreview = null; return; }
+    try { M.weatherPreview = core().LED.decodePreview(await window.pywebview.api.live_preview("weather")); } catch (error) { console.warn(error); }
+  }
+
+  async function enterWeather() {
+    if (!core().S.settings.weatherPlace || M.weatherLoaded) return;
+    M.weatherLoaded = true;
+    try { showWeather(await window.pywebview.api.weather_info(false)); } catch (_) { /* offline: the card stays hidden */ }
+    loadWeatherPreview();
+  }
+
+  // ---------- live items in the playlist ----------
+
+  function initLive() {
+    const pop = $("#livePop");
+    $("#liveItems").innerHTML = LIVE_KINDS.map(([kind, iconName, name, sub]) => `
+      <button class="toggle-row" type="button" data-kind="${kind}">
+        <svg class="icon"><use href="#i-${iconName}"/></svg>
+        <span><b>${name}</b><small>${sub}</small></span>
+        <i class="switch"></i>
+      </button>`).join("");
+    $("#liveEvery").innerHTML = LIVE_EVERY.map((m) => `<button type="button" data-v="${m}">${m} min</button>`).join("");
+    $("#liveDuration").innerHTML = LIVE_DURATION.map((s) => `<button type="button" data-v="${s}">${s >= 60 ? `${s / 60} min` : `${s} s`}</button>`).join("");
+    const save = async (next) => {
+      try {
+        core().S.settings.live = await core().call("set_live", next);
+        syncLive();
+      } catch (_) { syncLive(); }
+    };
+    $$("#liveItems [data-kind]").forEach((b) => b.addEventListener("click", () => {
+      const cfg = liveSettings();
+      const kind = b.dataset.kind;
+      const items = cfg.items.includes(kind) ? cfg.items.filter((k) => k !== kind) : [...cfg.items, kind];
+      save({ ...cfg, items });
+    }));
+    $$("#liveEvery button").forEach((b) => b.addEventListener("click", () => save({ ...liveSettings(), every: Number(b.dataset.v) })));
+    $$("#liveDuration button").forEach((b) => b.addEventListener("click", () => save({ ...liveSettings(), duration: Number(b.dataset.v) })));
+    $("#liveBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!pop.hidden) { pop.hidden = true; return; }
+      syncLive();
+      pop.hidden = false;
+      const r = $("#liveBtn").getBoundingClientRect();
+      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left))}px`;
+      pop.style.top = `${r.top - pop.offsetHeight - 8}px`;
+    });
+    document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#liveBtn")) pop.hidden = true; });
+    syncLive();
+  }
+
+  function liveSettings() {
+    return { items: [], every: 5, duration: 20, ...(core().S.settings.live || {}) };
+  }
+
+  function syncLive() {
+    const cfg = liveSettings();
+    $$("#liveItems [data-kind]").forEach((b) => b.classList.toggle("on", cfg.items.includes(b.dataset.kind)));
+    $$("#liveEvery button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === cfg.every));
+    $$("#liveDuration button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === cfg.duration));
+    $("#liveBtn").classList.toggle("on", cfg.items.length > 0);
+    $("#liveBtnLabel").textContent = cfg.items.length ? `Ao vivo · ${cfg.items.length}` : "Ao vivo";
   }
 
   // ---------- drawing ----------
@@ -538,6 +730,27 @@
     swatches($('[data-swatches="lamp"]'), () => M.lamp, (c) => { M.lamp = c; syncLamp(); });
     syncLamp();
     $("#lampShow").addEventListener("click", () => activate("Lâmpada", () => core().call("show_color", M.lamp)));
+    $("#lampSave").addEventListener("click", () => {
+      const [w, h] = panel();
+      const rgb = buffer(w, h);
+      const c = hexToRgb(M.lamp);
+      for (let i = 0; i < w * h; i++) rgb.set(c, i * 3);
+      saveFrames(`Lâmpada ${M.lamp.toUpperCase()}`, [rgb], [1000]);
+    });
+    $("#foxTimerBtn").addEventListener("click", async () => {
+      const k = core();
+      if (!k.connected()) { k.openDrawer(); k.toast("info", "Conecte a tela primeiro"); return; }
+      const button = $("#foxTimerBtn");
+      button.disabled = true;
+      try {
+        await k.call("show_fox_timer", Number($("#timerMin").value) || 0, Number($("#timerSec").value) || 0);
+        k.setPaused(true);
+        k.toast("ok", "Timer da raposinha na tela. Ele roda sozinho, pode até fechar o app.", 6000);
+      } catch (_) { /* toast */ } finally {
+        button.disabled = false;
+        k.setProgress?.({ finished: true });
+      }
+    });
 
     $$("#timerPresets button").forEach((b) => b.addEventListener("click", () => { $("#timerMin").value = b.dataset.m; $("#timerSec").value = 0; }));
     $$("[data-timer]").forEach((b) => b.addEventListener("click", () => {
@@ -629,6 +842,7 @@
     $("#pages").hidden = gifs;
     $$(".page").forEach((p) => { p.hidden = p.dataset.page !== page; });
     if (page === "draw") requestAnimationFrame(drawEditor);
+    if (page === "weather") enterWeather();
     $$(".page-led").forEach((c) => { c._dirty = true; });
   }
 
@@ -642,6 +856,8 @@
       initDraw();
       initTools();
       initDrawer();
+      initWeather();
+      initLive();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
     },
@@ -650,6 +866,7 @@
       $("#ecoSection").hidden = !k.connected();
       $("#ledCorrectionToggle").classList.toggle("on", k.S.settings.ledCorrection !== false);
     },
+    onLive() { syncLive(); },
     onPanel() {
       const [w, h] = panel();
       if (M.draw.w !== w || M.draw.h !== h) {
@@ -672,6 +889,12 @@
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
+      else if (M.page === "weather") {
+        const p = M.weatherPreview;
+        if (p) core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
+        else core().LED.drawLeds(canvas, null, w, h, style);
+        return;
+      }
       else if (M.page === "draw") {
         rgb = M.draw.pixels;
         const micro = $('[data-led="draw"]');

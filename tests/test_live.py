@@ -1,0 +1,215 @@
+import base64
+import datetime as dt
+import io
+
+import pytest
+from PIL import Image
+
+from app import live, samples, scheduler, weather
+from app.api import Api
+from app.library import Library
+from tests.test_modes import ModeDevice
+
+
+# ---------- weather ----------
+
+GEO = {"results": [
+    {"name": "Curitiba", "latitude": -25.43, "longitude": -49.27, "country_code": "BR", "admin1": "Paraná"},
+]}
+GEO_TWO = {"results": [
+    {"name": "Bom Jesus", "latitude": -9.07, "longitude": -44.36, "country_code": "BR", "admin1": "Piauí"},
+    {"name": "Bom Jesus", "latitude": -28.67, "longitude": -50.43, "country_code": "BR", "admin1": "Rio Grande do Sul"},
+]}
+CURRENT = {"current": {"temperature_2m": 21.6, "weather_code": 61, "is_day": 1}}
+
+
+def fake_fetch(routes):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        for prefix, data in routes.items():
+            if url.startswith(prefix):
+                if isinstance(data, Exception):
+                    raise data
+                return data
+        raise AssertionError(url)
+
+    fetch.calls = calls
+    return fetch
+
+
+def test_resolve_cep_picks_the_right_state():
+    fetch = fake_fetch({"https://viacep.com.br/ws/95180000/": {"localidade": "Bom Jesus", "uf": "RS"},
+                        "https://geocoding-api": GEO_TWO})
+    place = weather.resolve("95180-000", fetch)
+    assert place == {"name": "Bom Jesus, RS", "lat": -28.67, "lon": -50.43}
+
+
+def test_resolve_city_and_errors():
+    fetch = fake_fetch({"https://geocoding-api": GEO})
+    assert weather.resolve("  curitiba ", fetch)["name"] == "Curitiba, Paraná"
+    with pytest.raises(ValueError, match="CEP não encontrado"):
+        weather.resolve("00000-000", fake_fetch({"https://viacep": {"erro": True}}))
+    with pytest.raises(ValueError, match="Não achei"):
+        weather.resolve("Xyzzy", fake_fetch({"https://geocoding-api": {}}))
+    with pytest.raises(ValueError, match="Digite"):
+        weather.resolve("  ", fetch)
+
+
+def test_current_weather_maps_codes():
+    data = weather.current(-25.4, -49.3, fake_fetch({"https://api.open-meteo.com": CURRENT}))
+    assert data["temp"] == 22 and data["kind"] == "rain" and data["isDay"] is True
+    assert [weather.kind_of(c) for c in (0, 2, 3, 45, 73, 81, 95)] == \
+        ["clear", "partly", "cloudy", "fog", "snow", "rain", "storm"]
+    with pytest.raises(ValueError, match="clima"):
+        weather.current(0, 0, fake_fetch({"https://api.open-meteo.com": OSError("offline")}))
+
+
+# ---------- drawing ----------
+
+def test_fox_screens_render_at_the_panel_size():
+    frames, durations = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=False)
+    assert len(frames) == len(durations) and sum(durations) == 4000
+    assert frames[0].size == (32, 32)
+    for kind in weather.LABELS:
+        frames, _ = live.fox_weather_frames({"temp": -12, "kind": kind, "isDay": False})
+        assert frames[0].getbbox() is not None
+    gif, preview = live.encode(frames, [300] * len(frames), (64, 64), 2.2)
+    assert Image.open(io.BytesIO(gif)).size == (64, 64)
+    assert preview["width"] == 64 and len(base64.b64decode(preview["frames"][0])) == 64 * 64 * 3
+
+
+def test_countdown_reads_down_and_adds_up():
+    for total in (1, 59, 61, 125, 601, 25 * 60, 99 * 60 + 59):
+        steps = live._countdown_steps(total)
+        assert sum(ms for _, ms in steps) == total
+        lefts = [left for left, _ in steps]
+        assert lefts[0] == total and lefts[-1] == 1 and lefts == sorted(lefts, reverse=True)
+        assert all(left % 5 == 0 for left, ms in steps if 60 < left <= 600 and ms == 5)
+    frames, durations = live.fox_timer_frames(25 * 60)
+    assert len(frames) < 250 and max(durations) <= 655_350
+
+
+# ---------- scheduler ----------
+
+class Clock:
+    def __init__(self):
+        self.now = 1_000_000.0
+        self.today = dt.datetime(2026, 12, 8, 10, 0, 0)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+        self.today += dt.timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def setup(tmp_path):
+    library = Library(tmp_path)
+    api = Api(library, device_factory=ModeDevice)
+    clock = Clock()
+    api._live = scheduler.LiveScheduler(api, clock=clock, today=lambda: clock.today)
+    api._fetch = fake_fetch({"https://api.open-meteo.com": CURRENT, "https://geocoding-api": GEO})
+    item = library.import_bytes("fox.gif", samples.fox_gif())
+    return api, clock, item["id"]
+
+
+def uploads(api):
+    return api._device.uploads
+
+
+def test_interleaves_and_resumes_the_cycle(setup):
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}])
+    api.sync_playlist()
+    api.set_live({"items": ["foxclock"], "every": 5, "duration": 20})
+    sent = len(uploads(api))
+
+    api._live.tick()
+    assert len(uploads(api)) == sent  # the first live screen waits one interval
+    clock.advance(5 * 60)
+    api._live.tick()
+    assert uploads(api)[-1][0] is None and api._live.showing == "foxclock"
+    clock.advance(10)
+    api._live.tick()
+    assert len(uploads(api)) == sent + 1  # same minute, nothing to refresh
+    clock.advance(15)  # 10:05:25 -> past the 20 s, back to the cycle
+    api._live._api._resume_memo = (0.0, None)
+    api._live.tick()
+    assert uploads(api)[-1][0] == 0 and api._live.showing is None
+
+
+def test_fox_clock_refreshes_every_minute_while_pinned(setup):
+    api, clock, _ = setup
+    api.show_live("foxclock")
+    assert api._live.pinned == "foxclock"
+    count = len(uploads(api))
+    clock.advance(30)
+    api._live.tick()
+    assert len(uploads(api)) == count
+    clock.advance(31)
+    api._live.tick()
+    assert len(uploads(api)) == count + 1
+
+
+def test_showing_something_else_pauses_until_the_playlist_is_sent(setup):
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}])
+    api.sync_playlist()
+    api.set_live({"items": ["clock"], "every": 1, "duration": 10})
+    api.show_color("#ffffff")
+    clock.advance(3600)
+    count = len(api._device.calls)
+    api._live.tick()
+    assert len(api._device.calls) == count and api._live.paused
+    api.sync_playlist()
+    assert not api._live.paused
+    clock.advance(61)
+    api._live.tick()
+    assert api._device.calls[-1][0] == "clock.show"
+
+
+def test_empty_playlist_takes_turns(setup):
+    api, clock, _ = setup
+    api.set_weather_place("Curitiba")
+    api.set_live({"items": ["clock", "weather"], "every": 5, "duration": 10})
+    api._live.tick()
+    assert api._live.showing == "clock"
+    clock.advance(11)
+    api._live.tick()
+    assert api._live.showing == "weather" and uploads(api)[-1][0] is None
+
+
+def test_weather_needs_a_place(setup):
+    api, _, _ = setup
+    with pytest.raises(Exception, match="lugar do clima"):
+        api.set_live({"items": ["weather"]})
+    with pytest.raises(Exception, match="lugar do clima"):
+        api.live_preview("weather")
+    info = api.set_weather_place("Curitiba")
+    assert info["place"]["name"] == "Curitiba, Paraná" and info["weather"]["temp"] == 22
+    assert api.live_preview("weather")["width"] == 32
+
+
+def test_disconnected_does_nothing(setup):
+    api, clock, _ = setup
+    api.set_live({"items": ["foxclock"]})
+    api._device.state = "disconnected"
+    api._live.tick()
+    assert not uploads(api)
+    with pytest.raises(Exception, match="Conecte"):
+        api.show_live("foxclock")
+
+
+def test_fox_timer_and_saved_animation(setup):
+    api, _, _ = setup
+    result = api.show_fox_timer(1, 30)
+    assert result["bytes"] > 0 and uploads(api)[-1][0] is None and api._live.paused
+    frames = [base64.b64encode(bytes([i * 40, 0, 0] * 32 * 32)).decode() for i in range(4)]
+    item = api.save_animation("Efeito: Arco-íris", frames, [100, 100, 100, 100], 32, 32)
+    assert api._library.get(item["id"])["name"] == "Efeito: Arco-íris" and item["params"]["resample"] == "pixel"
+    with pytest.raises(Exception, match="inválid"):
+        api.save_animation("x", frames, [100], 32, 32)
