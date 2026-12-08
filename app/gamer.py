@@ -1,0 +1,212 @@
+"""
+The gamer screen: the fox with a headset, the FPS and three meters (CPU, GPU, RAM, VRAM or temperature), in a game
+look. The fox reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles when the FPS flies.
+
+Layout on 32x32: fox top-left, FPS top-right, three meter rows at the bottom: label and number, with a thin bar
+under them.
+"""
+from __future__ import annotations
+
+from PIL import Image
+
+from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
+
+THEMES = ("arcade", "rpg")
+METRICS = ("cpu", "gpu", "ram", "vram", "temp")
+DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "temp"], "auto": True, "every": 3, "games": []}
+EVERY = (2, 3, 5, 10)
+
+LETTERS = {
+    "A": ["010", "101", "111", "101", "101"], "C": ["011", "100", "100", "100", "011"],
+    "F": ["111", "100", "110", "100", "100"], "G": ["011", "100", "101", "101", "011"],
+    "M": ["101", "111", "111", "101", "101"], "P": ["110", "101", "110", "100", "100"],
+    "R": ["110", "101", "110", "101", "101"], "S": ["011", "100", "010", "001", "110"],
+    "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"],
+    "V": ["101", "101", "101", "101", "010"], "-": ["000", "000", "111", "000", "000"],
+}
+FONT = {**SMALL, **LETTERS}
+TALL = {
+    "0": ["1111", "1001", "1001", "1001", "1001", "1001", "1111"],
+    "1": ["0010", "0110", "0010", "0010", "0010", "0010", "0111"],
+    "2": ["1111", "0001", "0001", "1111", "1000", "1000", "1111"],
+    "3": ["1111", "0001", "0001", "1111", "0001", "0001", "1111"],
+    "4": ["1001", "1001", "1001", "1111", "0001", "0001", "0001"],
+    "5": ["1111", "1000", "1000", "1111", "0001", "0001", "1111"],
+    "6": ["1111", "1000", "1000", "1111", "1001", "1001", "1111"],
+    "7": ["1111", "0001", "0001", "0010", "0100", "0100", "0100"],
+    "8": ["1111", "1001", "1001", "1111", "1001", "1001", "1111"],
+    "9": ["1111", "1001", "1001", "1111", "0001", "0001", "1111"],
+    "-": ["0000", "0000", "0000", "1111", "0000", "0000", "0000"],
+}
+LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRM", "temp": "TMP"}
+
+PALETTES = {
+    "arcade": {
+        "label": (255, 60, 200), "bars": [(0, 230, 255), (255, 60, 200), (255, 220, 0)], "empty": (18, 18, 40),
+        "frame": None, "underline": (0, 230, 255),
+    },
+    "rpg": {
+        "label": (255, 196, 60), "bars": [(235, 45, 55), (60, 110, 255), (60, 210, 90)], "empty": (45, 28, 18),
+        "frame": (170, 110, 40), "underline": None,
+    },
+}
+HEADSET = (70, 70, 90)
+
+
+def fps_color(fps: int | None):
+    if fps is None:
+        return (90, 90, 110)
+    if fps < 30:
+        return (255, 60, 50)
+    if fps < 60:
+        return (255, 200, 40)
+    if fps < 120:
+        return (70, 255, 110)
+    return (60, 220, 255)
+
+
+def hottest(snap: dict) -> int | None:
+    temps = [t for t in (snap.get("gpuTemp"), snap.get("cpuTemp")) if t is not None]
+    return round(max(temps)) if temps else None
+
+
+def mood(snap: dict) -> str:
+    temp = hottest(snap)
+    fps = snap.get("fps")
+    if temp is not None and temp >= 85:
+        return "fire"
+    if fps is not None and fps < 30:
+        return "sweat"
+    if fps is not None and fps >= 144:
+        return "party"
+    return "play"
+
+
+def metric(snap: dict, name: str) -> tuple[int | None, float]:
+    """(the number to write, how full the bar is 0..1)."""
+    if name == "temp":
+        t = hottest(snap)
+        return t, 0.0 if t is None else max(0.0, min(1.0, (t - 30) / 65))
+    value = snap.get(name)
+    if value is None:
+        return None, 0.0
+    return round(value), max(0.0, min(1.0, value / 100))
+
+
+# ---------- pieces ----------
+
+def _headset(img: Image.Image, step: int) -> None:
+    """A headband over the head and ear cups with a light that changes color, fox drawn at (0, -1)."""
+    for x in range(4, 12):
+        _put(img, x, 2, HEADSET)
+    for y in range(3, 9):
+        _put(img, 0, y, HEADSET)
+        _put(img, 15, y, HEADSET)
+    for y in range(5, 9):
+        _put(img, 1, y, HEADSET)
+        _put(img, 14, y, HEADSET)
+    glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
+    _put(img, 0, 6, glow)
+    _put(img, 15, 6, glow)
+    for x, y in ((2, 10), (3, 11), (4, 11)):  # the microphone
+        _put(img, x, y, HEADSET)
+    _put(img, 5, 11, (255, 60, 50))
+
+
+def _reaction(img: Image.Image, kind: str, step: int) -> None:
+    if kind == "sweat":
+        y = 3 + step % 4
+        _put(img, 13, y, (120, 200, 255))
+        _put(img, 13, y + 1, (60, 140, 255))
+    elif kind == "fire":
+        flames = [(255, 60, 20), (255, 140, 20), (255, 220, 60)]
+        for i, x in enumerate(range(4, 12)):
+            h = 1 + (i + step) % 2
+            for dy in range(h):
+                _put(img, x, 1 - dy, flames[(i + step + dy) % 3])
+    elif kind == "party":
+        spots = [(14, 0), (1, 12), (15, 11), (2, 0)]
+        for i, (x, y) in enumerate(spots):
+            if (i + step) % 2 == 0:
+                _put(img, x, y, (255, 240, 120) if i % 2 else (255, 255, 255))
+
+
+def _fps(img: Image.Image, fps: int | None, pal: dict, step: int) -> None:
+    if pal["frame"]:
+        for x in range(16, 32):
+            _put(img, x, 0, pal["frame"])
+            _put(img, x, 13, pal["frame"])
+        for y in range(0, 14):
+            _put(img, 16, y, pal["frame"])
+            _put(img, 31, y, pal["frame"])
+    _text(img, "FPS", FONT, 24 - _text_width("FPS", FONT) // 2, 1 if pal["frame"] else 0, pal["label"])
+    text = "--" if fps is None else str(max(0, min(999, fps)))
+    width = len(text) * 5 - 1
+    x = 24 - width // 2
+    for ch in text:
+        _glyph(img, TALL[ch], x, 6, fps_color(fps))
+        x += 5
+    if pal["underline"] and fps is not None:
+        on = step % 2 == 0
+        for ux in range(24 - width // 2, 24 - width // 2 + width):
+            _put(img, ux, 13, pal["underline"] if on else _dim(pal["underline"], 0.4))
+
+
+def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segmented: bool, step: int) -> None:
+    """Label and number on one line, and a 1 px bar under them like an XP bar."""
+    value, fill = metric(snap, name)
+    if name == "temp" and value is not None:
+        color = (255, 60, 50) if value >= 85 else (255, 160, 40) if value >= 75 else color
+    _text(img, LABELS[name], FONT, 0, y, color)
+    text = "--" if value is None else str(value)
+    _text(img, text, FONT, BASE - _text_width(text, FONT), y, (235, 235, 245) if value is not None else (90, 90, 110))
+    filled = round(BASE * fill)
+    for x in range(BASE):
+        on = x < filled
+        c = color if on else pal["empty"]
+        if on and segmented and (x + step) % 4 == 0:
+            c = _dim(color, 0.5)
+        _put(img, x, y + 5, c)
+
+
+# ---------- frames ----------
+
+def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], list[int]]:
+    opts = {**DEFAULT, **(options or {})}
+    theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
+    pal = PALETTES[theme]
+    rows = [r for r in opts.get("rows") or [] if r in METRICS][:3] or DEFAULT["rows"]
+    react = mood(snap)
+    out, durations = [], []
+    for step in range(4):
+        img = _canvas()
+        _fox(img, 0, -1, blink=step == 3)
+        _headset(img, step)
+        _reaction(img, react, step)
+        _fps(img, snap.get("fps"), pal, step)
+        for i, name in enumerate(rows):
+            _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme == "arcade", step)
+        out.append(img)
+        durations.append(150 if step == 3 else 350)
+    return out, durations
+
+
+def key(snap: dict, options: dict | None = None) -> str:
+    """Changes when the picture would change."""
+    opts = {**DEFAULT, **(options or {})}
+    rows = [r for r in opts.get("rows") or [] if r in METRICS][:3] or DEFAULT["rows"]
+    values = [metric(snap, r)[0] for r in rows]
+    return f"{opts['theme']}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}"
+
+
+def clean(options: dict | None) -> dict:
+    o = {**DEFAULT, **(options or {})}
+    rows = [r for r in (o.get("rows") or []) if r in METRICS]
+    rows = list(dict.fromkeys(rows))[:3] or list(DEFAULT["rows"])
+    every = int(o.get("every", 3))
+    games = [str(g).strip()[:60] for g in (o.get("games") or []) if str(g).strip()][:30]
+    return {"theme": o["theme"] if o.get("theme") in THEMES else "arcade", "rows": rows, "auto": bool(o.get("auto")),
+            "every": every if every in EVERY else 3, "games": games}
+
+
+assert BASE == 32

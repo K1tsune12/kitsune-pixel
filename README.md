@@ -23,6 +23,12 @@ models should work too, but they have not been tried.
   open; with it closed the display keeps playing the GIFs.
 - **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
   minutes.
+- **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
+  neon arcade or RPG look, and reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles at high
+  FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
+  any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
+  CPU and RAM come from Windows and the GPU from the NVIDIA driver; the FPS needs RivaTuner Statistics Server open,
+  and the CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
@@ -96,6 +102,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/live.py` | Fox clock, weather and timer drawings |
 | `app/scheduler.py` | Pins or interleaves the live screens |
 | `app/weather.py` | CEP and city lookup, current conditions |
+| `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
+| `app/gamer.py` | The gamer fox drawings |
 | `app/desktop.py` | Start with Windows, tray icon, single running copy |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |

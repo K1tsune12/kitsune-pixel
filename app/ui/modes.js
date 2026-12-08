@@ -637,6 +637,96 @@
     loadWeatherPreview();
   }
 
+  // ---------- gamer ----------
+
+  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"]];
+  const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["temp", "Temperatura"]];
+  const GAMER_EVERY = [2, 3, 5, 10];
+  const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function gamerOptions() {
+    return { theme: "arcade", rows: ["cpu", "gpu", "temp"], auto: true, every: 3, games: [], ...(core().S.settings.gamer || {}) };
+  }
+
+  async function saveGamer(next) {
+    try { core().S.settings.gamer = await core().call("set_gamer", next); } catch (_) { /* toast */ }
+    syncGamer();
+    refreshGamer();
+  }
+
+  function initGamer() {
+    $("#gamerThemes").innerHTML = GAMER_THEMES.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $("#gamerRows").innerHTML = GAMER_ROWS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $("#gamerEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
+    $$("#gamerThemes button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), theme: b.dataset.v })));
+    $$("#gamerEvery button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), every: Number(b.dataset.v) })));
+    $$("#gamerRows button").forEach((b) => b.addEventListener("click", () => {
+      const o = gamerOptions();
+      const v = b.dataset.v;
+      let rows = [...o.rows];
+      if (rows.includes(v)) {
+        if (rows.length === 1) { core().toast("info", "Deixe pelo menos um medidor"); return; }
+        rows = rows.filter((r) => r !== v);
+      } else {
+        if (rows.length >= 3) { core().toast("info", "Cabem 3 medidores. Tire um antes de pôr outro."); return; }
+        rows.push(v);
+      }
+      saveGamer({ ...o, rows });
+    }));
+    $("#gamerAuto").addEventListener("click", () => saveGamer({ ...gamerOptions(), auto: !gamerOptions().auto }));
+    const games = $("#gamerGames");
+    const saveGames = () => {
+      const list = games.value.split(",").map((g) => g.trim()).filter(Boolean);
+      if (list.join(",") !== gamerOptions().games.join(",")) saveGamer({ ...gamerOptions(), games: list });
+    };
+    games.addEventListener("change", saveGames);
+    games.addEventListener("keydown", (e) => { if (e.key === "Enter") { saveGames(); games.blur(); } });
+    $("#gamerShow").addEventListener("click", () => activate("Raposa gamer", () => core().call("show_live", "gamer")));
+    syncGamer();
+  }
+
+  function syncGamer() {
+    const o = gamerOptions();
+    $$("#gamerThemes button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.theme));
+    $$("#gamerEvery button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === o.every));
+    $$("#gamerRows button").forEach((b) => b.classList.toggle("active", o.rows.includes(b.dataset.v)));
+    $("#gamerRowsOut").textContent = `${o.rows.length}/3`;
+    $("#gamerAuto").classList.toggle("on", !!o.auto);
+    if (document.activeElement !== $("#gamerGames")) $("#gamerGames").value = o.games.join(", ");
+  }
+
+  function renderGamerStatus(info) {
+    const o = info.options || gamerOptions();
+    const box = $("#gameStatus");
+    box.classList.toggle("on", !!info.game);
+    if (info.game) box.innerHTML = `<i class="dot"></i><span>Jogando agora</span><b data-i18n-skip>${escHtml(info.game)}</b>`;
+    else box.innerHTML = `<i class="dot"></i><span>${o.auto ? "Esperando um jogo abrir" : "Modo Game desligado"}</span>`;
+    const src = (info.snap && info.snap.sources) || {};
+    const row = (ok, text) => `<div class="source-row${ok ? " ok" : ""}"><i class="dot"></i><span>${text}</span></div>`;
+    $("#gamerSources").innerHTML = [
+      row(src.rtss, src.rtss ? "FPS: RivaTuner aberto" : "FPS: abra o RivaTuner Statistics Server, que vem com o MSI Afterburner"),
+      row(src.nvidia, src.nvidia ? "GPU: placa NVIDIA encontrada" : "GPU: por enquanto só placas NVIDIA"),
+      row(src.afterburner, src.afterburner ? "Temperatura da CPU: MSI Afterburner aberto" : "Temperatura da CPU: abra o MSI Afterburner. Sem ele, vale só a da GPU"),
+    ].join("");
+  }
+
+  async function refreshGamer() {
+    if (M.page !== "gamer" || M.gamerBusy) return;
+    M.gamerBusy = true;
+    try {
+      const info = await window.pywebview.api.gamer_info();
+      M.gamerPreview = core().LED.decodePreview(info.preview);
+      renderGamerStatus(info);
+    } catch (error) { console.warn(error); } finally { M.gamerBusy = false; }
+  }
+
+  function enterGamer() {
+    syncGamer();
+    refreshGamer();
+    clearInterval(M.gamerTimer);
+    M.gamerTimer = setInterval(refreshGamer, 2000);
+  }
+
   // ---------- live items in the playlist ----------
 
   function initLive() {
@@ -974,6 +1064,8 @@
     $$(".page").forEach((p) => { p.hidden = p.dataset.page !== page; });
     if (page === "draw") requestAnimationFrame(drawEditor);
     if (page === "weather") enterWeather();
+    if (page === "gamer") enterGamer();
+    else clearInterval(M.gamerTimer);
     $$(".page-led").forEach((c) => { c._dirty = true; });
   }
 
@@ -988,6 +1080,7 @@
       initTools();
       initDrawer();
       initWeather();
+      initGamer();
       initLive();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
@@ -1021,8 +1114,8 @@
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
-      else if (M.page === "weather") {
-        const p = M.weatherPreview;
+      else if (M.page === "weather" || M.page === "gamer") {
+        const p = M.page === "weather" ? M.weatherPreview : M.gamerPreview;
         if (p) core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
         else core().LED.drawLeds(canvas, null, w, h, style);
         return;

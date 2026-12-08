@@ -112,6 +112,7 @@ def setup(tmp_path):
     api = Api(library, device_factory=ModeDevice)
     clock = Clock()
     api._live = scheduler.LiveScheduler(api, clock=clock, today=lambda: clock.today)
+    api._live._foreground = lambda: (0, None, False)  # never the real window in front
     api._fetch = fake_fetch({"https://api.open-meteo.com": CURRENT, "https://geocoding-api": GEO})
     item = library.import_bytes("fox.gif", samples.fox_gif())
     return api, clock, item["id"]

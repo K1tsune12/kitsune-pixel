@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import convert, desktop, live, modes, samples, scheduler, weather
+from . import convert, desktop, gamer, live, modes, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -640,7 +640,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str) -> dict:
-        if kind not in ("foxclock", "weather"):
+        if kind not in ("foxclock", "weather", "gamer"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         _, preview = self._live.render(kind)
         return preview
@@ -669,6 +669,21 @@ class Api:
         self._live.took_over(pinned=kind)
         self._live.sent_key = key
         return self._live.state()
+
+    @_friendly
+    def set_gamer(self, options: dict) -> dict:
+        clean = gamer.clean(options)
+        self._remember("gamer", clean)
+        self._live.sent_key = None  # the gamer screen, if up, is drawn again with the new options
+        return clean
+
+    @_friendly
+    def gamer_info(self) -> dict:
+        """Fresh readings, where they come from, the game being played and the picture, for the Gamer page."""
+        live_ = self._live
+        _, preview = live_.render("gamer")
+        return {"options": live_.gamer_options(), "snap": dict(live_.snap),
+                "game": live_.game["name"] if live_.game else None, "preview": preview}
 
     @_friendly
     def weather_info(self, refresh: bool = False) -> dict:

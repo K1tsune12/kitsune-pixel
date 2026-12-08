@@ -1,0 +1,179 @@
+import struct
+
+import pytest
+
+from app import gamer, samples, scheduler, telemetry
+from app.api import Api
+from app.library import Library
+from tests.test_live import Clock
+from tests.test_modes import ModeDevice
+
+
+# ---------- shared memory parsing ----------
+
+def rtss_block(entries, now_ms):
+    """A fake RTSS shared memory: header, then app entries of 284 bytes (pid, name, flags, time0, time1, frames)."""
+    entry_size, offset = 284, 36
+    data = bytearray(struct.pack("<9I", telemetry.RTSS_SIGNATURE, 0x20000, entry_size, offset, len(entries),
+                                 0, 0, 0, 0))
+    for pid, age_ms, fps in entries:
+        entry = bytearray(entry_size)
+        struct.pack_into("<I", entry, 0, pid)
+        time1 = now_ms - age_ms
+        struct.pack_into("<3I", entry, 268, time1 - 1000, time1, fps)
+        data += entry
+    return bytes(data)
+
+
+def test_rtss_fps_for_the_game_and_the_latest():
+    now = 5_000_000
+    data = rtss_block([(10, 100, 144), (20, 50, 60), (30, 9000, 30)], now)
+    assert telemetry.parse_rtss(data, 10, now) == 144
+    assert telemetry.parse_rtss(data, 30, now) is None  # RTSS stopped counting it
+    assert telemetry.parse_rtss(data, None, now) == 60  # the one drawn last
+    assert telemetry.parse_rtss(b"junk" * 20, None, now) is None
+
+
+def test_afterburner_cpu_temperature():
+    header = struct.pack("<8I", telemetry.MAHM_SIGNATURE, 0x20000, 32, 3, 1324, 0, 0, 0)
+
+    def entry(name, value):
+        e = bytearray(1324)
+        e[:len(name)] = name.encode()
+        struct.pack_into("<f", e, 1300, value)
+        return bytes(e)
+
+    data = header + entry("GPU temperature", 70) + entry("CPU1 temperature", 61) + entry("CPU temperature", 64.5)
+    values = telemetry.parse_mahm(data)
+    assert values["gpu temperature"] == 70
+    assert telemetry.cpu_temp_from(values) == 64.5
+    assert telemetry.cpu_temp_from({}) is None
+
+
+def test_what_counts_as_a_game():
+    steam = r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe"
+    assert telemetry.looks_like_game(steam, False, False, [])
+    assert telemetry.game_name(steam) == "Hades II"
+    assert telemetry.looks_like_game(r"C:\Program Files\Epic Games\Fortnite\FortniteClient.exe", True, False, [])
+    assert not telemetry.looks_like_game(r"C:\Program Files (x86)\Epic Games\Launcher\EpicGamesLauncher.exe",
+                                         True, True, [])
+    assert not telemetry.looks_like_game(r"C:\Windows\explorer.exe", True, True, [])
+    assert not telemetry.looks_like_game(r"C:\Chrome\chrome.exe", True, False, [])
+    assert telemetry.looks_like_game(r"C:\Games\Emu\retroarch.exe", True, True, [])  # fullscreen and RTSS counts it
+    assert not telemetry.looks_like_game(r"C:\Games\Emu\retroarch.exe", False, False, [])
+    assert telemetry.looks_like_game(r"C:\Games\Emu\retroarch.exe", False, False, [" RetroArch.exe "])
+    assert not telemetry.looks_like_game(None, True, True, [])
+
+
+# ---------- drawing ----------
+
+SNAP = {"cpu": 34, "gpu": 97, "ram": 62, "vram": 40, "gpuTemp": 71, "cpuTemp": None, "power": 90, "fps": 87}
+
+
+def test_frames_moods_and_options():
+    frames, durations = gamer.frames(SNAP, {"theme": "rpg", "rows": ["ram", "vram", "temp"]})
+    assert len(frames) == len(durations) == 4 and frames[0].size == (32, 32)
+    assert gamer.mood(SNAP) == "play"
+    assert gamer.mood({**SNAP, "fps": 20}) == "sweat"
+    assert gamer.mood({**SNAP, "fps": 200}) == "party"
+    assert gamer.mood({**SNAP, "fps": 20, "gpuTemp": 90}) == "fire"
+    assert gamer.metric({"gpuTemp": None, "cpuTemp": None}, "temp") == (None, 0.0)
+    gamer.frames({}, None)  # nothing known still draws
+    assert gamer.key(SNAP) != gamer.key({**SNAP, "fps": 88})
+
+
+def test_options_are_cleaned():
+    clean = gamer.clean({"theme": "neon", "rows": ["cpu", "cpu", "x", "ram", "gpu", "temp"], "every": 7,
+                         "auto": 1, "games": [" a.exe ", "", 3]})
+    assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
+                     "games": ["a.exe", "3"]}
+
+
+# ---------- game mode ----------
+
+class FakeTelemetry:
+    def __init__(self):
+        self.snap = dict(SNAP)
+
+    def read(self, pid=None):
+        return {**self.snap, "at": 0}
+
+    def rtss_counts(self, pid):
+        return False
+
+
+@pytest.fixture
+def game(tmp_path):
+    library = Library(tmp_path)
+    api = Api(library, device_factory=ModeDevice)
+    clock = Clock()
+    live = api._live = scheduler.LiveScheduler(api, clock=clock, today=lambda: clock.today)
+    live.telemetry = FakeTelemetry()
+    state = {"front": (0, None, False), "alive": True}
+    live._foreground = lambda: state["front"]
+    live._alive = lambda pid: state["alive"]
+    item = library.import_bytes("fox.gif", samples.fox_gif())
+    api.set_playlist([{"item": item["id"], "time": 10}])
+    api.sync_playlist()
+    return api, clock, state
+
+
+def test_a_game_pins_the_gamer_screen_and_its_end_resumes_the_playlist(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "every": 3})
+    sent = len(api._device.uploads)
+    live.tick()
+    assert live.pinned is None
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    clock.advance(2)
+    live.tick()
+    assert live.pinned == "gamer" and live.game == {"pid": 42, "name": "Hades II"}
+    assert len(api._device.uploads) == sent + 1 and api._device.uploads[-1][0] is None
+    live.telemetry.snap["fps"] = 50
+    clock.advance(1)
+    live.tick()
+    assert len(api._device.uploads) == sent + 1  # waits the 3 s between sends
+    clock.advance(2)
+    live.tick()
+    assert len(api._device.uploads) == sent + 2
+    clock.advance(3)
+    live.tick()
+    assert len(api._device.uploads) == sent + 2  # nothing changed, nothing sent
+    state["alive"] = False
+    clock.advance(2)
+    api._resume_memo = (0.0, None)
+    live.tick()
+    assert live.game is None and live.pinned is None and not live.paused
+    assert api._device.uploads[-1][0] == 0  # the playlist's first slot again
+
+
+def test_showing_something_by_hand_during_a_game_stays(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True})
+    state["front"] = (7, r"C:\XboxGames\Forza\Content\forza.exe", True)
+    clock.advance(2)
+    live.tick()
+    assert live.pinned == "gamer"
+    api.show_color("#ff0000")
+    state["alive"] = False
+    clock.advance(2)
+    live.tick()
+    assert live.game is None and live.pinned is None and live.paused  # the lamp stays
+
+
+def test_game_mode_off_ignores_games(game):
+    api, clock, state = game
+    api.set_gamer({"auto": False})
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    clock.advance(2)
+    api._live.tick()
+    assert api._live.pinned is None and api._live.game is None
+
+
+def test_gamer_info_for_the_page(game):
+    api, _, _ = game
+    info = api.gamer_info()
+    assert info["snap"]["fps"] == 87 and info["preview"]["width"] == 32 and info["game"] is None
+    assert info["options"]["theme"] == "arcade"
