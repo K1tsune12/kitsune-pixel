@@ -308,12 +308,23 @@
     syncClock();
   }
 
+  /** Sizes a thumbnail so each LED covers a whole number of screen pixels, or the pixels come out uneven. */
+  function crisp(canvas, leds) {
+    const dpr = window.devicePixelRatio || 1;
+    const k = Math.max(1, Math.round((38 * dpr) / leds));
+    const size = `${(leds * k) / dpr}px`;
+    if (canvas.style.width !== size) canvas.style.width = canvas.style.height = size;
+  }
+
   function syncClock() {
+    M.tileMinute = new Date().getMinutes();
     $$("#clockStyles .tile").forEach((tile) => {
       const i = Number(tile.dataset.i);
       tile.classList.toggle("active", i === M.clock.style);
       const canvas = $("canvas", tile);
-      core().LED.drawPixels(canvas, clockFrame({ ...M.clock, style: i, date: false }, 0, 32, 32), 32, 32);
+      crisp(canvas, 32);
+      // t = 500 ms: the colon is lit and the fox has its eyes open
+      core().LED.drawPixels(canvas, clockFrame({ ...M.clock, style: i, date: false }, 500, 32, 32), 32, 32);
     });
     $("#clockDate").classList.toggle("on", M.clock.date);
     const fox = M.clock.style === FOX_CLOCK;
@@ -401,6 +412,7 @@
     $$("#effectStyles .tile").forEach((tile) => {
       const i = Number(tile.dataset.i);
       tile.classList.toggle("active", i === M.effect.style);
+      crisp($("canvas", tile), 16);
       core().LED.drawPixels($("canvas", tile), effectFrame({ ...M.effect, style: i }, 900, 16, 16), 16, 16);
     });
     const list = $("#effectColors");
@@ -886,6 +898,7 @@
       if (!canvas) return;
       sizeCanvas(canvas);
       let rgb = null;
+      if (M.page === "clock" && new Date().getMinutes() !== M.tileMinute) syncClock();
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
