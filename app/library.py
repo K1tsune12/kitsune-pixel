@@ -33,6 +33,9 @@ DEFAULT_SETTINGS = {
     "brightness": None,
     "ledStyle": "round",
     "ledCorrection": True,
+    # color settings of the display, applied to every GIF (not stored per item)
+    "screenContrast": 1.0,
+    "screenSaturation": 1.0,
     "language": "pt-BR",
     "startHidden": True,
     "minimizeToTray": False,
@@ -235,9 +238,17 @@ class Library:
 
     # ---------- rendering ----------
 
+    def effective(self, params: dict | None) -> dict:
+        """Brightness, contrast, saturation and LED correction belong to the display, not to each GIF."""
+        p = convert.normalize_params(params)
+        s = self.settings
+        p.update(brightness=1.0, contrast=s.get("screenContrast", 1.0), saturation=s.get("screenSaturation", 1.0),
+                 gamma=2.2 if s.get("ledCorrection", True) else 1.0)
+        return convert.normalize_params(p)
+
     def render(self, item_id: str, params: dict | None = None) -> convert.Rendered:
         meta = self.get(item_id)
-        use = convert.normalize_params(params if params is not None else meta["params"])
+        use = self.effective(params if params is not None else meta["params"])
         key = convert.params_key(use) + repr(self.panel)
         cached = self._preview_cache.get(item_id)
         if cached and cached[0] == key:
@@ -250,7 +261,7 @@ class Library:
     def output(self, item_id: str) -> tuple[dict, bytes]:
         """The preview and GIF for the saved settings, cached on disk so the library opens fast."""
         meta = self.get(item_id)
-        key = convert.params_key(meta["params"]) + repr(self.panel)
+        key = convert.params_key(self.effective(meta["params"])) + repr(self.panel)
         folder = self.items_dir / item_id
         preview_path, gif_path = folder / "preview.json", folder / "render.gif"
         cached = _read_json(preview_path, None)

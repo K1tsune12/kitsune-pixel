@@ -166,10 +166,13 @@ class Api:
     @_friendly
     def set_setting(self, key: str, value):
         allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool, "language": str,
-                   "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool}
+                   "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool,
+                   "screenContrast": float, "screenSaturation": float}
         if key not in allowed:
             raise UserError(f"Configuração desconhecida: {key}")
         value = allowed[key](value)
+        if key in ("screenContrast", "screenSaturation"):
+            value = round(min(2.0, max(0.0, value)), 2)
         if key == "language":
             if value not in desktop.LANGUAGES:
                 raise UserError(f"Idioma desconhecido: {value}")

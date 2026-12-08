@@ -219,6 +219,16 @@
   }
 
   let previewQueue = Promise.resolve();
+  /** The display's color settings changed: every preview and GIF is drawn again. */
+  function refreshRenders() {
+    S.previews = {};
+    S.draftPreview = null;
+    renderLibrary();
+    loadPreviews();
+    if (S.selected) requestRender(0);
+    renderPlaylist();
+  }
+
   function loadPreviews() {
     for (const item of S.items) {
       if (S.previews[item.id]) continue;
@@ -1208,8 +1218,17 @@
     $("#controlsSection").hidden = d.state !== "connected";
     const slider = $("#brightnessSlider");
     if (document.activeElement !== slider) slider.value = S.settings.brightness ?? 100;
+    slider.disabled = d.state !== "connected";
+    $("#topBright").classList.toggle("off", slider.disabled);
+    $("#topBright").title = slider.disabled ? "Conecte a tela para mudar o brilho" : "Brilho da tela";
     paintSlider(slider);
     $("#brightnessOut").textContent = `${slider.value}%`;
+    for (const key of ["screenContrast", "screenSaturation"]) {
+      const input = $(`#${key}`);
+      if (document.activeElement !== input) input.value = S.settings[key] ?? 1;
+      paintSlider(input);
+      $(`#${key}Out`).textContent = `${Math.round(input.value * 100)}%`;
+    }
     $("#powerToggle").classList.toggle("on", info.screenOn !== false);
     $("#flipToggle").classList.toggle("on", !!S.settings.flipped);
     $("#autoConnectToggle").classList.toggle("on", S.settings.autoConnect !== false);
@@ -1286,6 +1305,19 @@
         try { S.settings.brightness = await call("set_brightness", Number(slider.value)); } catch (_) { /* toast */ }
       }, 220);
     });
+    for (const key of ["screenContrast", "screenSaturation"]) {
+      const input = $(`#${key}`);
+      let timer = null;
+      input.addEventListener("input", () => {
+        paintSlider(input);
+        $(`#${key}Out`).textContent = `${Math.round(input.value * 100)}%`;
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          try { S.settings = await call("set_setting", key, Number(input.value)); refreshRenders(); } catch (_) { /* toast */ }
+        }, 300);
+      });
+      input.addEventListener("dblclick", () => { input.value = 1; input.dispatchEvent(new Event("input")); });
+    }
     $("#powerToggle").addEventListener("click", async () => {
       const on = !$("#powerToggle").classList.contains("on");
       try { await call("set_power", on); $("#powerToggle").classList.toggle("on", on); } catch (_) { /* toast */ }
@@ -1425,7 +1457,7 @@
     loadPreviews();
     if (S.items.length) select(S.items[0].id);
     window.KPCore = {
-      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected,
+      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected, refreshRenders,
       async addItem() {
         S.items = await call("list_items");
         renderLibrary();

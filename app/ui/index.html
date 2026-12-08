@@ -94,6 +94,11 @@
       <div class="top-progress-label" id="topProgressLabel"></div>
       <div class="top-progress-bar"><i id="topProgressFill"></i></div>
     </div>
+    <label class="top-bright" id="topBright" title="Brilho da tela">
+      <svg class="icon"><use href="#i-sun"/></svg>
+      <input type="range" class="slider" id="brightnessSlider" min="5" max="100" step="1">
+      <output id="brightnessOut"></output>
+    </label>
     <button class="device-chip" id="deviceChip" type="button">
       <span class="status-dot" id="deviceDot"></span>
       <span class="device-chip-text">
@@ -231,17 +236,9 @@
       </div>
 
       <div class="tab-body" data-body="color" hidden>
-        <div class="field">
-          <label>Brilho <output data-out="brightness"></output></label>
-          <input type="range" class="slider" data-param="brightness" min="0" max="2" step="0.01">
-        </div>
-        <div class="field">
-          <label>Contraste <output data-out="contrast"></output></label>
-          <input type="range" class="slider" data-param="contrast" min="0" max="2" step="0.01">
-        </div>
-        <div class="field">
-          <label>Saturação <output data-out="saturation"></output></label>
-          <input type="range" class="slider" data-param="saturation" min="0" max="2" step="0.01">
+        <div class="callout">
+          <svg class="icon"><use href="#i-sun"/></svg>
+          <p>Brilho, contraste, saturação e correção para LED valem para a tela toda. O brilho fica no topo, e o resto no botão da tela.</p>
         </div>
         <div class="field">
           <label>Cores por quadro</label>
@@ -254,11 +251,6 @@
             <button type="button" data-value="8">8</button>
           </div>
           <p class="hint">Menos cores deixam o arquivo menor e o envio mais rápido. Auto escolhe o menor que ainda fica bonito.</p>
-        </div>
-        <div class="field">
-          <label>Correção para LED <output data-out="gamma"></output></label>
-          <input type="range" class="slider" data-param="gamma" min="1" max="3" step="0.05">
-          <p class="hint">Os LEDs deixam os tons médios claros demais, e um laranja vira amarelo-palha. A correção compensa isso no arquivo enviado. A prévia já mostra como fica na tela. Use 1 para desligar.</p>
         </div>
       </div>
 
@@ -603,10 +595,6 @@
 
   <section class="drawer-section" id="controlsSection" hidden>
     <h3>Controles</h3>
-    <div class="field">
-      <label><svg class="icon"><use href="#i-sun"/></svg>Brilho <output id="brightnessOut"></output></label>
-      <input type="range" class="slider" id="brightnessSlider" min="5" max="100" step="1">
-    </div>
     <button class="toggle-row" id="powerToggle" type="button">
       <svg class="icon"><use href="#i-power"/></svg>
       <span><b>Tela ligada</b><small>Apaga os LEDs sem desconectar</small></span>
@@ -618,6 +606,24 @@
       <i class="switch"></i>
     </button>
     <button class="btn btn-ghost wide" id="syncTimeBtn" type="button"><svg class="icon"><use href="#i-clock"/></svg>Acertar o relógio da tela</button>
+  </section>
+
+  <section class="drawer-section">
+    <h3>Cores da tela</h3>
+    <p class="hint">Valem para todos os GIFs, desenhos e modos. Mudar reenvia os GIFs no próximo Enviar playlist.</p>
+    <div class="field">
+      <label>Contraste <output id="screenContrastOut"></output></label>
+      <input type="range" class="slider" id="screenContrast" min="0" max="2" step="0.01">
+    </div>
+    <div class="field">
+      <label>Saturação <output id="screenSaturationOut"></output></label>
+      <input type="range" class="slider" id="screenSaturation" min="0" max="2" step="0.01">
+    </div>
+    <button class="toggle-row" id="ledCorrectionToggle" type="button">
+      <svg class="icon"><use href="#i-palette"/></svg>
+      <span><b>Corrigir cores para LED</b><small>Sem ela os tons médios saem claros demais e o laranja vira amarelo</small></span>
+      <i class="switch"></i>
+    </button>
   </section>
 
   <section class="drawer-section" id="ecoSection" hidden>
@@ -695,11 +701,6 @@
 
   <section class="drawer-section">
     <h3>Preferências</h3>
-    <button class="toggle-row" id="ledCorrectionToggle" type="button">
-      <svg class="icon"><use href="#i-palette"/></svg>
-      <span><b>Corrigir cores para LED</b><small>Relógio, texto, efeitos, lâmpada e desenhos ficam com as cores fiéis</small></span>
-      <i class="switch"></i>
-    </button>
     <button class="toggle-row" id="autoConnectToggle" type="button">
       <svg class="icon"><use href="#i-bt"/></svg>
       <span><b>Conectar ao abrir</b><small>Liga com a última tela usada</small></span>

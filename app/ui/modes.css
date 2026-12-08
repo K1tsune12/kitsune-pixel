@@ -113,3 +113,23 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   .nav button { padding: 0 10px; }
   .brand-text span { display: none; }
 }
+
+/* top bar: keep one line at every window width */
+.brand, .nav, .top-bright, .device-chip, .top-gear { flex: none; }
+.brand-text strong, .brand-text span, .device-chip-text b, .device-chip-text small { white-space: nowrap; }
+.device-chip-text { max-width: 190px; }
+.device-chip-text small { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1560px) {
+  .brand-text span { display: none; }
+  .nav { margin-left: 0; }
+  .top-bright .slider { width: 90px; }
+}
+@media (max-width: 1400px) {
+  .brand-text { display: none; }
+  .nav button { padding: 0 10px; }
+  .device-chip-text small { display: none; }
+}
+@media (max-width: 1220px) {
+  .nav button { gap: 5px; padding: 0 8px; font-size: 12px; }
+  .top-bright output { display: none; }
+}

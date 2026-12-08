@@ -156,3 +156,19 @@ def test_sync_requires_connection(api):
     api._device.state = "disconnected"
     with pytest.raises(Exception, match="Conecte"):
         api.sync_playlist(False)
+
+
+def test_color_settings_belong_to_the_display(api):
+    a = ids(api)[0]
+    api.save_params(a, {"brightness": 0.3, "contrast": 1.8, "saturation": 0.1, "gamma": 3.0})
+    used = api._library.effective(api._library.get(a)["params"])
+    assert (used["brightness"], used["contrast"], used["saturation"], used["gamma"]) == (1.0, 1.0, 1.0, 2.2)
+
+    _, before = api._library.output(a)
+    api.set_setting("screenSaturation", 5)
+    assert api._library.settings["screenSaturation"] == 2.0
+    api.set_setting("ledCorrection", False)
+    used = api._library.effective({})
+    assert used["saturation"] == 2.0 and used["gamma"] == 1.0
+    _, after = api._library.output(a)
+    assert after != before  # the GIF is drawn again, so the next sync sends it again

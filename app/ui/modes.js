@@ -828,6 +828,7 @@
     $("#ledCorrectionToggle").addEventListener("click", async () => {
       const on = !(core().S.settings.ledCorrection !== false);
       core().S.settings = await core().call("set_setting", "ledCorrection", on);
+      core().refreshRenders();
       KPModes.onDevice();
     });
     syncEco();
