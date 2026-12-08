@@ -1,0 +1,89 @@
+# Kitsune Pixel
+
+A Windows desktop studio for iDotMatrix LED pixel displays. It turns GIFs and images into crisp animations for the
+panel, manages the 12-slot playlist the display keeps on its own, and drives the built-in modes (clock, scrolling
+text, effects and more) over Bluetooth LE, without the phone app.
+
+Made for a 32x32 panel and tested on one (firmware 4.15). The panel size is read from the display, so 16x16 and 64x64
+models should work too, but they have not been tried.
+
+## Features
+
+- **GIF studio**: import GIF, WebP, APNG, PNG, JPG or BMP, then frame it with a draggable, resizable crop window,
+  pick fill, fit or stretch, rotate, flip, tune brightness, contrast, saturation and palette size, trim, speed up,
+  reverse or play it back and forth. The preview is drawn as real LEDs.
+- **LED color correction**: the display shows raw palette values, which look washed out. Kitsune Pixel applies a 2.2
+  gamma to what it sends, so oranges stay orange. The preview and exports keep the original colors.
+- **Playlist**: 12 slots with their own display time. They live on the display and survive a power cycle. Only the
+  slots that changed are sent again.
+- **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
+- **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
+  and rainbow color modes, 7 effects with your own colors, a lamp, timer, stopwatch, scoreboard and music rhythm
+  through the display's microphone.
+- **Pixel drawing** at the panel's size, with pencil, eraser, fill, color picker, mirror and undo. Drawings can be
+  shown at once or saved to the library.
+- **Device controls**: brightness, screen on and off, 180 degree flip, clock sync and a night mode that dims the
+  display on a schedule.
+- **Export** any item as a GIF at 1x, 10x or 20x for sharing.
+
+## Install
+
+Download the latest release, unzip it anywhere and run `Kitsune Pixel.exe`. Turn the display on, close the iDotMatrix
+phone app (the display accepts one connection at a time) and click the device chip in the top right corner to search
+for it. No Windows pairing is needed: the display shows up as `IDM-` followed by six characters.
+
+Your library and settings are kept in `%APPDATA%\Kitsune Pixel`.
+
+## Build from source
+
+Requires Python 3.13 on Windows 10 or 11 with Bluetooth LE.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe run.py
+```
+
+Run the tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
+Build the app (one folder, no console) into `dist\Kitsune Pixel`. Add `-Install` to copy it to
+`D:\Programas\Kitsune Pixel` (change it with `-InstallDir`) and create Start menu and desktop shortcuts:
+
+```powershell
+.\build.ps1
+```
+
+## How it talks to the display
+
+The protocol work comes from [idotmatrix-api-client](https://github.com/markusressel/idotmatrix-api-client). Some
+behavior Kitsune Pixel relies on was checked on a real 32x32 display:
+
+- Slots 0 to 11 cycle by themselves, each for its own display time, and are kept after a power cycle.
+- An upload to index 13 is shown at once and pauses the cycle. Sending an item the display already holds is
+  acknowledged within a fraction of a second and brings the cycle back.
+- The display crops instead of scaling, so everything is rendered at the panel's exact size.
+- Every frame of a GIF needs a color table of the same size, or the display drops frames.
+- Scrolling text waits a fixed time per pixel that grows in a straight line as the speed goes down: one lap of a
+  240 pixel marquee takes about 4 s at 100%, 15 s at 80% and 60 s at 5%.
+
+## Project layout
+
+| Path | What it does |
+| --- | --- |
+| `app/convert.py` | Decoding, framing, color work and GIF encoding |
+| `app/library.py` | The library on disk, render cache and playlist |
+| `app/device.py` | The Bluetooth LE side, on its own asyncio loop |
+| `app/modes.py` | Helpers for the built-in modes and drawings |
+| `app/api.py` | The bridge the web UI calls |
+| `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
+| `tests/` | pytest suite, with fake devices |
+
+## License
+
+GPL-3.0-or-later, the same as idotmatrix-api-client, which the app is built on. See [LICENSE](LICENSE).
+
+Kitsune Pixel is an independent project and is not affiliated with iDotMatrix.

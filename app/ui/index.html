@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitsune Pixel</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="modes.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5v14l-9-7zM6 5v14"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5v14l9-7zM18 5v14"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></symbol>
+    <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5"/><path d="M5.6 9a7 7 0 0 1 12.6-1.5L20 10M4 14l1.8 2.5A7 7 0 0 0 18.4 15"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 4v6h-6"/><path d="M20 10a8 8 0 1 0-2 7"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18M9 7L4 17h5zM15 7l5 10h-5z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.2-1-1.4-1-2.5 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-3M9 20v-7M14 20v-11M19 20V4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-unlink" viewBox="0 0 24 24"><path d="M9 15l-2 2a3.5 3.5 0 0 1-5-5l3-3M15 9l2-2a3.5 3.5 0 0 1 5 5l-3 3M8 4v2M4 8h2M16 20v-2M20 16h-2"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M4 10a8 8 0 1 1 2.3 5.7"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
+    <symbol id="i-boomerang" viewBox="0 0 24 24"><path d="M4 12h12a4 4 0 0 1 0 8H8"/><path d="M7 8l-3 4 3 4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 19M8.5 15.5L20 5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/></symbol>
+    <symbol id="i-pause-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M8 20h12M5 16l9-9 5 5-8 8H8z"/><path d="M10 11l5 5"/></symbol>
+    <symbol id="i-bucket" viewBox="0 0 24 24"><path d="M5 11l7-7 7 7-7 7z"/><path d="M5 11h14M20 16c0 1.5-1 3-2 3s-2-1.5-2-3 2-4 2-4 2 2.5 2 4z"/></symbol>
+    <symbol id="i-pipette" viewBox="0 0 24 24"><path d="M14 6l4 4M4 20l2-1 9-9-4-4-9 9-1 2zM13 4l1.5-1.5a2.1 2.1 0 0 1 3 0l3 3a2.1 2.1 0 0 1 0 3L19 10"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <canvas id="logo" width="16" height="16"></canvas>
+      <div class="brand-text">
+        <strong>Kitsune Pixel</strong>
+        <span>Estúdio de GIFs para telas iDotMatrix</span>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button type="button" class="active" data-nav="gifs"><svg class="icon"><use href="#i-film"/></svg>GIFs</button>
+      <button type="button" data-nav="clock"><svg class="icon"><use href="#i-clock"/></svg>Relógio</button>
+      <button type="button" data-nav="text"><svg class="icon"><use href="#i-type"/></svg>Texto</button>
+      <button type="button" data-nav="effects"><svg class="icon"><use href="#i-sparkle"/></svg>Efeitos</button>
+      <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
+      <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
+    </nav>
+    <div class="top-progress" id="topProgress" hidden>
+      <div class="top-progress-label" id="topProgressLabel"></div>
+      <div class="top-progress-bar"><i id="topProgressFill"></i></div>
+    </div>
+    <button class="device-chip" id="deviceChip" type="button">
+      <span class="status-dot" id="deviceDot"></span>
+      <span class="device-chip-text">
+        <b id="deviceChipName">Nenhuma tela</b>
+        <small id="deviceChipState">Clique para conectar</small>
+      </span>
+      <svg class="icon"><use href="#i-bt"/></svg>
+    </button>
+  </header>
+
+  <main class="layout">
+    <!-- library -->
+    <aside class="panel library">
+      <div class="panel-head">
+        <div>
+          <h2>Biblioteca</h2>
+          <small id="libraryCount">0 GIFs</small>
+        </div>
+        <button class="btn btn-accent" id="importBtn" type="button"><svg class="icon"><use href="#i-import"/></svg>Importar</button>
+      </div>
+      <label class="search">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="search" type="text" placeholder="Buscar" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="library-grid" id="libraryGrid"></div>
+      <div class="library-hint">
+        <svg class="icon"><use href="#i-layers"/></svg>
+        <span>Arraste GIFs, PNGs ou WebPs para qualquer lugar da janela</span>
+      </div>
+    </aside>
+
+    <!-- stage -->
+    <section class="stage">
+      <div class="stage-head">
+        <div class="title-wrap">
+          <input id="itemName" class="item-name" type="text" spellcheck="false" maxlength="40" disabled value="">
+          <svg class="icon title-edit"><use href="#i-edit"/></svg>
+        </div>
+        <div class="pills" id="pills"></div>
+      </div>
+
+      <div class="device-wrap">
+        <div class="device-bezel" id="bezel">
+          <canvas id="matrix"></canvas>
+          <div class="device-glare"></div>
+          <div class="device-empty" id="stageEmpty">
+            <b>Escolha um GIF</b>
+            <span>Clique em um item da biblioteca ou arraste arquivos para cá</span>
+          </div>
+          <div class="render-spinner" id="renderSpinner"></div>
+        </div>
+        <div class="device-foot"><span id="panelLabel">32 × 32</span><span class="device-brand">iDotMatrix</span></div>
+      </div>
+
+      <div class="transport">
+        <button class="icon-btn" id="prevFrame" type="button" title="Quadro anterior"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button class="icon-btn play" id="playBtn" type="button" title="Tocar ou pausar (espaço)"><svg class="icon"><use href="#i-pause" id="playIcon"/></svg></button>
+        <button class="icon-btn" id="nextFrame" type="button" title="Próximo quadro"><svg class="icon"><use href="#i-next"/></svg></button>
+        <div class="timeline" id="timeline"><canvas id="timelineCanvas"></canvas><i id="timelineHead"></i></div>
+        <span class="frame-counter" id="frameCounter">0 / 0</span>
+      </div>
+
+      <div class="stage-actions">
+        <button class="btn btn-big btn-accent" id="showNowBtn" type="button" disabled>
+          <svg class="icon"><use href="#i-send"/></svg>
+          <span><b>Mostrar agora</b><small>Pausa a playlist da tela</small></span>
+        </button>
+        <button class="btn btn-big" id="addToPlaylistBtn" type="button" disabled>
+          <svg class="icon"><use href="#i-plus"/></svg>
+          <span><b>Pôr na playlist</b><small>No primeiro slot livre</small></span>
+        </button>
+        <div class="menu-wrap">
+          <button class="btn btn-big" id="exportBtn" type="button" disabled>
+            <svg class="icon"><use href="#i-download"/></svg>
+            <span><b>Exportar</b><small>Salvar o GIF convertido</small></span>
+          </button>
+          <div class="menu" id="exportMenu" hidden>
+            <button type="button" data-scale="1">Tamanho da tela</button>
+            <button type="button" data-scale="10">Ampliado 10x</button>
+            <button type="button" data-scale="20">Ampliado 20x</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- inspector -->
+    <aside class="panel inspector" id="inspector">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="frame" type="button"><svg class="icon"><use href="#i-crop"/></svg>Enquadrar</button>
+        <button class="tab" data-tab="color" type="button"><svg class="icon"><use href="#i-palette"/></svg>Cor</button>
+        <button class="tab" data-tab="time" type="button"><svg class="icon"><use href="#i-timer"/></svg>Tempo</button>
+      </div>
+
+      <div class="tab-body" data-body="frame">
+        <div class="crop-editor" id="cropEditor">
+          <img id="cropImage" alt="" draggable="false">
+          <div class="crop-shade" id="cropShade"></div>
+          <div class="crop-rect" id="cropRect"><i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i></div>
+        </div>
+        <p class="hint">Arraste a moldura para mover e puxe os cantos para aumentar ou diminuir. A roda do mouse também dá zoom, e dois cliques voltam ao início.</p>
+
+        <div class="field">
+          <label>Encaixe</label>
+          <div class="segmented" data-param="fit">
+            <button type="button" data-value="fill">Preencher</button>
+            <button type="button" data-value="fit">Caber</button>
+            <button type="button" data-value="stretch">Esticar</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Zoom <output data-out="zoom"></output></label>
+          <input type="range" class="slider" data-param="zoom" min="1" max="8" step="0.05">
+        </div>
+        <div class="field">
+          <label>Escala</label>
+          <div class="segmented" data-param="resample">
+            <button type="button" data-value="pixel" title="Bordas duras, ideal para pixel art">Pixel art</button>
+            <button type="button" data-value="smooth" title="Média das cores, ideal para fotos e vídeos">Suave</button>
+            <button type="button" data-value="sharp" title="Mais contraste nos detalhes">Nítido</button>
+          </div>
+        </div>
+        <div class="field row">
+          <label>Girar e espelhar</label>
+          <div class="btn-row">
+            <button class="icon-btn" id="rotateBtn" type="button" title="Girar 90°"><svg class="icon"><use href="#i-rotate"/></svg></button>
+            <button class="icon-btn toggle" id="flipBtn" type="button" title="Espelhar"><svg class="icon"><use href="#i-flip"/></svg></button>
+            <button class="icon-btn" id="centerBtn" type="button" title="Centralizar"><svg class="icon"><use href="#i-grid"/></svg></button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Fundo <small>(aparece nas bordas e em partes transparentes)</small></label>
+          <div class="swatches" id="bgSwatches"></div>
+        </div>
+      </div>
+
+      <div class="tab-body" data-body="color" hidden>
+        <div class="field">
+          <label>Brilho <output data-out="brightness"></output></label>
+          <input type="range" class="slider" data-param="brightness" min="0" max="2" step="0.01">
+        </div>
+        <div class="field">
+          <label>Contraste <output data-out="contrast"></output></label>
+          <input type="range" class="slider" data-param="contrast" min="0" max="2" step="0.01">
+        </div>
+        <div class="field">
+          <label>Saturação <output data-out="saturation"></output></label>
+          <input type="range" class="slider" data-param="saturation" min="0" max="2" step="0.01">
+        </div>
+        <div class="field">
+          <label>Cores por quadro</label>
+          <div class="segmented small" data-param="colors">
+            <button type="button" data-value="auto">Auto</button>
+            <button type="button" data-value="256">256</button>
+            <button type="button" data-value="64">64</button>
+            <button type="button" data-value="32">32</button>
+            <button type="button" data-value="16">16</button>
+            <button type="button" data-value="8">8</button>
+          </div>
+          <p class="hint">Menos cores deixam o arquivo menor e o envio mais rápido. Auto escolhe o menor que ainda fica bonito.</p>
+        </div>
+        <div class="field">
+          <label>Correção para LED <output data-out="gamma"></output></label>
+          <input type="range" class="slider" data-param="gamma" min="1" max="3" step="0.05">
+          <p class="hint">Os LEDs deixam os tons médios claros demais, e um laranja vira amarelo-palha. A correção compensa isso no arquivo enviado. A prévia já mostra como fica na tela. Use 1 para desligar.</p>
+        </div>
+      </div>
+
+      <div class="tab-body" data-body="time" hidden>
+        <div class="field">
+          <label>Velocidade <output data-out="speed"></output></label>
+          <input type="range" class="slider" id="speedSlider" min="-2" max="2" step="0.01">
+          <div class="chips" id="speedChips">
+            <button type="button" data-speed="0.5">0,5x</button>
+            <button type="button" data-speed="1">1x</button>
+            <button type="button" data-speed="1.5">1,5x</button>
+            <button type="button" data-speed="2">2x</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Recorte <output id="trimOut"></output></label>
+          <div class="range-dual" id="trimRange">
+            <input type="range" class="slider" id="trimStart" min="0" step="1">
+            <input type="range" class="slider" id="trimEnd" min="1" step="1">
+          </div>
+          <p class="hint">Escolha o primeiro e o último quadro que vão para a tela.</p>
+        </div>
+        <div class="field toggles">
+          <button class="toggle-row" data-toggle="boomerang" type="button">
+            <svg class="icon"><use href="#i-boomerang"/></svg>
+            <span><b>Bumerangue</b><small>Vai e volta sem emenda</small></span>
+            <i class="switch"></i>
+          </button>
+          <button class="toggle-row" data-toggle="reverse" type="button">
+            <svg class="icon"><use href="#i-swap"/></svg>
+            <span><b>De trás para frente</b><small>Inverte a ordem dos quadros</small></span>
+            <i class="switch"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="inspector-foot">
+        <span class="save-state" id="saveState"></span>
+        <button class="btn btn-ghost" id="resetBtn" type="button"><svg class="icon"><use href="#i-reset"/></svg>Restaurar</button>
+      </div>
+    </aside>
+  </main>
+
+  <main class="pages" id="pages" hidden>
+    <!-- clock -->
+    <section class="page" data-page="clock">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="clock"></canvas><div class="device-glare"></div></div>
+        <p class="hint center">Prévia aproximada. Cada estilo é desenhado pela própria tela.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Relógio</h2><small>A hora da tela é acertada com a do PC ao mostrar</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Estilo</label>
+            <div class="tile-grid" id="clockStyles"></div>
+          </div>
+          <div class="field toggles">
+            <button class="toggle-row" id="clockDate" type="button">
+              <svg class="icon"><use href="#i-calendar"/></svg>
+              <span><b>Mostrar a data</b><small>Dia e mês junto com a hora</small></span>
+              <i class="switch"></i>
+            </button>
+            <button class="toggle-row" id="clock24" type="button">
+              <svg class="icon"><use href="#i-clock"/></svg>
+              <span><b>Formato 24 horas</b><small>Desligado mostra 1 a 12</small></span>
+              <i class="switch"></i>
+            </button>
+          </div>
+          <div class="field">
+            <label>Cor</label>
+            <div class="swatches" data-swatches="clock"></div>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big btn-accent" id="clockShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar relógio</b><small>Pausa a playlist</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- text -->
+    <section class="page" data-page="text">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="text"></canvas><div class="device-glare"></div></div>
+        <p class="hint center">A prévia usa as mesmas letras que vão para a tela. A animação é aproximada.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Texto</h2><small>Letreiro com fontes em pixel art</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Mensagem <output id="textCount"></output></label>
+            <textarea id="textInput" rows="2" spellcheck="false"></textarea>
+          </div>
+          <div class="field">
+            <label>Fonte</label>
+            <div class="list-box" id="fontList"></div>
+          </div>
+          <div class="field">
+            <label>Animação</label>
+            <div class="chip-grid" id="textModes"></div>
+          </div>
+          <div class="field">
+            <label>Velocidade <output id="textSpeedOut"></output></label>
+            <input type="range" class="slider" id="textSpeed" min="5" max="100" step="1">
+          </div>
+          <div class="field">
+            <label>Cor das letras</label>
+            <div class="chip-grid four" id="textColorModes"></div>
+            <div class="swatches" data-swatches="text"></div>
+          </div>
+          <div class="field">
+            <button class="toggle-row" id="textBgToggle" type="button">
+              <svg class="icon"><use href="#i-layers"/></svg>
+              <span><b>Fundo colorido</b><small>Desligado deixa o fundo apagado</small></span>
+              <i class="switch"></i>
+            </button>
+            <div class="swatches" data-swatches="textbg"></div>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big btn-accent" id="textShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar texto</b><small>Pausa a playlist</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- effects -->
+    <section class="page" data-page="effects">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="effects"></canvas><div class="device-glare"></div></div>
+        <p class="hint center">Prévia aproximada. A tela anima o efeito sozinha, sem o PC.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Efeitos</h2><small>Animações que a própria tela desenha</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Efeito</label>
+            <div class="tile-grid" id="effectStyles"></div>
+          </div>
+          <div class="field">
+            <label>Cores <small>(de 2 a 7)</small></label>
+            <div class="color-list" id="effectColors"></div>
+            <div class="swatches" data-swatches="effect"></div>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big btn-accent" id="effectShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar efeito</b><small>Pausa a playlist</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- draw -->
+    <section class="page draw-page" data-page="draw">
+      <div class="page-stage">
+        <div class="draw-wrap"><canvas id="drawCanvas"></canvas></div>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Desenhar</h2><small>Pixel art direto no tamanho da tela</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Ferramenta</label>
+            <div class="tool-row" id="drawTools">
+              <button type="button" data-tool="pen" title="Lápis (B)"><svg class="icon"><use href="#i-pen"/></svg></button>
+              <button type="button" data-tool="erase" title="Borracha (E)"><svg class="icon"><use href="#i-eraser"/></svg></button>
+              <button type="button" data-tool="fill" title="Balde (G)"><svg class="icon"><use href="#i-bucket"/></svg></button>
+              <button type="button" data-tool="pick" title="Conta-gotas (I)"><svg class="icon"><use href="#i-pipette"/></svg></button>
+              <span class="tool-sep"></span>
+              <button type="button" id="drawMirror" title="Espelhar enquanto desenha"><svg class="icon"><use href="#i-flip"/></svg></button>
+              <button type="button" id="drawGrid" title="Mostrar a grade"><svg class="icon"><use href="#i-grid"/></svg></button>
+              <button type="button" id="drawUndo" title="Desfazer (Ctrl+Z)"><svg class="icon"><use href="#i-reset"/></svg></button>
+              <button type="button" id="drawClear" title="Limpar"><svg class="icon"><use href="#i-trash"/></svg></button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Cor <span class="current-color" id="drawColorChip"></span></label>
+            <div class="swatches big" data-swatches="draw"></div>
+          </div>
+          <div class="field">
+            <label>Prévia na tela</label>
+            <div class="device-bezel micro"><canvas class="page-led" data-led="draw"></canvas></div>
+          </div>
+        </div>
+        <div class="page-foot two">
+          <button class="btn btn-big" id="drawSave" type="button"><svg class="icon"><use href="#i-import"/></svg><span><b>Salvar</b><small>Vai para a biblioteca</small></span></button>
+          <button class="btn btn-big btn-accent" id="drawShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar</b><small>Pausa a playlist</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- tools -->
+    <section class="page tools-page" data-page="tools">
+      <div class="tool-cards">
+        <div class="tool-card">
+          <div class="tool-card-head"><svg class="icon"><use href="#i-bulb"/></svg><div><h2>Lâmpada</h2><small>A tela inteira de uma cor só</small></div></div>
+          <div class="lamp-preview" id="lampPreview"></div>
+          <div class="swatches" data-swatches="lamp"></div>
+          <button class="btn btn-accent" id="lampShow" type="button"><svg class="icon"><use href="#i-bulb"/></svg>Acender</button>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-card-head"><svg class="icon"><use href="#i-timer"/></svg><div><h2>Timer</h2><small>Contagem regressiva na tela</small></div></div>
+          <div class="time-entry">
+            <label><input type="number" id="timerMin" min="0" max="99" value="5"><span>min</span></label>
+            <b>:</b>
+            <label><input type="number" id="timerSec" min="0" max="59" value="0"><span>seg</span></label>
+          </div>
+          <div class="chips" id="timerPresets">
+            <button type="button" data-m="1">1 min</button>
+            <button type="button" data-m="5">5 min</button>
+            <button type="button" data-m="10">10 min</button>
+            <button type="button" data-m="25">25 min</button>
+          </div>
+          <div class="btn-grid">
+            <button class="btn btn-accent" data-timer="start" type="button"><svg class="icon"><use href="#i-play"/></svg>Iniciar</button>
+            <button class="btn" data-timer="pause" type="button"><svg class="icon"><use href="#i-pause"/></svg>Pausar</button>
+            <button class="btn" data-timer="restart" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Continuar</button>
+            <button class="btn" data-timer="stop" type="button"><svg class="icon"><use href="#i-x"/></svg>Parar</button>
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-card-head"><svg class="icon"><use href="#i-gauge"/></svg><div><h2>Cronômetro</h2><small>Conta o tempo na tela</small></div></div>
+          <div class="btn-grid">
+            <button class="btn btn-accent" data-watch="start" type="button"><svg class="icon"><use href="#i-play"/></svg>Começar do zero</button>
+            <button class="btn" data-watch="pause" type="button"><svg class="icon"><use href="#i-pause"/></svg>Pausar</button>
+            <button class="btn" data-watch="resume" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Continuar</button>
+            <button class="btn" data-watch="reset" type="button"><svg class="icon"><use href="#i-reset"/></svg>Zerar</button>
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-card-head"><svg class="icon"><use href="#i-trophy"/></svg><div><h2>Placar</h2><small>Atualiza a tela a cada clique</small></div></div>
+          <div class="score">
+            <div class="score-side" data-side="0">
+              <button type="button" data-delta="1" class="score-up"><svg class="icon"><use href="#i-plus"/></svg></button>
+              <output>0</output>
+              <button type="button" data-delta="-1" class="score-down"><svg class="icon"><use href="#i-minus"/></svg></button>
+            </div>
+            <b>×</b>
+            <div class="score-side" data-side="1">
+              <button type="button" data-delta="1" class="score-up"><svg class="icon"><use href="#i-plus"/></svg></button>
+              <output>0</output>
+              <button type="button" data-delta="-1" class="score-down"><svg class="icon"><use href="#i-minus"/></svg></button>
+            </div>
+          </div>
+          <div class="btn-grid">
+            <button class="btn btn-accent" id="scoreShow" type="button"><svg class="icon"><use href="#i-send"/></svg>Mostrar placar</button>
+            <button class="btn" id="scoreReset" type="button"><svg class="icon"><use href="#i-reset"/></svg>Zerar</button>
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-card-head"><svg class="icon"><use href="#i-mic"/></svg><div><h2>Ritmo da música</h2><small>A tela reage ao som pelo microfone dela</small></div></div>
+          <div class="chips" id="micScenes"></div>
+          <div class="field">
+            <label>Sensibilidade <output id="micSensOut"></output></label>
+            <input type="range" class="slider" id="micSens" min="0" max="100" step="1" value="50">
+          </div>
+          <button class="btn btn-accent" id="micShow" type="button"><svg class="icon"><use href="#i-mic"/></svg>Ativar</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="playlist" id="playlistBar">
+    <div class="playlist-head">
+      <div>
+        <h2>Playlist da tela</h2>
+        <small>Até 12 GIFs. A tela troca sozinha e guarda tudo, mesmo desligada.</small>
+      </div>
+      <div class="playlist-actions">
+        <span class="sync-state" id="syncState"></span>
+        <button class="btn btn-ghost" id="clearPlaylistBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg>Esvaziar</button>
+        <button class="btn btn-ghost" id="resyncBtn" type="button" title="Reenvia todos os slots, útil se você mexeu na tela pelo app do celular"><svg class="icon"><use href="#i-refresh"/></svg>Reenviar tudo</button>
+        <button class="btn btn-accent" id="syncBtn" type="button"><svg class="icon"><use href="#i-send"/></svg>Enviar playlist</button>
+      </div>
+    </div>
+    <div class="slots" id="slots"></div>
+  </footer>
+</div>
+
+<!-- device drawer -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Tela</h2>
+    <button class="icon-btn" id="drawerClose" type="button" title="Fechar"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+
+  <section class="device-card" id="deviceCard">
+    <div class="device-card-art"><canvas id="deviceArt" width="16" height="16"></canvas></div>
+    <div class="device-card-info">
+      <b id="dcName">Nenhuma tela</b>
+      <small id="dcState">Desconectada</small>
+      <dl id="dcDetails"></dl>
+    </div>
+    <div class="device-card-actions" id="dcActions"></div>
+  </section>
+
+  <section class="drawer-section" id="controlsSection" hidden>
+    <h3>Controles</h3>
+    <div class="field">
+      <label><svg class="icon"><use href="#i-sun"/></svg>Brilho <output id="brightnessOut"></output></label>
+      <input type="range" class="slider" id="brightnessSlider" min="5" max="100" step="1">
+    </div>
+    <button class="toggle-row" id="powerToggle" type="button">
+      <svg class="icon"><use href="#i-power"/></svg>
+      <span><b>Tela ligada</b><small>Apaga os LEDs sem desconectar</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="flipToggle" type="button">
+      <svg class="icon"><use href="#i-rotate"/></svg>
+      <span><b>Girar 180°</b><small>Para a tela montada de cabeça para baixo</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="btn btn-ghost wide" id="syncTimeBtn" type="button"><svg class="icon"><use href="#i-clock"/></svg>Acertar o relógio da tela</button>
+  </section>
+
+  <section class="drawer-section" id="ecoSection" hidden>
+    <h3>Modo noturno</h3>
+    <button class="toggle-row" id="ecoToggle" type="button">
+      <svg class="icon"><use href="#i-moon"/></svg>
+      <span><b>Baixar o brilho à noite</b><small>A própria tela cuida do horário</small></span>
+      <i class="switch"></i>
+    </button>
+    <div class="eco-times">
+      <label>Das <input class="time-input" id="ecoStart" maxlength="5" spellcheck="false"></label>
+      <label>até <input class="time-input" id="ecoEnd" maxlength="5" spellcheck="false"></label>
+    </div>
+    <div class="field">
+      <label>Brilho à noite <output id="ecoBrightOut"></output></label>
+      <input type="range" class="slider" id="ecoBright" min="5" max="100" step="1">
+    </div>
+    <button class="btn" id="ecoSave" type="button"><svg class="icon"><use href="#i-check"/></svg>Salvar modo noturno</button>
+  </section>
+
+  <section class="drawer-section">
+    <div class="section-head">
+      <h3>Procurar telas</h3>
+      <button class="btn" id="scanBtn" type="button"><svg class="icon"><use href="#i-search"/></svg>Procurar</button>
+    </div>
+    <div class="scan-list" id="scanList">
+      <p class="hint">Ligue a tela e clique em Procurar. Ela aparece como IDM- seguido de letras e números.</p>
+    </div>
+    <div class="callout">
+      <svg class="icon"><use href="#i-info"/></svg>
+      <p>A tela usa Bluetooth LE, então não precisa parear no Windows. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.</p>
+    </div>
+  </section>
+
+  <section class="drawer-section">
+    <h3>Preferências</h3>
+    <button class="toggle-row" id="ledCorrectionToggle" type="button">
+      <svg class="icon"><use href="#i-palette"/></svg>
+      <span><b>Corrigir cores para LED</b><small>Relógio, texto, efeitos, lâmpada e desenhos ficam com as cores fiéis</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="autoConnectToggle" type="button">
+      <svg class="icon"><use href="#i-bt"/></svg>
+      <span><b>Conectar ao abrir</b><small>Liga com a última tela usada</small></span>
+      <i class="switch"></i>
+    </button>
+    <div class="field">
+      <label>Estilo dos LEDs na prévia</label>
+      <div class="segmented" id="ledStyle">
+        <button type="button" data-value="round">Redondo</button>
+        <button type="button" data-value="square">Quadrado</button>
+        <button type="button" data-value="flat">Pixel</button>
+      </div>
+    </div>
+  </section>
+</aside>
+
+<!-- confirm dialog -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modalCancel" type="button">Cancelar</button>
+      <button class="btn btn-danger" id="modalOk" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- time picker popover -->
+<div class="popover" id="timePopover" hidden></div>
+
+<div class="drop-overlay" id="dropOverlay" hidden>
+  <div><svg class="icon"><use href="#i-import"/></svg><b>Solte para importar</b><span>GIF, WebP, PNG, JPG</span></div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="led.js"></script>
+<script src="app.js"></script>
+<script src="modes.js"></script>
+</body>
+</html>

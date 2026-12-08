@@ -1,0 +1,4 @@
+idotmatrix-api-client==2.0.0
+bleak==3.1.0
+pillow==13.0.0
+pywebview==6.2.1

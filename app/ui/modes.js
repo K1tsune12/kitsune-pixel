@@ -1,0 +1,686 @@
+/* Mode pages: clock, text, effects, drawing and the small tools. Uses the helpers app.js exposes on window.KPCore. */
+(function () {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const core = () => window.KPCore;
+
+  const PALETTE = ["#ffffff", "#ff7a1a", "#ffb35c", "#ffd166", "#ff3b5c", "#ff6fb5", "#9d7bff", "#5b7cff",
+    "#2ec5ff", "#3ddc97", "#8bd450", "#ffef5a", "#a0522d", "#808080", "#3a3a3a", "#000000"];
+
+  const CLOCKS = [
+    ["Contorno arco-íris", "Moldura colorida que gira"],
+    ["Árvore de Natal", "Pinheiro ao lado da hora"],
+    ["Xadrez", "Fundo quadriculado"],
+    ["Cor sólida", "Só a hora, na sua cor"],
+    ["Ampulheta", "Areia caindo"],
+    ["Despertador", "Relógio de sino"],
+    ["Contornos", "Linhas finas em volta"],
+    ["Cantos RGB", "Cores nos cantos"],
+  ];
+  const EFFECTS = [
+    ["Arco-íris horizontal", "Faixas deslizando"],
+    ["Pontos no escuro", "Brilhos coloridos"],
+    ["Neve colorida", "Brancos sobre cor"],
+    ["Arco-íris vertical", "Faixas subindo"],
+    ["Diagonal", "Faixas inclinadas"],
+    ["Diagonal no escuro", "Faixas finas"],
+    ["Confete", "Pixels coloridos piscando"],
+  ];
+  const TEXT_MODES = ["Parado", "Rolar", "Rolar ao contrário", "Subir", "Descer", "Piscar", "Esmaecer", "Tetris", "Preencher"];
+  const TEXT_COLORS = ["Branco", "Cor escolhida", "Arco-íris 1", "Arco-íris 2", "Arco-íris 3", "Arco-íris 4"];
+
+  const M = {
+    page: "gifs",
+    clock: null,
+    text: null,
+    effect: null,
+    lamp: "#ffb35c",
+    textStrip: null,
+    fonts: [],
+    draw: { pixels: null, w: 32, h: 32, tool: "pen", color: "#ff7a1a", mirror: false, grid: true, undo: [] },
+    score: [0, 0],
+  };
+
+  // ---------- small helpers ----------
+
+  const hexToRgb = (hex) => {
+    const v = String(hex || "#000000").replace("#", "");
+    return [parseInt(v.slice(0, 2), 16) || 0, parseInt(v.slice(2, 4), 16) || 0, parseInt(v.slice(4, 6), 16) || 0];
+  };
+  const rgbToHex = (r, g, b) => "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+  const hsv = (h, s, v) => {
+    const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][((i % 6) + 6) % 6];
+    return [r * 255, g * 255, b * 255];
+  };
+  const panel = () => core().S.panel;
+
+  function swatches(container, getColor, setColor) {
+    container.innerHTML = PALETTE.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("") +
+      `<input class="hex-input" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Digite uma cor em hexadecimal">`;
+    const hex = $(".hex-input", container);
+    const sync = () => {
+      const current = (getColor() || "").toLowerCase();
+      $$(".swatch", container).forEach((b) => b.classList.toggle("active", b.dataset.color === current));
+      if (document.activeElement !== hex) hex.value = (current || "").toUpperCase();
+    };
+    $$(".swatch", container).forEach((b) => b.addEventListener("click", () => { setColor(b.dataset.color); sync(); }));
+    hex.addEventListener("change", () => {
+      let v = hex.value.trim();
+      if (!v.startsWith("#")) v = "#" + v;
+      if (/^#[0-9a-f]{6}$/i.test(v)) { setColor(v.toLowerCase()); sync(); } else { hex.value = (getColor() || "").toUpperCase(); }
+    });
+    hex.addEventListener("keydown", (e) => { if (e.key === "Enter") hex.blur(); });
+    container._sync = sync;
+    sync();
+    return sync;
+  }
+
+  function sizeCanvas(canvas) {
+    const cells = panel()[0];
+    const px = Math.round(canvas.clientWidth * devicePixelRatio) || 400;
+    const size = Math.max(cells, Math.floor(px / cells) * cells);
+    if (canvas.width !== size) { canvas.width = canvas.height = size; canvas._dirty = true; }
+  }
+
+  async function activate(label, fn) {
+    const k = core();
+    if (!k.connected()) { k.openDrawer(); k.toast("info", "Conecte a tela primeiro"); return false; }
+    try {
+      await fn();
+      k.setPaused(true);
+      k.toast("ok", `${label} na tela`);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  // ---------- tiny pixel font for the clock preview ----------
+
+  const DIGITS = {
+    0: ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    2: ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    3: ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    4: ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    5: ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    6: ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    7: ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    8: ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    9: ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+  };
+  const SMALL = {
+    0: ["111", "101", "101", "101", "111"], 1: ["010", "110", "010", "010", "111"], 2: ["111", "001", "111", "100", "111"],
+    3: ["111", "001", "111", "001", "111"], 4: ["101", "101", "111", "001", "001"], 5: ["111", "100", "111", "001", "111"],
+    6: ["111", "100", "111", "101", "111"], 7: ["111", "001", "010", "010", "010"], 8: ["111", "101", "111", "101", "111"],
+    9: ["111", "101", "111", "001", "111"], "/": ["001", "001", "010", "100", "100"],
+  };
+
+  function buffer(w, h) { return new Uint8ClampedArray(w * h * 3); }
+  function put(buf, w, h, x, y, c) {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const j = (y * w + x) * 3;
+    buf[j] = c[0]; buf[j + 1] = c[1]; buf[j + 2] = c[2];
+  }
+  function glyph(buf, w, h, rows, x, y, c, scale = 1) {
+    rows.forEach((row, ry) => [...row].forEach((bit, rx) => {
+      if (bit === "1") for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) put(buf, w, h, x + rx * scale + sx, y + ry * scale + sy, c);
+    }));
+  }
+
+  function clockFrame(opts, t, w, h) {
+    const buf = buffer(w, h);
+    const c = hexToRgb(opts.color);
+    const style = opts.style;
+    const now = new Date();
+    let hours = now.getHours();
+    if (!opts.hour24) hours = hours % 12 || 12;
+    const text = String(hours).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
+    const s = w >= 32 ? 1 : 0;
+    // decorations, roughly like the device draws them
+    if (style === 2) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x >> 2) + (y >> 2)) % 2) put(buf, w, h, x, y, [40, 40, 52]);
+    if (style === 0 || style === 6) {
+      for (let i = 0; i < 2 * (w + h); i++) {
+        const [x, y] = i < w ? [i, 0] : i < w + h ? [w - 1, i - w] : i < 2 * w + h ? [2 * w + h - 1 - i, h - 1] : [0, 2 * (w + h) - 1 - i];
+        put(buf, w, h, x, y, style === 0 ? hsv(i / (2 * (w + h)) + t / 4000, 1, 1) : c.map((v) => v * 0.5));
+      }
+    }
+    if (style === 7) [[0, 0], [w - 3, 0], [0, h - 3], [w - 3, h - 3]].forEach(([x0, y0], i) => {
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) put(buf, w, h, x0 + x, y0 + y, hsv(i / 4 + t / 3000, 1, 1));
+    });
+    if (style === 1) for (let y = 0; y < 9; y++) for (let x = -y; x <= y; x++) if (Math.abs(x) <= y / 1.5) put(buf, w, h, w - 6 + x, h - 12 + y, [40, 180, 70]);
+    if (style === 4) for (let y = 0; y < 8; y++) { const r = Math.abs(3.5 - y); for (let x = -r; x <= r; x++) put(buf, w, h, w - 5 + Math.round(x), h - 10 + y, y < 4 ? [200, 170, 80] : [120, 100, 40]); }
+    if (style === 5) for (let a = 0; a < 20; a++) put(buf, w, h, w - 6 + Math.round(Math.cos(a / 3.2) * 3), h - 7 + Math.round(Math.sin(a / 3.2) * 3), c);
+    const digitW = 5 * s + (s ? 1 : 0);
+    const totalW = s ? 4 * 6 + 2 : 0;
+    const x0 = Math.floor((w - totalW) / 2) + 1;
+    const y0 = opts.date ? 6 : Math.floor((h - 7) / 2);
+    const colorAt = (x) => (style === 0 ? hsv(x / w + t / 4000, 0.9, 1) : c);
+    [...text].forEach((d, i) => {
+      const x = x0 + i * digitW + (i >= 2 ? 2 : 0);
+      glyph(buf, w, h, DIGITS[d], x, y0, colorAt(x));
+    });
+    if (Math.floor(t / 500) % 2) { put(buf, w, h, x0 + 2 * digitW, y0 + 2, c); put(buf, w, h, x0 + 2 * digitW, y0 + 4, c); }
+    if (opts.date) {
+      const date = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+      const dx = Math.floor((w - date.length * 4) / 2) + 1;
+      [...date].forEach((ch, i) => glyph(buf, w, h, SMALL[ch], dx + i * 4, y0 + 11, c.map((v) => v * 0.7)));
+    }
+    return buf;
+  }
+
+  // ---------- effects preview ----------
+
+  function effectFrame(opts, t, w, h) {
+    const buf = buffer(w, h);
+    const colors = opts.colors.map(hexToRgb);
+    const n = colors.length;
+    const mix = (pos) => {
+      const p = ((pos % 1) + 1) % 1 * n;
+      const i = Math.floor(p), f = p - i;
+      const a = colors[i % n], b = colors[(i + 1) % n];
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    };
+    const seed = Math.floor(t / 140);
+    const rand = (x, y, k = 0) => { const v = Math.sin(x * 12.9898 + y * 78.233 + (seed + k) * 37.719) * 43758.5453; return v - Math.floor(v); };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let c = [0, 0, 0];
+        switch (opts.style) {
+          case 0: c = mix(x / w + t / 3000); break;
+          case 1: if (rand(x, y) > 0.9) c = colors[Math.floor(rand(y, x, 1) * n)]; break;
+          case 2: c = mix(t / 6000).map((v) => v * 0.35); if (rand(x, y) > 0.93) c = [255, 255, 255]; break;
+          case 3: c = mix(y / h - t / 3000); break;
+          case 4: c = mix((x + y) / (w + h) + t / 3000); break;
+          case 5: if (((x - y + Math.floor(t / 80)) % 8 + 8) % 8 < 2) c = mix((x - y) / (w + h)); break;
+          case 6: c = colors[Math.floor(rand(x, y) * n)]; break;
+        }
+        put(buf, w, h, x, y, c);
+      }
+    }
+    return buf;
+  }
+
+  // ---------- text preview ----------
+
+  // Measured on the 32x32 screen (2026-12-08): the device waits a fixed time per pixel, and that time grows in a
+  // straight line as the speed goes down. A lap of a 240 px marquee took about 4 s at 100%, 15 s at 80% and 60 s at 5%.
+  const textStepMs = (speed) => 16.7 + 2.4 * (100 - speed);
+  const textLapSeconds = (speed, w) => (M.textStrip ? ((M.textStrip.width + w) * textStepMs(speed)) / 1000 : null);
+
+  function textFrame(opts, t, w, h) {
+    const buf = buffer(w, h);
+    const strip = M.textStrip;
+    if (!strip) return buf;
+    const bits = strip._bits;
+    const sw = strip.width, sh = strip.height;
+    const pos = Math.floor(t / textStepMs(opts.speed));
+    const y0 = Math.floor((h - sh) / 2);
+    let ox = 0, oy = 0, visible = true, alpha = 1;
+    switch (opts.mode) {
+      case 1: ox = (pos % (sw + w)) - w; break;
+      case 2: ox = sw - (pos % (sw + w)); break;
+      case 3: oy = h - (pos % (sh + h)); ox = 0; break;
+      case 4: oy = (pos % (sh + h)) - sh; ox = 0; break;
+      case 5: visible = Math.floor(t / 500) % 2 === 0; break;
+      case 6: alpha = 0.5 + 0.5 * Math.sin(t / 400); break;
+      default: ox = 0;
+    }
+    const color = hexToRgb(opts.color);
+    const bg = opts.background ? hexToRgb(opts.background) : null;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const sx = x + ox, sy = opts.mode === 3 || opts.mode === 4 ? y - oy : y - y0;
+        const on = visible && sx >= 0 && sy >= 0 && sx < sw && sy < sh && bits[sy * sw + sx];
+        let c = bg || [0, 0, 0];
+        if (on) {
+          if (opts.colorMode === 0) c = [255, 255, 255];
+          else if (opts.colorMode === 1) c = color;
+          else c = hsv((sx / 40 + t / (1500 + opts.colorMode * 400)) % 1, 1, 1);
+          c = c.map((v) => v * alpha);
+        }
+        put(buf, w, h, x, y, c);
+      }
+    }
+    return buf;
+  }
+
+  let stripTimer = null;
+  function loadStrip() {
+    clearTimeout(stripTimer);
+    stripTimer = setTimeout(async () => {
+      const text = M.text.text.trim();
+      if (!text) { M.textStrip = null; return; }
+      try {
+        const strip = await window.pywebview.api.text_preview({ text, font: M.text.font });
+        const bin = atob(strip.bits);
+        strip._bits = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) strip._bits[i] = bin.charCodeAt(i);
+        M.textStrip = strip;
+        syncText();
+      } catch (error) { console.warn(error); }
+    }, 180);
+  }
+
+  // ---------- pages ----------
+
+  function initClock() {
+    const s = core().S.settings;
+    M.clock = { style: 0, date: true, hour24: true, color: "#ff7a1a", ...(s.clock || {}) };
+    const grid = $("#clockStyles");
+    grid.innerHTML = CLOCKS.map(([name, sub], i) => `<button type="button" class="tile" data-i="${i}"><canvas width="16" height="16"></canvas><span><b>${name}</b><small>${sub}</small></span></button>`).join("");
+    $$(".tile", grid).forEach((tile) => tile.addEventListener("click", () => { M.clock.style = Number(tile.dataset.i); syncClock(); }));
+    $("#clockDate").addEventListener("click", () => { M.clock.date = !M.clock.date; syncClock(); });
+    $("#clock24").addEventListener("click", () => { M.clock.hour24 = !M.clock.hour24; syncClock(); });
+    swatches($('[data-swatches="clock"]'), () => M.clock.color, (c) => { M.clock.color = c; syncClock(); });
+    $("#clockShow").addEventListener("click", () => activate("Relógio", () => core().call("show_clock", M.clock)));
+    syncClock();
+  }
+
+  function syncClock() {
+    $$("#clockStyles .tile").forEach((tile) => {
+      const i = Number(tile.dataset.i);
+      tile.classList.toggle("active", i === M.clock.style);
+      const canvas = $("canvas", tile);
+      core().LED.drawPixels(canvas, clockFrame({ ...M.clock, style: i, date: false }, 0, 32, 32), 32, 32);
+    });
+    $("#clockDate").classList.toggle("on", M.clock.date);
+    $("#clock24").classList.toggle("on", M.clock.hour24);
+    $('[data-swatches="clock"]')._sync?.();
+  }
+
+  async function initText() {
+    const s = core().S.settings;
+    M.text = { text: "Kitsune Pixel", font: "Rain-DRM3.otf", mode: 1, speed: 80, colorMode: 1, color: "#ff7a1a", background: null, ...(s.text || {}) };
+    M.lastBg = M.text.background || "#1b1340";
+    try {
+      const info = await window.pywebview.api.mode_info();
+      M.fonts = info.fonts;
+      $("#textInput").maxLength = info.maxText;
+    } catch (_) { M.fonts = []; }
+    $("#fontList").innerHTML = M.fonts.map((f) => `<button type="button" data-file="${f.file}">${f.name}</button>`).join("");
+    $$("#fontList button").forEach((b) => b.addEventListener("click", () => { M.text.font = b.dataset.file; syncText(); loadStrip(); }));
+    $("#textModes").innerHTML = TEXT_MODES.map((name, i) => `<button type="button" data-i="${i}">${name}</button>`).join("");
+    $$("#textModes button").forEach((b) => b.addEventListener("click", () => { M.text.mode = Number(b.dataset.i); syncText(); }));
+    $("#textColorModes").innerHTML = TEXT_COLORS.map((name, i) => `<button type="button" data-i="${i}">${name}</button>`).join("");
+    $$("#textColorModes button").forEach((b) => b.addEventListener("click", () => { M.text.colorMode = Number(b.dataset.i); syncText(); }));
+    const input = $("#textInput");
+    input.value = M.text.text;
+    input.addEventListener("input", () => { M.text.text = input.value.replace(/\s+/g, " "); syncText(); loadStrip(); });
+    const speed = $("#textSpeed");
+    speed.addEventListener("input", () => { M.text.speed = Number(speed.value); syncText(); });
+    swatches($('[data-swatches="text"]'), () => M.text.color, (c) => { M.text.color = c; if (M.text.colorMode !== 1) M.text.colorMode = 1; syncText(); });
+    swatches($('[data-swatches="textbg"]'), () => M.text.background || M.lastBg, (c) => { M.text.background = c; M.lastBg = c; syncText(); });
+    $("#textBgToggle").addEventListener("click", () => { M.text.background = M.text.background ? null : M.lastBg; syncText(); });
+    $("#textShow").addEventListener("click", () => {
+      if (!M.text.text.trim()) { core().toast("info", "Escreva algum texto"); return; }
+      activate("Texto", () => core().call("show_text", M.text));
+    });
+    syncText();
+    loadStrip();
+  }
+
+  function syncText() {
+    $("#textCount").textContent = `${M.text.text.length} / ${$("#textInput").maxLength}`;
+    $$("#fontList button").forEach((b) => b.classList.toggle("active", b.dataset.file === M.text.font));
+    $$("#textModes button").forEach((b) => b.classList.toggle("active", Number(b.dataset.i) === M.text.mode));
+    $$("#textColorModes button").forEach((b) => b.classList.toggle("active", Number(b.dataset.i) === M.text.colorMode));
+    const speed = $("#textSpeed");
+    speed.value = M.text.speed;
+    core().paintSlider(speed);
+    const lap = textLapSeconds(M.text.speed, panel()[0]);
+    const scrolls = M.text.mode >= 1 && M.text.mode <= 2;
+    $("#textSpeedOut").textContent = scrolls && lap ? `${M.text.speed}% · volta em ${lap < 10 ? lap.toFixed(1).replace(".", ",") : Math.round(lap)} s` : `${M.text.speed}%`;
+    $("#textBgToggle").classList.toggle("on", !!M.text.background);
+    $('[data-swatches="textbg"]').style.opacity = M.text.background ? 1 : 0.35;
+    $('[data-swatches="text"]')._sync?.();
+    $('[data-swatches="textbg"]')._sync?.();
+  }
+
+  function initEffects() {
+    const s = core().S.settings;
+    M.effect = { style: 0, colors: ["#ff7a1a", "#9d7bff", "#3ddc97"], ...(s.effect || {}) };
+    const grid = $("#effectStyles");
+    grid.innerHTML = EFFECTS.map(([name, sub], i) => `<button type="button" class="tile" data-i="${i}"><canvas width="16" height="16"></canvas><span><b>${name}</b><small>${sub}</small></span></button>`).join("");
+    $$(".tile", grid).forEach((tile) => tile.addEventListener("click", () => { M.effect.style = Number(tile.dataset.i); syncEffects(); }));
+    swatches($('[data-swatches="effect"]'), () => "", (c) => {
+      if (M.effect.colors.length >= 7) { core().toast("info", "No máximo 7 cores"); return; }
+      M.effect.colors.push(c);
+      syncEffects();
+    });
+    $("#effectShow").addEventListener("click", () => activate("Efeito", () => core().call("show_effect", M.effect)));
+    syncEffects();
+  }
+
+  function syncEffects() {
+    $$("#effectStyles .tile").forEach((tile) => {
+      const i = Number(tile.dataset.i);
+      tile.classList.toggle("active", i === M.effect.style);
+      core().LED.drawPixels($("canvas", tile), effectFrame({ ...M.effect, style: i }, 900, 16, 16), 16, 16);
+    });
+    const list = $("#effectColors");
+    list.innerHTML = M.effect.colors.map((c, i) => `<span class="color-pill"><i style="background:${c}"></i>${c}<button type="button" data-i="${i}" title="Tirar"><svg class="icon"><use href="#i-x"/></svg></button></span>`).join("");
+    $$("button", list).forEach((b) => b.addEventListener("click", () => {
+      if (M.effect.colors.length <= 2) { core().toast("info", "O efeito precisa de pelo menos 2 cores"); return; }
+      M.effect.colors.splice(Number(b.dataset.i), 1);
+      syncEffects();
+    }));
+  }
+
+  // ---------- drawing ----------
+
+  function initDraw() {
+    const d = M.draw;
+    const [w, h] = panel();
+    d.w = w; d.h = h;
+    d.pixels = new Uint8ClampedArray(w * h * 3);
+    try {
+      const saved = JSON.parse(localStorage.getItem("kp-drawing") || "null");
+      if (saved && saved.w === w && saved.h === h) d.pixels.set(Uint8ClampedArray.from(atob(saved.data), (ch) => ch.charCodeAt(0)));
+    } catch (_) { /* fresh canvas */ }
+    const canvas = $("#drawCanvas");
+    let painting = false;
+    let last = [0, 0];
+    const cellAt = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return [Math.floor(((e.clientX - r.left) / r.width) * d.w), Math.floor(((e.clientY - r.top) / r.height) * d.h)];
+    };
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const [x, y] = cellAt(e);
+      if (d.tool === "pick") {
+        const j = (y * d.w + x) * 3;
+        d.color = rgbToHex(d.pixels[j], d.pixels[j + 1], d.pixels[j + 2]);
+        d.tool = "pen";
+        syncDraw();
+        return;
+      }
+      pushUndo();
+      if (d.tool === "fill") { flood(x, y, d.color); }
+      else { painting = true; last = [x, y]; paint(x, y); }
+      drawEditor();
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!painting) return;
+      const [x, y] = cellAt(e);
+      // fill the cells between two pointer events, so a fast stroke stays a line
+      const steps = Math.max(Math.abs(x - last[0]), Math.abs(y - last[1]));
+      for (let i = 1; i <= steps; i++) paint(Math.round(last[0] + ((x - last[0]) * i) / steps), Math.round(last[1] + ((y - last[1]) * i) / steps));
+      last = [x, y];
+      drawEditor();
+    });
+    const stop = () => { if (painting) { painting = false; persist(); } };
+    canvas.addEventListener("pointerup", stop);
+    canvas.addEventListener("pointercancel", stop);
+    $$("#drawTools [data-tool]").forEach((b) => b.addEventListener("click", () => { d.tool = b.dataset.tool; syncDraw(); }));
+    $("#drawMirror").addEventListener("click", () => { d.mirror = !d.mirror; syncDraw(); });
+    $("#drawGrid").addEventListener("click", () => { d.grid = !d.grid; syncDraw(); drawEditor(); });
+    $("#drawUndo").addEventListener("click", undo);
+    $("#drawClear").addEventListener("click", async () => {
+      const ok = await core().confirmDialog("Limpar o desenho?", "Dá para desfazer com Ctrl+Z.", "Limpar");
+      if (!ok) return;
+      pushUndo();
+      d.pixels.fill(0);
+      drawEditor();
+      persist();
+    });
+    swatches($('[data-swatches="draw"]'), () => d.color, (c) => { d.color = c; if (d.tool === "erase" || d.tool === "pick") d.tool = "pen"; syncDraw(); });
+    $("#drawShow").addEventListener("click", () => activate("Desenho", () => core().call("show_drawing", b64(d.pixels), d.w, d.h)));
+    $("#drawSave").addEventListener("click", async () => {
+      const stamp = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+      try {
+        const item = await core().call("save_drawing", `Desenho ${stamp}`, b64(d.pixels), d.w, d.h);
+        core().addItem(item);
+        core().toast("ok", `${item.name} salvo na biblioteca`);
+      } catch (_) { /* toast shown */ }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (M.page !== "draw" || e.target.closest("input, textarea")) return;
+      if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+      const keys = { b: "pen", e: "erase", g: "fill", i: "pick" };
+      if (keys[e.key.toLowerCase()]) { d.tool = keys[e.key.toLowerCase()]; syncDraw(); }
+    });
+    new ResizeObserver(drawEditor).observe(canvas);
+    syncDraw();
+  }
+
+  const b64 = (arr) => { let s = ""; for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]); return btoa(s); };
+
+  function persist() {
+    try { localStorage.setItem("kp-drawing", JSON.stringify({ w: M.draw.w, h: M.draw.h, data: b64(M.draw.pixels) })); } catch (_) { /* full */ }
+  }
+
+  function pushUndo() {
+    M.draw.undo.push(M.draw.pixels.slice());
+    if (M.draw.undo.length > 60) M.draw.undo.shift();
+  }
+
+  function undo() {
+    const prev = M.draw.undo.pop();
+    if (!prev) return;
+    M.draw.pixels.set(prev);
+    drawEditor();
+    persist();
+  }
+
+  function paint(x, y) {
+    const d = M.draw;
+    const c = d.tool === "erase" ? [0, 0, 0] : hexToRgb(d.color);
+    put(d.pixels, d.w, d.h, x, y, c);
+    if (d.mirror) put(d.pixels, d.w, d.h, d.w - 1 - x, y, c);
+  }
+
+  function flood(x, y, hex) {
+    const d = M.draw;
+    if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+    const target = hexToRgb(hex);
+    const j0 = (y * d.w + x) * 3;
+    const from = [d.pixels[j0], d.pixels[j0 + 1], d.pixels[j0 + 2]];
+    if (from.every((v, i) => v === target[i])) return;
+    const stack = [[x, y]];
+    while (stack.length) {
+      const [cx, cy] = stack.pop();
+      if (cx < 0 || cy < 0 || cx >= d.w || cy >= d.h) continue;
+      const j = (cy * d.w + cx) * 3;
+      if (d.pixels[j] !== from[0] || d.pixels[j + 1] !== from[1] || d.pixels[j + 2] !== from[2]) continue;
+      d.pixels[j] = target[0]; d.pixels[j + 1] = target[1]; d.pixels[j + 2] = target[2];
+      stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+    }
+    persist();
+  }
+
+  function drawEditor() {
+    const canvas = $("#drawCanvas");
+    if (!canvas || !M.draw.pixels) return;
+    const d = M.draw;
+    const size = Math.max(d.w * 4, Math.floor((canvas.clientWidth * devicePixelRatio) / d.w) * d.w);
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    const cell = size / d.w;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#050407";
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(core().LED.toScratch(d.pixels, d.w, d.h), 0, 0, size, size);
+    if (d.grid) {
+      ctx.strokeStyle = "rgba(255,255,255,0.07)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 1; i < d.w; i++) { ctx.moveTo(Math.round(i * cell) + 0.5, 0); ctx.lineTo(Math.round(i * cell) + 0.5, size); }
+      for (let i = 1; i < d.h; i++) { ctx.moveTo(0, Math.round(i * cell) + 0.5); ctx.lineTo(size, Math.round(i * cell) + 0.5); }
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,122,26,0.18)";
+      ctx.beginPath();
+      ctx.moveTo(size / 2 + 0.5, 0); ctx.lineTo(size / 2 + 0.5, size);
+      ctx.moveTo(0, size / 2 + 0.5); ctx.lineTo(size, size / 2 + 0.5);
+      ctx.stroke();
+    }
+  }
+
+  function syncDraw() {
+    const d = M.draw;
+    $$("#drawTools [data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === d.tool));
+    $("#drawMirror").classList.toggle("active", d.mirror);
+    $("#drawGrid").classList.toggle("active", d.grid);
+    $("#drawColorChip").style.background = d.color;
+    $('[data-swatches="draw"]')._sync?.();
+  }
+
+  // ---------- tools ----------
+
+  function initTools() {
+    const s = core().S.settings;
+    M.lamp = s.lamp || "#ffb35c";
+    const syncLamp = () => {
+      $("#lampPreview").style.background = M.lamp;
+      $("#lampPreview").style.boxShadow = `0 0 40px ${M.lamp}55, inset 0 0 30px rgba(255,255,255,0.15)`;
+    };
+    swatches($('[data-swatches="lamp"]'), () => M.lamp, (c) => { M.lamp = c; syncLamp(); });
+    syncLamp();
+    $("#lampShow").addEventListener("click", () => activate("Lâmpada", () => core().call("show_color", M.lamp)));
+
+    $$("#timerPresets button").forEach((b) => b.addEventListener("click", () => { $("#timerMin").value = b.dataset.m; $("#timerSec").value = 0; }));
+    $$("[data-timer]").forEach((b) => b.addEventListener("click", () => {
+      const action = b.dataset.timer;
+      const labels = { start: "Timer", pause: "Timer pausado", restart: "Timer", stop: "Timer parado" };
+      activate(labels[action], () => core().call("timer", action, Number($("#timerMin").value) || 0, Number($("#timerSec").value) || 0));
+    }));
+    $$("[data-watch]").forEach((b) => b.addEventListener("click", () => {
+      activate("Cronômetro", () => core().call("stopwatch", b.dataset.watch));
+    }));
+
+    let scoreTimer = null;
+    const syncScore = (send) => {
+      $$(".score-side").forEach((side) => { $("output", side).textContent = M.score[Number(side.dataset.side)]; });
+      if (send && core().connected()) {
+        clearTimeout(scoreTimer);
+        scoreTimer = setTimeout(() => core().call("scoreboard", M.score[0], M.score[1]).then(() => core().setPaused(true)).catch(() => {}), 200);
+      }
+    };
+    $$(".score-side button").forEach((b) => b.addEventListener("click", () => {
+      const side = Number(b.closest(".score-side").dataset.side);
+      M.score[side] = Math.max(0, Math.min(999, M.score[side] + Number(b.dataset.delta)));
+      syncScore(M.scoreLive);
+    }));
+    $("#scoreShow").addEventListener("click", async () => {
+      const ok = await activate("Placar", () => core().call("scoreboard", M.score[0], M.score[1]));
+      if (ok) M.scoreLive = true;
+    });
+    $("#scoreReset").addEventListener("click", () => { M.score = [0, 0]; syncScore(M.scoreLive); });
+
+    M.mic = 1;
+    $("#micScenes").innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}">Cena ${n}</button>`).join("");
+    const syncMic = () => {
+      $$("#micScenes button").forEach((b) => b.classList.toggle("active", Number(b.dataset.n) === M.mic));
+      const sens = $("#micSens");
+      core().paintSlider(sens);
+      $("#micSensOut").textContent = `${sens.value}%`;
+    };
+    $$("#micScenes button").forEach((b) => b.addEventListener("click", () => { M.mic = Number(b.dataset.n); syncMic(); }));
+    $("#micSens").addEventListener("input", syncMic);
+    $("#micShow").addEventListener("click", () => activate("Ritmo da música", () => core().call("microphone", M.mic, Number($("#micSens").value))));
+    syncMic();
+  }
+
+  // ---------- device drawer extras ----------
+
+  function initDrawer() {
+    const eco = () => core().S.settings.eco || { enabled: false, start: "22:00", end: "07:00", brightness: 10 };
+    M.eco = { ...eco() };
+    $("#ecoToggle").addEventListener("click", () => { M.eco.enabled = !M.eco.enabled; syncEco(); });
+    $("#ecoBright").addEventListener("input", (e) => { M.eco.brightness = Number(e.target.value); syncEco(); });
+    $("#ecoStart").addEventListener("change", (e) => { M.eco.start = e.target.value; });
+    $("#ecoEnd").addEventListener("change", (e) => { M.eco.end = e.target.value; });
+    $("#ecoSave").addEventListener("click", async () => {
+      try {
+        const saved = await core().call("set_eco", M.eco);
+        core().S.settings.eco = saved;
+        M.eco = { ...saved };
+        syncEco();
+        core().toast("ok", saved.enabled ? `Modo noturno: ${saved.brightness}% das ${saved.start} às ${saved.end}` : "Modo noturno desligado");
+      } catch (_) { /* toast */ }
+    });
+    $("#ledCorrectionToggle").addEventListener("click", async () => {
+      const on = !(core().S.settings.ledCorrection !== false);
+      core().S.settings = await core().call("set_setting", "ledCorrection", on);
+      KPModes.onDevice();
+    });
+    syncEco();
+  }
+
+  function syncEco() {
+    $("#ecoToggle").classList.toggle("on", !!M.eco.enabled);
+    if (document.activeElement !== $("#ecoStart")) $("#ecoStart").value = M.eco.start;
+    if (document.activeElement !== $("#ecoEnd")) $("#ecoEnd").value = M.eco.end;
+    const slider = $("#ecoBright");
+    slider.value = M.eco.brightness;
+    core().paintSlider(slider);
+    $("#ecoBrightOut").textContent = `${M.eco.brightness}%`;
+  }
+
+  // ---------- navigation and animation ----------
+
+  function show(page) {
+    M.page = page;
+    $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
+    const gifs = page === "gifs";
+    $(".layout").hidden = !gifs;
+    $("#playlistBar").hidden = !gifs;
+    $("#pages").hidden = gifs;
+    $$(".page").forEach((p) => { p.hidden = p.dataset.page !== page; });
+    if (page === "draw") requestAnimationFrame(drawEditor);
+    $$(".page-led").forEach((c) => { c._dirty = true; });
+  }
+
+  let lastFrame = 0;
+  const KPModes = {
+    get page() { return M.page; },
+    init() {
+      initClock();
+      initText();
+      initEffects();
+      initDraw();
+      initTools();
+      initDrawer();
+      $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
+      show("gifs");
+    },
+    onDevice() {
+      const k = core();
+      $("#ecoSection").hidden = !k.connected();
+      $("#ledCorrectionToggle").classList.toggle("on", k.S.settings.ledCorrection !== false);
+    },
+    onPanel() {
+      const [w, h] = panel();
+      if (M.draw.w !== w || M.draw.h !== h) {
+        M.draw.w = w; M.draw.h = h;
+        M.draw.pixels = new Uint8ClampedArray(w * h * 3);
+        M.draw.undo = [];
+        drawEditor();
+      }
+      loadStrip();
+    },
+    tick(now) {
+      if (now - lastFrame < 33) return;
+      lastFrame = now;
+      const [w, h] = panel();
+      const style = core().S.settings.ledStyle || "round";
+      const canvas = $(`.page:not([hidden]) .page-led`);
+      if (!canvas) return;
+      sizeCanvas(canvas);
+      let rgb = null;
+      if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
+      else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
+      else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
+      else if (M.page === "draw") {
+        rgb = M.draw.pixels;
+        const micro = $('[data-led="draw"]');
+        sizeCanvas(micro);
+        core().LED.drawLeds(micro, rgb, M.draw.w, M.draw.h, style);
+        return;
+      }
+      if (rgb) core().LED.drawLeds(canvas, rgb, w, h, style);
+    },
+  };
+  window.KPModes = KPModes;
+})();

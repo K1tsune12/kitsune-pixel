@@ -1,0 +1,148 @@
+import asyncio
+
+import pytest
+
+from app import samples
+from app.api import Api
+from app.library import Library
+
+
+class FakeDevice:
+    """Stands in for DeviceService: records uploads and clears, like the real one runs coroutines."""
+
+    def __init__(self, emit):
+        self.emit = emit
+        self.state = "connected"
+        self.address = "AA:BB"
+        self.uploads = []
+        self.clears = []
+
+    def run(self, coro, timeout=None):
+        return asyncio.run(coro)
+
+    def snapshot(self):
+        return {"state": self.state, "address": self.address, "name": "IDM-TEST", "info": {"width": 32, "height": 32}}
+
+    async def upload(self, gif, slot, display_time=10, progress=None):
+        self.uploads.append((slot, display_time, len(gif)))
+        if progress:
+            progress(1, 1)
+        return 0.1
+
+    async def clear_slots(self, slots):
+        self.clears.append(sorted(slots))
+
+    async def connect(self, address, name=None):
+        return self.snapshot()
+
+    async def disconnect(self):
+        return self.snapshot()
+
+    def shutdown(self):
+        pass
+
+
+@pytest.fixture
+def api(tmp_path):
+    library = Library(tmp_path)
+    instance = Api(library, device_factory=FakeDevice)
+    for name, build in samples.STARTERS:
+        library.import_bytes(name, build())
+    return instance
+
+
+def ids(api):
+    return [item["id"] for item in api.list_items()]
+
+
+def test_import_rejects_bad_files(api):
+    with pytest.raises(Exception, match="Formato"):
+        api.import_data("x.txt", "aGVsbG8=")
+    with pytest.raises(Exception, match="Não consegui ler"):
+        api.import_data("x.gif", "aGVsbG8=")
+    assert len(api.list_items()) == 3
+
+
+def test_params_persist_and_reload(api, tmp_path):
+    first = ids(api)[0]
+    api.save_params(first, {"zoom": 2.5, "colors": 32, "speed": 1.5})
+    reopened = Library(tmp_path)
+    params = reopened.get(first)["params"]
+    assert params["zoom"] == 2.5 and params["colors"] == 32 and params["speed"] == 1.5
+
+
+def test_preview_cache_matches_render(api):
+    first = ids(api)[0]
+    cached = api.preview(first)
+    again = api.preview(first)
+    assert cached["fingerprint"] == again["fingerprint"]
+    assert api.render(first, api.list_items()[0]["params"])["fingerprint"] == cached["fingerprint"]
+
+
+def test_sync_sends_only_changes_and_resumes(api):
+    a, b, c = ids(api)
+    device = api._device
+    api.set_playlist([{"item": a, "time": 5}, None, {"item": b, "time": 30}] + [None] * 9)
+
+    first = api.sync_playlist(False)
+    assert first["sent"] == 2
+    assert [u[0] for u in device.uploads] == [0, 2]
+    assert device.uploads[1][1] == 30
+    assert device.clears == [[1] + list(range(3, 12))]  # unknown empty slots are cleared once
+
+    device.uploads.clear()
+    device.clears.clear()
+    second = api.sync_playlist(False)
+    assert second["sent"] == 0
+    assert device.clears == []
+    assert [u[0] for u in device.uploads] == [0]  # re-sending the first slot ends a "show now" pause
+
+    device.uploads.clear()
+    api.set_playlist([{"item": a, "time": 5}, None, {"item": b, "time": 60}, {"item": c, "time": 10}] + [None] * 8)
+    third = api.sync_playlist(False)
+    assert third["sent"] == 2
+    assert [u[0] for u in device.uploads] == [2, 3]
+
+    device.uploads.clear()
+    device.clears.clear()
+    forced = api.sync_playlist(True)
+    assert forced["sent"] == 3
+    assert device.clears == [[1] + list(range(4, 12))]
+
+
+def test_edit_marks_slot_for_resend(api):
+    a = ids(api)[0]
+    device = api._device
+    api.set_playlist([{"item": a, "time": 10}] + [None] * 11)
+    api.sync_playlist(False)
+    device.uploads.clear()
+    api.save_params(a, {"brightness": 0.5})
+    result = api.sync_playlist(False)
+    assert result["sent"] == 1
+
+
+def test_delete_removes_from_playlist(api):
+    a = ids(api)[0]
+    api.set_playlist([{"item": a, "time": 10}] + [None] * 11)
+    result = api.delete_item(a)
+    assert result["playlist"][0] is None
+    assert a not in ids(api)
+
+
+def test_playlist_drops_unknown_items(api):
+    clean = api.set_playlist([{"item": "nope", "time": 10}, {"item": ids(api)[0], "time": 99999}])
+    assert clean[0] is None
+    assert clean[1]["time"] == 3600
+    assert len(clean) == 12
+
+
+def test_show_now_uses_index_none(api):
+    a = ids(api)[0]
+    api.show_now(a)
+    assert api._device.uploads[0][0] is None
+
+
+def test_sync_requires_connection(api):
+    api._device.state = "disconnected"
+    with pytest.raises(Exception, match="Conecte"):
+        api.sync_playlist(False)

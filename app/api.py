@@ -1,0 +1,504 @@
+"""
+The methods the web UI calls (window.pywebview.api.*). pywebview runs each call on its own thread and turns the
+return value into a resolved promise, or an exception into a rejected one, so every method returns plain JSON.
+"""
+from __future__ import annotations
+
+import base64
+import functools
+import hashlib
+import json
+import logging
+import os
+import threading
+from pathlib import Path
+
+from . import convert, modes, samples
+from .device import DeviceError, DeviceService
+from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
+from .paths import downloads_dir
+
+log = logging.getLogger(__name__)
+
+
+class UserError(Exception):
+    """Shown to the user as is."""
+
+
+def _friendly(func):
+    """Turns known errors into a message the UI shows in a toast, and logs the rest."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except (UserError, DeviceError, ValueError, KeyError) as error:
+            message = error.args[0] if error.args else str(error)
+            raise Exception(str(message)) from None
+        except Exception:
+            log.exception("%s failed", func.__name__)
+            raise Exception("Algo deu errado. Os detalhes estão no log do app.") from None
+    return wrapper
+
+
+class Api:
+    def __init__(self, library: Library, device_factory=DeviceService):
+        self._library = library
+        self._window = None
+        self._busy = threading.Lock()
+        self._device = device_factory(self._emit)
+
+    # ---------- infrastructure (not exposed: underscore) ----------
+
+    def _attach(self, window) -> None:
+        self._window = window
+
+    def _emit(self, kind: str, payload: dict) -> None:
+        window = self._window
+        if window is None:
+            return
+        try:
+            window.evaluate_js(f"window.kp && window.kp.onEvent({json.dumps(kind)}, {json.dumps(payload)})")
+        except Exception as error:
+            log.debug("emit failed: %s", error)
+
+    def _on_loaded(self) -> None:
+        if not self._library.items():
+            for filename, build in samples.STARTERS:
+                try:
+                    self._library.import_bytes(filename, build())
+                except Exception:
+                    log.exception("could not add the starter %s", filename)
+            self._emit("library", {"items": self.list_items()})
+        settings = self._library.settings
+        if settings.get("autoConnect") and settings.get("deviceAddress"):
+            threading.Thread(target=self._auto_connect, daemon=True).start()
+
+    def _auto_connect(self) -> None:
+        settings = self._library.settings
+        try:
+            self._connect(settings["deviceAddress"], settings.get("deviceName"))
+        except Exception as error:
+            self._emit("toast", {"kind": "info", "text": f"{settings.get('deviceName') or 'A tela'} não respondeu "
+                                                          f"ao abrir o app. Ligue a tela e clique em Conectar."})
+            log.info("auto connect failed: %s", error)
+
+    def _shutdown(self) -> None:
+        self._device.shutdown()
+
+    def _connect(self, address: str, name: str | None) -> dict:
+        snapshot = self._device.run(self._device.connect(address, name), timeout=40)
+        settings = self._library.settings
+        settings["deviceAddress"], settings["deviceName"] = address, name or settings.get("deviceName")
+        info = snapshot.get("info") or {}
+        panel = [info.get("width") or 32, info.get("height") or 32]
+        panel_changed = panel != list(self._library.panel)
+        settings["panel"] = panel
+        self._library.save_settings()
+        if panel_changed:
+            self._emit("panel", {"panel": panel})
+        return snapshot
+
+    def _item_summary(self, meta: dict) -> dict:
+        return {
+            "id": meta["id"],
+            "name": meta["name"],
+            "original": meta.get("original"),
+            "created": meta.get("created"),
+            "sourceSize": meta.get("sourceSize"),
+            "sourceFrames": meta.get("sourceFrames"),
+            "params": meta["params"],
+        }
+
+    def _known_slots(self) -> dict:
+        address = self._device.address or ""
+        return self._library.device_slots.setdefault(address, {})
+
+    # ---------- state ----------
+
+    @_friendly
+    def get_state(self) -> dict:
+        library = self._library
+        return {
+            "items": self.list_items(),
+            "playlist": library.playlist,
+            "settings": library.settings,
+            "panel": list(library.panel),
+            "device": self._device.snapshot(),
+            "slotCount": SLOT_COUNT,
+            "deviceSlots": self._known_slots() if self._device.address else {},
+            "defaults": convert.DEFAULT_PARAMS,
+        }
+
+    @_friendly
+    def list_items(self) -> list[dict]:
+        return [self._item_summary(meta) for meta in self._library.items()]
+
+    @_friendly
+    def set_setting(self, key: str, value):
+        allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool}
+        if key not in allowed:
+            raise UserError(f"Configuração desconhecida: {key}")
+        self._library.settings[key] = allowed[key](value)
+        self._library.save_settings()
+        return self._library.settings
+
+    # ---------- library ----------
+
+    @_friendly
+    def import_files(self) -> list[dict]:
+        import webview
+        patterns = ";".join(f"*{ext}" for ext in SUPPORTED_EXTENSIONS)
+        paths = self._window.create_file_dialog(
+            webview.FileDialog.OPEN, allow_multiple=True,
+            file_types=(f"GIFs e imagens ({patterns})", "Todos os arquivos (*.*)"))
+        return self._import_paths(paths or [])
+
+    def _import_paths(self, paths) -> list[dict]:
+        imported, errors = [], []
+        for path in paths:
+            try:
+                imported.append(self._item_summary(self._library.import_file(path)))
+            except Exception as error:
+                errors.append(f"{os.path.basename(path)}: {error}")
+        if errors:
+            self._emit("toast", {"kind": "error", "text": " · ".join(errors)})
+        return imported
+
+    @_friendly
+    def import_data(self, filename: str, data_base64: str) -> dict:
+        data = base64.b64decode(data_base64.split(",", 1)[-1])
+        return self._item_summary(self._library.import_bytes(filename, data))
+
+    @_friendly
+    def preview(self, item_id: str) -> dict:
+        preview, _ = self._library.output(item_id)
+        return preview
+
+    @_friendly
+    def render(self, item_id: str, params: dict) -> dict:
+        return self._library.render(item_id, params).to_preview()
+
+    @_friendly
+    def source_info(self, item_id: str) -> dict:
+        return self._library.source_info(item_id)
+
+    @_friendly
+    def save_params(self, item_id: str, params: dict) -> dict:
+        meta = self._library.set_params(item_id, params)
+        return self._item_summary(meta)
+
+    @_friendly
+    def rename_item(self, item_id: str, name: str) -> dict:
+        return self._item_summary(self._library.rename(item_id, name))
+
+    @_friendly
+    def duplicate_item(self, item_id: str) -> dict:
+        return self._item_summary(self._library.duplicate(item_id))
+
+    @_friendly
+    def delete_item(self, item_id: str) -> dict:
+        self._library.delete(item_id)
+        return {"playlist": self._library.playlist}
+
+    @_friendly
+    def export_item(self, item_id: str, scale: int = 1) -> str | None:
+        import webview
+        scale = 1 if int(scale) < 2 else min(32, int(scale))
+        meta = self._library.get(item_id)
+        rendered = self._library.render(item_id)
+        # exports are for monitors, so they get the colors of the preview, without the LED correction
+        data = convert.upscale_gif(rendered, scale)
+        suffix = "" if scale == 1 else f" x{scale}"
+        name = f"{meta['name']} {rendered.width}x{rendered.height}{suffix}.gif"
+        name = "".join(ch for ch in name if ch not in '<>:"/\\|?*')
+        target = self._window.create_file_dialog(
+            webview.FileDialog.SAVE, directory=str(downloads_dir()), save_filename=name,
+            file_types=("GIF (*.gif)",))
+        if not target:
+            return None
+        path = target if isinstance(target, str) else target[0]
+        if not path.lower().endswith(".gif"):
+            path += ".gif"
+        Path(path).write_bytes(data)
+        return path
+
+    # ---------- playlist ----------
+
+    @_friendly
+    def set_playlist(self, slots: list) -> list:
+        return self._library.set_playlist(slots)
+
+    # ---------- device ----------
+
+    @_friendly
+    def scan(self) -> list[dict]:
+        return self._device.run(self._device.scan(), timeout=30)
+
+    @_friendly
+    def connect(self, address: str, name: str | None = None) -> dict:
+        return self._connect(address, name)
+
+    @_friendly
+    def disconnect(self) -> dict:
+        return self._device.run(self._device.disconnect(), timeout=20)
+
+    @_friendly
+    def forget_device(self) -> dict:
+        snapshot = self._device.run(self._device.disconnect(), timeout=20)
+        settings = self._library.settings
+        settings["deviceAddress"] = settings["deviceName"] = None
+        self._library.save_settings()
+        return snapshot
+
+    @_friendly
+    def set_brightness(self, percent: int) -> int:
+        percent = min(100, max(5, int(percent)))
+        self._device.run(self._device.set_brightness(percent), timeout=15)
+        self._library.settings["brightness"] = percent
+        self._library.save_settings()
+        return percent
+
+    @_friendly
+    def set_power(self, on: bool) -> bool:
+        self._device.run(self._device.set_power(bool(on)), timeout=15)
+        return bool(on)
+
+    @_friendly
+    def set_flip(self, flipped: bool) -> bool:
+        self._device.run(self._device.set_flip(bool(flipped)), timeout=15)
+        self._library.settings["flipped"] = bool(flipped)
+        self._library.save_settings()
+        return bool(flipped)
+
+    @_friendly
+    def sync_time(self) -> bool:
+        self._device.run(self._device.sync_time(), timeout=15)
+        return True
+
+    @_friendly
+    def show_now(self, item_id: str) -> dict:
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            _, gif = self._library.output(item_id)
+            name = self._library.get(item_id)["name"]
+
+            def progress(done: int, total: int) -> None:
+                self._emit("progress", {"label": f"Enviando {name}", "done": done, "total": total})
+
+            seconds = self._device.run(self._device.upload(gif, None, progress=progress), timeout=600)
+            self._emit("progress", {"label": "", "done": 1, "total": 1, "finished": True})
+            return {"seconds": round(seconds, 1), "bytes": len(gif), "paused": True}
+        finally:
+            self._busy.release()
+
+    @_friendly
+    def sync_playlist(self, force: bool = False) -> dict:
+        """Writes the playlist into the device's slots, skipping what is known to be there already."""
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            return self._sync_playlist(bool(force))
+        finally:
+            self._busy.release()
+
+    def _sync_playlist(self, force: bool) -> dict:
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        library, known = self._library, self._known_slots()
+        playlist = library.playlist
+        wanted: dict[int, tuple[str, bytes, int, str]] = {}
+        for slot, entry in enumerate(playlist):
+            if entry:
+                _, gif = library.output(entry["item"])
+                fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{entry['time']}"
+                wanted[slot] = (entry["item"], gif, entry["time"], fingerprint)
+
+        to_clear = [slot for slot in range(SLOT_COUNT)
+                    if slot not in wanted and (force or known.get(str(slot), "unknown") is not None)]
+        to_send = [slot for slot in sorted(wanted) if force or known.get(str(slot)) != wanted[slot][3]]
+
+        if to_clear:
+            self._emit("progress", {"label": "Limpando slots vazios", "done": 0, "total": 1})
+            self._device.run(self._device.clear_slots(to_clear), timeout=30)
+            for slot in to_clear:
+                known[str(slot)] = None
+            library.save_device_slots()
+
+        sent_bytes = 0
+        for position, slot in enumerate(to_send, start=1):
+            item_id, gif, seconds, fingerprint = wanted[slot]
+            name = library.get(item_id)["name"]
+            label = f"Slot {slot + 1}: {name} ({position} de {len(to_send)})"
+
+            def progress(done: int, total: int, label=label) -> None:
+                self._emit("progress", {"label": label, "done": done, "total": total, "slot": slot})
+
+            known.pop(str(slot), None)  # unknown while it is written, in case the upload fails
+            self._device.run(self._device.upload(gif, slot, seconds, progress=progress), timeout=600)
+            known[str(slot)] = fingerprint
+            library.save_device_slots()
+            sent_bytes += len(gif)
+            self._emit("slots", {"deviceSlots": known})
+
+        if wanted and not to_send:
+            # nothing new: writing the first item again (the device skips the transfer) ends a "show now" pause
+            first = min(wanted)
+            self._device.run(self._device.upload(wanted[first][1], first, wanted[first][2]), timeout=120)
+
+        self._emit("progress", {"label": "", "done": 1, "total": 1, "finished": True})
+        self._emit("slots", {"deviceSlots": known})
+        return {"sent": len(to_send), "cleared": len(to_clear), "bytes": sent_bytes, "items": len(wanted),
+                "deviceSlots": known}
+
+    # ---------- built-in modes ----------
+
+    def _gamma(self) -> float:
+        return 2.2 if self._library.settings.get("ledCorrection", True) else 1.0
+
+    def _remember(self, key: str, value) -> None:
+        self._library.settings[key] = value
+        self._library.save_settings()
+
+    def _run(self, action, timeout: float = 20):
+        if self._busy.locked():
+            raise UserError("Espere o envio terminar")
+        return self._device.run(self._device.command(action), timeout=timeout)
+
+    @staticmethod
+    def _hex(rgb) -> str:
+        return "#%02x%02x%02x" % tuple(rgb)
+
+    @_friendly
+    def mode_info(self) -> dict:
+        return {"fonts": modes.fonts(), "maxText": modes.MAX_TEXT}
+
+    @_friendly
+    def show_clock(self, options: dict) -> bool:
+        style = min(modes.CLOCK_STYLES - 1, max(0, int(options.get("style", 0))))
+        color = modes.parse_hex(options.get("color"), (255, 255, 255))
+        clean = {"style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
+                 "color": self._hex(color)}
+        gamma = self._gamma()
+
+        async def action(client):
+            await client.common.get_device_info()  # sets the device clock to the PC's time
+            await client.clock.show(style=style, show_date=clean["date"], hour24=clean["hour24"],
+                                    color=modes.led_color(color, gamma))
+
+        self._run(action)
+        self._remember("clock", clean)
+        return True
+
+    @_friendly
+    def text_preview(self, options: dict) -> dict:
+        return modes.text_preview(options.get("text"), options.get("font"), self._library.panel)
+
+    @_friendly
+    def show_text(self, options: dict) -> bool:
+        text = modes.clean_text(options.get("text"))
+        font = options.get("font") or None
+        path = modes.font_path(font)
+        mode = min(modes.TEXT_MODES - 1, max(0, int(options.get("mode", 1))))
+        speed = min(100, max(5, int(options.get("speed", 80))))
+        color_mode = min(modes.TEXT_COLOR_MODES - 1, max(0, int(options.get("colorMode", 1))))
+        color = modes.parse_hex(options.get("color"), (255, 255, 255))
+        background = options.get("background")
+        bg = modes.parse_hex(background, None) if background else None
+        gamma = self._gamma()
+
+        async def action(client):
+            await client.text.show_text(
+                text, font_size=modes.font_size(font) if font else 16, font_path=path, text_mode=mode, speed=speed,
+                text_color_mode=color_mode, text_color=modes.led_color(color, gamma),
+                text_bg_color=modes.led_color(bg, gamma) if bg else None)
+
+        self._run(action, timeout=30)
+        self._remember("text", {"text": text, "font": font, "mode": mode, "speed": speed, "colorMode": color_mode,
+                                "color": self._hex(color), "background": self._hex(bg) if bg else None})
+        return True
+
+    @_friendly
+    def show_effect(self, options: dict) -> bool:
+        style = min(modes.EFFECT_STYLES - 1, max(0, int(options.get("style", 0))))
+        colors = [modes.parse_hex(c) for c in (options.get("colors") or [])][:7]
+        if len(colors) < 2:
+            raise UserError("Escolha pelo menos 2 cores")
+        gamma = self._gamma()
+        self._run(lambda client: client.effect.show(style=style, colors=[modes.led_color(c, gamma) for c in colors]))
+        self._remember("effect", {"style": style, "colors": [self._hex(c) for c in colors]})
+        return True
+
+    @_friendly
+    def show_color(self, color: str) -> bool:
+        rgb = modes.parse_hex(color)
+        gamma = self._gamma()
+        self._run(lambda client: client.color.show_color(modes.led_color(rgb, gamma)))
+        self._remember("lamp", self._hex(rgb))
+        return True
+
+    @_friendly
+    def timer(self, action: str, minutes: int = 0, seconds: int = 0) -> bool:
+        minutes = min(99, max(0, int(minutes)))
+        seconds = min(59, max(0, int(seconds)))
+        if action == "start":
+            if not minutes and not seconds:
+                raise UserError("Escolha um tempo maior que zero")
+            self._run(lambda client: client.countdown.start(minutes, seconds))
+        elif action in ("pause", "restart", "stop"):
+            self._run(lambda client: getattr(client.countdown, action)())
+        else:
+            raise UserError("Ação desconhecida")
+        return True
+
+    @_friendly
+    def stopwatch(self, action: str) -> bool:
+        calls = {"start": "start_from_zero", "pause": "pause", "resume": "resume", "reset": "reset"}
+        if action not in calls:
+            raise UserError("Ação desconhecida")
+        self._run(lambda client: getattr(client.chronograph, calls[action])())
+        return True
+
+    @_friendly
+    def scoreboard(self, left: int, right: int) -> list:
+        left, right = min(999, max(0, int(left))), min(999, max(0, int(right)))
+        self._run(lambda client: client.scoreboard.show(left, right))
+        return [left, right]
+
+    @_friendly
+    def microphone(self, scene: int, sensitivity: int = 50) -> bool:
+        scene = min(modes.MIC_SCENES, max(1, int(scene)))
+        sensitivity = min(100, max(0, int(sensitivity)))
+        self._run(lambda client: client.music_sync.set_mic_type(scene, sensitivity))
+        return True
+
+    @_friendly
+    def set_eco(self, options: dict) -> dict:
+        start = modes.parse_time(options.get("start", "22:00"))
+        end = modes.parse_time(options.get("end", "07:00"))
+        brightness = min(100, max(5, int(options.get("brightness", 10))))
+        enabled = bool(options.get("enabled"))
+        self._run(lambda client: client.eco.set_mode(enabled=enabled, start_hour=start[0], start_minute=start[1],
+                                                     end_hour=end[0], end_minute=end[1], eco_brightness=brightness))
+        clean = {"enabled": enabled, "start": "%02d:%02d" % start, "end": "%02d:%02d" % end, "brightness": brightness}
+        self._remember("eco", clean)
+        return clean
+
+    @_friendly
+    def show_drawing(self, rgb_base64: str, width: int, height: int) -> dict:
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            gif = modes.drawing_gif(base64.b64decode(rgb_base64), int(width), int(height), self._gamma())
+            seconds = self._device.run(self._device.upload(gif, None), timeout=120)
+            return {"seconds": round(seconds, 1)}
+        finally:
+            self._busy.release()
+
+    @_friendly
+    def save_drawing(self, name: str, rgb_base64: str, width: int, height: int) -> dict:
+        png = modes.drawing_png(base64.b64decode(rgb_base64), int(width), int(height))
+        name = " ".join(str(name or "").split())[:40] or "Desenho"
+        meta = self._library.import_bytes(f"{name}.png", png)
+        meta = self._library.set_params(meta["id"], {**meta["params"], "resample": "pixel"})
+        return self._item_summary(meta)
