@@ -71,18 +71,20 @@ SNAP = {"cpu": 34, "gpu": 97, "ram": 62, "vram": 40, "gpuTemp": 71, "cpuTemp": N
 
 
 def test_frames_moods_and_options():
-    frames, durations = gamer.frames(SNAP, {"theme": "rpg", "rows": ["ram", "vram", "temp"]})
+    frames, durations = gamer.frames(SNAP, {"theme": "rpg", "rows": ["ram", "vram", "cputemp"]})
     assert len(frames) == len(durations) == 4 and frames[0].size == (32, 32)
     assert gamer.mood(SNAP) == "play"
     assert gamer.mood({**SNAP, "fps": 20}) == "sweat"
     assert gamer.mood({**SNAP, "fps": 200}) == "party"
     assert gamer.mood({**SNAP, "fps": 20, "gpuTemp": 90}) == "fire"
-    assert gamer.metric({"gpuTemp": None, "cpuTemp": None}, "temp") == (None, 0.0)
+    assert gamer.metric({"gpuTemp": None, "cpuTemp": None}, "cputemp") == (None, 0.0)
+    assert gamer.metric(SNAP, "gputemp")[0] == 71
     gamer.frames({}, None)  # nothing known still draws
     assert gamer.key(SNAP) != gamer.key({**SNAP, "fps": 88})
 
 
 def test_options_are_cleaned():
+    assert gamer.clean_rows(["temp", "cputemp"]) == ["gputemp", "cputemp"]
     clean = gamer.clean({"theme": "neon", "rows": ["cpu", "cpu", "x", "ram", "gpu", "temp"], "every": 7,
                          "auto": 1, "games": [" a.exe ", "", 3]})
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
@@ -100,6 +102,9 @@ class FakeTelemetry:
 
     def rtss_counts(self, pid):
         return False
+
+    def stop_fps(self):
+        self.stopped = True
 
 
 @pytest.fixture

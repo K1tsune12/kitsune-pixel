@@ -24,6 +24,13 @@ def resource_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def presentmon_exe() -> Path:
+    """Intel's PresentMon, bundled by build.ps1 (vendor\\PresentMon when running from the sources)."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "presentmon" / "PresentMon.exe"
+    return Path(__file__).resolve().parent.parent / "vendor" / "PresentMon" / "PresentMon.exe"
+
+
 class _GUID(ctypes.Structure):
     _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort),
                 ("Data4", ctypes.c_ubyte * 8)]

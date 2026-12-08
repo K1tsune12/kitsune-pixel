@@ -639,13 +639,13 @@
 
   // ---------- gamer ----------
 
-  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"]];
-  const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["temp", "Temperatura"]];
+  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["ghost", "Fantasma roxo"]];
+  const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["gputemp", "Temp. GPU"], ["cputemp", "Temp. CPU"]];
   const GAMER_EVERY = [2, 3, 5, 10];
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "temp"], auto: true, every: 3, games: [], ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -704,9 +704,12 @@
     const src = (info.snap && info.snap.sources) || {};
     const row = (ok, text) => `<div class="source-row${ok ? " ok" : ""}"><i class="dot"></i><span>${text}</span></div>`;
     $("#gamerSources").innerHTML = [
-      row(src.rtss, src.rtss ? "FPS: RivaTuner aberto" : "FPS: abra o RivaTuner Statistics Server, que vem com o MSI Afterburner"),
+      src.rtss ? row(true, "FPS: RivaTuner aberto")
+        : src.presentmon ? row(true, "FPS: PresentMon medindo o jogo")
+        : src.presentmonBundled ? row(true, "FPS: o PresentMon mede quando um jogo estiver aberto")
+        : row(false, "FPS: abra o RivaTuner Statistics Server, que vem com o MSI Afterburner"),
       row(src.nvidia, src.nvidia ? "GPU: placa NVIDIA encontrada" : "GPU: por enquanto só placas NVIDIA"),
-      row(src.afterburner, src.afterburner ? "Temperatura da CPU: MSI Afterburner aberto" : "Temperatura da CPU: abra o MSI Afterburner. Sem ele, vale só a da GPU"),
+      row(src.afterburner, src.afterburner ? "Temperatura da CPU: MSI Afterburner aberto" : "Temperatura da CPU: abra o MSI Afterburner, o Windows não informa ela sozinho"),
     ].join("");
   }
 

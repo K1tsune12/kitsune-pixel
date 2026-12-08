@@ -3,7 +3,8 @@ PC telemetry for the gamer screen, read without extra installs where Windows all
 
 - CPU and RAM use: straight from Windows (GetSystemTimes, GlobalMemoryStatusEx),
 - GPU use, temperature, memory and power: the NVIDIA driver's own library (nvml.dll), when there is an NVIDIA GPU,
-- FPS: RivaTuner Statistics Server's shared memory, when RTSS runs (it already measures every game),
+- FPS: RivaTuner Statistics Server's shared memory, when RTSS runs (it already measures every game); without it,
+  Intel's PresentMon (bundled) watches the game's frames through Windows' event tracing while a game is played,
 - CPU temperature: MSI Afterburner's shared memory, when Afterburner runs (Windows has no plain API for it).
 
 Each source is optional: a missing one leaves its values at None. Only poll while it is needed: on a laptop, asking
@@ -14,14 +15,18 @@ on the user's list, or a fullscreen window that RTSS is counting frames for.
 """
 from __future__ import annotations
 
+import collections
 import ctypes
 import logging
 import os
 import struct
+import subprocess
 import sys
 import threading
 import time
 from ctypes import wintypes
+
+from .paths import presentmon_exe
 
 log = logging.getLogger(__name__)
 
@@ -252,6 +257,128 @@ def looks_like_game(path: str | None, fullscreen: bool, rtss_counts_it: bool, ex
     return fullscreen and rtss_counts_it
 
 
+# ---------- PresentMon, when RTSS is not running ----------
+
+class FrameWindow:
+    """Frame times of the last second, per swap chain, from PresentMon's CSV lines."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._frames: dict[str, collections.deque] = {}
+        self._columns: dict[str, int] | None = None
+        self.last_line = 0.0
+
+    def feed(self, line: str) -> None:
+        cells = line.rstrip("\r\n").split(",")
+        if self._columns is None or (cells and cells[0] == "Application"):
+            if "MsBetweenPresents" in cells:
+                self._columns = {name: i for i, name in enumerate(cells)}
+            return
+        cols = self._columns
+        try:
+            chain = cells[cols["SwapChainAddress"]]
+            gap = float(cells[cols["MsBetweenPresents"]])
+        except (KeyError, IndexError, ValueError):
+            return
+        if not 0 < gap < 1000:
+            return
+        now = self._clock()
+        frames = self._frames.setdefault(chain, collections.deque())
+        frames.append((now, gap))
+        while frames and now - frames[0][0] > 1.0:
+            frames.popleft()
+        self.last_line = now
+
+    def fps(self) -> int | None:
+        now = self._clock()
+        if now - self.last_line > 2.0:
+            return None  # the game stopped drawing (minimized, loading) or PresentMon ended
+        best = None
+        for frames in self._frames.values():
+            recent = [gap for t, gap in frames if now - t <= 1.5]
+            if recent:
+                fps = round(1000 * len(recent) / sum(recent))
+                best = fps if best is None else max(best, fps)
+        return best
+
+
+class PresentMon:
+    """
+    Runs Intel's PresentMon for the game's process only, with the GPU, input and display tracking off (the lightest
+    capture), and reads its CSV from stdout. It ends with the game (--terminate_on_proc_exit) or when stopped.
+    """
+
+    ARGS = ["--output_stdout", "--no_console_stats", "--session_name", "KitsunePixelFPS", "--stop_existing_session",
+            "--terminate_on_proc_exit", "--no_track_gpu", "--no_track_input", "--no_track_display"]
+
+    def __init__(self, exe: str | os.PathLike | None, popen=subprocess.Popen):
+        self.exe = str(exe) if exe else None
+        self._popen = popen
+        self._proc = None
+        self._pid: int | None = None
+        self._window = FrameWindow()
+        self._failed_at = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def available(self) -> bool:
+        return bool(self.exe) and os.path.isfile(self.exe)
+
+    @property
+    def running(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def fps(self, pid: int) -> int | None:
+        """Starts the capture for pid if needed and returns the FPS so far (None for the first second)."""
+        with self._lock:
+            if not self.available:
+                return None
+            if self._pid != pid or not self.running:
+                if self._pid == pid and time.monotonic() - self._failed_at < 30:
+                    return None  # it ended on its own just now: do not restart it every tick
+                self._start(pid)
+            return self._window.fps()
+
+    def _start(self, pid: int) -> None:
+        self._stop()
+        self._pid = pid
+        self._window = FrameWindow()
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            self._proc = self._popen([self.exe, "--process_id", str(pid), *self.ARGS], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, bufsize=1,
+                                     creationflags=flags)
+        except OSError as error:
+            log.warning("PresentMon did not start: %s", error)
+            self._proc = None
+            self._failed_at = time.monotonic()
+            return
+        log.info("PresentMon capturing pid %s", pid)
+        threading.Thread(target=self._pump, args=(self._proc, self._window), name="presentmon", daemon=True).start()
+
+    def _pump(self, proc, window: FrameWindow) -> None:
+        try:
+            for line in proc.stdout:
+                window.feed(line)
+        except (OSError, ValueError):
+            pass
+        self._failed_at = time.monotonic()
+
+    def _stop(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        self._pid = None
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stop()
+
+
 # ---------- the reader ----------
 
 class _Nvml:
@@ -309,8 +436,9 @@ class _Nvml:
 
 
 class Telemetry:
-    def __init__(self):
+    def __init__(self, presentmon: PresentMon | None = None):
         self._lock = threading.Lock()
+        self.presentmon = presentmon or PresentMon(presentmon_exe())
         self._cpu_prev: tuple[int, int] | None = None
         self._nvml = _Nvml()
         self.last: dict = {}
@@ -352,6 +480,12 @@ class Telemetry:
         snap["sources"] = {"rtss": rtss is not None, "nvidia": not self._nvml.failed and self._nvml.lib is not None}
         if rtss:
             snap["fps"] = parse_rtss(rtss, pid, _k32.GetTickCount())
+        if pid and snap["fps"] is None:
+            snap["fps"] = self.presentmon.fps(pid)  # RTSS is closed or does not see this game
+        elif self.presentmon.running:
+            self.presentmon.stop()
+        snap["sources"]["presentmon"] = self.presentmon.running
+        snap["sources"]["presentmonBundled"] = self.presentmon.available
         mahm = _read_shared(MAHM_NAME, 20, _mahm_size)
         snap["sources"]["afterburner"] = mahm is not None
         if mahm:
@@ -359,6 +493,9 @@ class Telemetry:
         snap["at"] = time.time()
         self.last = snap
         return snap
+
+    def stop_fps(self) -> None:
+        self.presentmon.stop()
 
     def rtss_counts(self, pid: int) -> bool:
         rtss = _read_shared(RTSS_NAME, 36, _rtss_size)

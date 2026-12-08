@@ -74,6 +74,7 @@ class LiveScheduler:
 
     def stop(self) -> None:
         self._stop.set()
+        self.telemetry.stop_fps()
 
     def _loop(self) -> None:
         while not self._stop.wait(1.0):
@@ -196,6 +197,7 @@ class LiveScheduler:
     def _game_ended(self, now: float) -> None:
         log.info("game ended: %s", self.game["name"] if self.game else "?")
         self.game = None
+        self.telemetry.stop_fps()
         before, self._before = self._before or {}, None
         if self.game_pinned and self.pinned == "gamer":
             self.game_pinned = False

@@ -24,11 +24,12 @@ models should work too, but they have not been tried.
 - **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
   minutes.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
-  neon arcade, RPG, green retro or cyber look, and reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles at high
+  neon arcade, RPG, green retro, cyber or purple ghost look, and reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles at high
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
-  CPU and RAM come from Windows and the GPU from the NVIDIA driver; the FPS needs RivaTuner Statistics Server open,
-  and the CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
+  CPU and RAM come from Windows and the GPU from the NVIDIA driver. The FPS comes from RivaTuner Statistics Server
+  when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is detected and only
+  watches that game. The CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
@@ -115,3 +116,6 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 GPL-3.0-or-later, the same as idotmatrix-api-client, which the app is built on. See [LICENSE](LICENSE).
 
 Kitsune Pixel is an independent project and is not affiliated with iDotMatrix.
+
+The release build bundles [PresentMon](https://github.com/GameTechDev/PresentMon) 2.6.1 by Intel, under the MIT
+license (Copyright (C) 2017-2024 Intel Corporation). `build.ps1` downloads it and checks its SHA-256.
