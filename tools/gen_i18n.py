@@ -126,7 +126,7 @@ S = [
     ("Contornos", "Outlines", "Contornos"),
     ("Linhas finas em volta", "Thin lines around it", "Líneas finas alrededor"),
     ("Cantos RGB", "RGB corners", "Esquinas RGB"),
-    ("Cores nos cantos", "Colors in the corners", "Colores en las esquinas"),
+    ("Moldura com uma cor em cada canto", "Frame with one color per corner", "Marco con un color en cada esquina"),
     ("Raposinha", "Little fox", "Zorrito"),
     ("Ao vivo, desenhada pelo app", "Live, drawn by the app", "En vivo, dibujado por la app"),
     # ---------- text page ----------

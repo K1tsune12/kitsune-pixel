@@ -17,7 +17,7 @@
     ["Ampulheta", "Ampulheta ao lado da hora"],
     ["Despertador", "Relógio de sino"],
     ["Contornos", "Linhas finas em volta"],
-    ["Cantos RGB", "Cores nos cantos"],
+    ["Cantos RGB", "Moldura com uma cor em cada canto"],
     ["Raposinha", "Ao vivo, desenhada pelo app"],
   ];
   const FOX_CLOCK = 8;
@@ -235,6 +235,16 @@
       [[h1, 7, 1], [h2, 19, 1], [m1, 7, 17], [m2, 19, 17]].forEach(([d, x, y]) => glyph(buf, w, h, F57[d], x, y, [0, 0, 0], 2));
       return true;
     }
+    if (style === 7) {
+      // a frame 2 LEDs thick; each corner owns half of the two sides next to it, in its own color
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        if (x > 1 && y > 1 && x < 30 && y < 30) continue;
+        const corner = (y < 16 ? 0 : 3) + (x < 16 ? 0 : y < 16 ? 1 : -1);
+        put(buf, w, h, x, y, hsv(corner / 4 + t / 6000, 0.85, 1));
+      }
+      digits(F45, [[h1, 8, 4], [h2, 18, 4], [m1, 8, 18], [m2, 18, 18]]);
+      return true;
+    }
     if (style === 5) {
       art(buf, w, h, ALARM, 0, 0, 1);
       digits(F35, [[h1, 10, 6], [h2, 18, 6], [m1, 10, 18], [m2, 18, 18]]);
@@ -271,7 +281,7 @@
       return buf;
     }
     if (w === 32 && h === 32 && deviceClock(buf, w, h, style, text, c, t)) return buf;
-    // the rest is a guess: styles 6 and 7, and panels that are not 32x32
+    // the rest is a guess: style 6, and panels that are not 32x32
     if (style === 2) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x >> 2) + (y >> 2)) % 2) put(buf, w, h, x, y, [40, 40, 52]);
     if (style === 0 || style === 6) {
       for (let i = 0; i < 2 * (w + h); i++) {
