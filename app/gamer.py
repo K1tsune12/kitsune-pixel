@@ -10,8 +10,9 @@ from __future__ import annotations
 from PIL import Image
 
 from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
+from .samples import FOX
 
-THEMES = ("arcade", "rpg", "retro", "cyber", "ghost")
+THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple")
 METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp")
 TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": []}
@@ -66,7 +67,10 @@ PALETTES["ghost"] = {
     "label": (235, 190, 255), "bars": [(200, 120, 255), (255, 110, 210), (140, 170, 255)], "empty": (40, 8, 64),
     "frame": None, "underline": (255, 110, 210),
 }
-GHOST_TOP, GHOST_BOTTOM = (22, 0, 40), (75, 12, 105)  # the purple gradient behind everything
+PALETTES["purple"] = PALETTES["ghost"]
+# the fox's own drawing, in purples, for the purple theme
+PURPLE_FOX = {"O": (165, 85, 250), "P": (255, 120, 210), "W": (240, 225, 255), "K": (30, 8, 50)}
+GHOST_TOP, GHOST_BOTTOM =(22, 0, 40), (75, 12, 105)  # the purple gradient behind everything
 
 # an original little ghost that floats where the fox would be; its hem waves
 GHOST = [
@@ -226,6 +230,17 @@ def _ghost(img: Image.Image, step: int) -> None:
                 _put(img, x, y - 1 + bob, GHOST_COLORS[ch])
 
 
+def _purple_fox(img: Image.Image, blink: bool) -> None:
+    rows = list(FOX)
+    if blink:
+        rows[7] = "OOOOOOOOOOOOOOOO"
+        rows[8] = "OOKKKOOOOOOKKKOO"
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in PURPLE_FOX:
+                _put(img, x, y - 1, PURPLE_FOX[ch])
+
+
 def _visor(img: Image.Image, step: int) -> None:
     """Cyber: a glowing visor over the eyes."""
     for x in range(2, 14):
@@ -272,6 +287,10 @@ def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], 
         if theme == "ghost":
             _gradient(img)
             _ghost(img, step)
+        elif theme == "purple":
+            _gradient(img)
+            _purple_fox(img, blink=step == 3)
+            _headset(img, step)
         else:
             _fox(img, 0, -1, blink=step == 3)
             _headset(img, step)

@@ -225,6 +225,7 @@ S = [
     ("Retrô verde", "Green retro", "Retro verde"),
     ("Cyber", "Cyber", "Cyber"),
     ("Fantasma roxo", "Purple ghost", "Fantasma morado"),
+    ("Raposa roxa", "Purple fox", "Zorro morado"),
     ("Medidores", "Meters", "Medidores"),
     ("Temperatura", "Temperature", "Temperatura"),
     ("Escolha até 3. A temperatura da CPU precisa do MSI Afterburner aberto.",

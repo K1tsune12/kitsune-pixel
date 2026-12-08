@@ -639,7 +639,7 @@
 
   // ---------- gamer ----------
 
-  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["ghost", "Fantasma roxo"]];
+  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["purple", "Raposa roxa"], ["ghost", "Fantasma roxo"]];
   const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["gputemp", "Temp. GPU"], ["cputemp", "Temp. CPU"]];
   const GAMER_EVERY = [2, 3, 5, 10];
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
