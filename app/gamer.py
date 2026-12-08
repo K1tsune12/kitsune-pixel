@@ -11,7 +11,7 @@ from PIL import Image
 
 from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
 
-THEMES = ("arcade", "rpg")
+THEMES = ("arcade", "rpg", "retro", "cyber")
 METRICS = ("cpu", "gpu", "ram", "vram", "temp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "temp"], "auto": True, "every": 3, "games": []}
 EVERY = (2, 3, 5, 10)
@@ -23,6 +23,7 @@ LETTERS = {
     "R": ["110", "101", "110", "101", "101"], "S": ["011", "100", "010", "001", "110"],
     "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"],
     "V": ["101", "101", "101", "101", "010"], "-": ["000", "000", "111", "000", "000"],
+    "E": ["111", "100", "110", "100", "111"],
 }
 FONT = {**SMALL, **LETTERS}
 TALL = {
@@ -38,7 +39,7 @@ TALL = {
     "9": ["1111", "1001", "1001", "1111", "0001", "0001", "1111"],
     "-": ["0000", "0000", "0000", "1111", "0000", "0000", "0000"],
 }
-LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRM", "temp": "TMP"}
+LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRAM", "temp": "TEMP"}
 
 PALETTES = {
     "arcade": {
@@ -49,7 +50,17 @@ PALETTES = {
         "label": (255, 196, 60), "bars": [(235, 45, 55), (60, 110, 255), (60, 210, 90)], "empty": (45, 28, 18),
         "frame": (170, 110, 40), "underline": None,
     },
+    # drawn in color, then folded into four shades of green like an old handheld screen
+    "retro": {
+        "label": (200, 200, 200), "bars": [(230, 230, 230), (230, 230, 230), (230, 230, 230)], "empty": (60, 60, 60),
+        "frame": (120, 120, 120), "underline": None,
+    },
+    "cyber": {
+        "label": (0, 255, 240), "bars": [(255, 0, 170), (0, 255, 240), (170, 90, 255)], "empty": (30, 0, 45),
+        "frame": None, "underline": (255, 0, 170),
+    },
 }
+RETRO_GREENS = [(8, 24, 8), (48, 98, 48), (139, 172, 15), (175, 210, 40)]
 HEADSET = (70, 70, 90)
 
 
@@ -169,6 +180,38 @@ def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segm
         _put(img, x, y + 5, c)
 
 
+def _visor(img: Image.Image, step: int) -> None:
+    """Cyber: a glowing visor over the eyes."""
+    for x in range(2, 14):
+        _put(img, x, 6, (0, 255, 240) if (x + step) % 6 else (255, 255, 255))
+        _put(img, x, 7, (0, 110, 150))
+
+
+def _cyber_finish(img: Image.Image, step: int) -> None:
+    """Scanlines in the dark and, on one frame, a glitch that slides a band sideways."""
+    px = img.load()
+    for y in range(1, BASE, 2):
+        for x in range(BASE):
+            if px[x, y] == (0, 0, 0):
+                px[x, y] = (14, 0, 26)
+    if step == 1:
+        for y in (9, 10):
+            row = [px[x, y] for x in range(BASE)]
+            for x in range(BASE):
+                px[x, y] = row[(x - 1) % BASE]
+
+
+def _retro_finish(img: Image.Image) -> None:
+    """Every pixel becomes one of four greens, by how bright it is."""
+    px = img.load()
+    for y in range(BASE):
+        for x in range(BASE):
+            r, g, b = px[x, y]
+            lum = 0.3 * r + 0.59 * g + 0.11 * b
+            shade = 0 if lum < 12 else 1 if lum < 95 else 2 if lum < 175 else 3
+            px[x, y] = RETRO_GREENS[shade]
+
+
 # ---------- frames ----------
 
 def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], list[int]]:
@@ -182,10 +225,16 @@ def frames(snap: dict, options: dict | None = None) -> tuple[list[Image.Image], 
         img = _canvas()
         _fox(img, 0, -1, blink=step == 3)
         _headset(img, step)
+        if theme == "cyber" and step != 3:
+            _visor(img, step)
         _reaction(img, react, step)
         _fps(img, snap.get("fps"), pal, step)
         for i, name in enumerate(rows):
-            _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme == "arcade", step)
+            _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme in ("arcade", "cyber"), step)
+        if theme == "cyber":
+            _cyber_finish(img, step)
+        elif theme == "retro":
+            _retro_finish(img)
         out.append(img)
         durations.append(150 if step == 3 else 350)
     return out, durations

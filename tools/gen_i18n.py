@@ -222,6 +222,8 @@ S = [
     ("Tema", "Theme", "Tema"),
     ("Arcade neon", "Neon arcade", "Arcade neón"),
     ("RPG", "RPG", "RPG"),
+    ("Retrô verde", "Green retro", "Retro verde"),
+    ("Cyber", "Cyber", "Cyber"),
     ("Medidores", "Meters", "Medidores"),
     ("Temperatura", "Temperature", "Temperatura"),
     ("Escolha até 3. A temperatura é a mais alta entre a GPU e a CPU.",

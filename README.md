@@ -24,7 +24,7 @@ models should work too, but they have not been tried.
 - **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
   minutes.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
-  neon arcade or RPG look, and reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles at high
+  neon arcade, RPG, green retro or cyber look, and reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles at high
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
   CPU and RAM come from Windows and the GPU from the NVIDIA driver; the FPS needs RivaTuner Statistics Server open,
