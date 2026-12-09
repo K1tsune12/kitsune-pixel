@@ -539,9 +539,10 @@ def reaction(weather: dict | None, now_hour: int | None, is_day: bool = True) ->
 def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, mascot=None,
          blink: bool | None = None, room_above: bool = False) -> None:
     """The character with its reaction. room_above: there is space over its head for the umbrella."""
+    scared = flags.get("shiver") and step in (BOLT_STEP, BOLT_STEP + 1)  # while the lightning shows
     if flags.get("shiver") and step == BOLT_STEP:
         x += 1  # a start when the lightning strikes, once a loop, so it does not shake all the time
-    closed = flags.get("sleep") or (blink if blink is not None else step % 8 == 7)
+    closed = flags.get("sleep") or scared or (blink if blink is not None else step % 8 == 7)
     place(img, name, x, y, closed, mascot)
     if flags.get("glasses") and not flags.get("sleep"):
         sunglasses(img, name, x, y)
