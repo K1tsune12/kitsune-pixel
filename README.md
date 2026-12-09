@@ -1,11 +1,56 @@
 # Kitsune Pixel
 
+<p align="center">
+  <img src="docs/hero.gif" alt="Four screens on the LED panel: the fox with its coffee, the fox clock in a storm, the gamer fox with the FPS and the fox's face in love" width="100%">
+</p>
+
 A Windows desktop studio for iDotMatrix LED pixel displays. It turns GIFs and images into crisp animations for the
 panel, manages the 12-slot playlist the display keeps on its own, and drives the built-in modes (clock, scrolling
 text, effects and more) over Bluetooth LE, without the phone app.
 
 Made for a 32x32 panel and tested on one (firmware 4.15). The panel size is read from the display, so 16x16 and 64x64
 models should work too, but they have not been tried.
+
+<p align="center">
+  <img src="docs/app-gifs.png" alt="The GIF studio: the library, the LED preview, the crop window and the 12-slot playlist" width="100%">
+</p>
+
+## Highlights
+
+### A pet that lives on the display
+
+A big, calm animal that barely moves and tells its mood with its face and what it holds. It follows the time of
+day, the real weather, your games and a weekly routine you paint on a 7x24 grid: coffee in the morning, work on
+weekdays, games at the weekend, asleep at night.
+
+<p align="center">
+  <img src="docs/pet.gif" alt="The pet in the rain with an umbrella, the fox's face with a gaming headset, the fox asleep and a cat with a beanie in the snow" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/app-pet.png" alt="The pet page with the weekly routine" width="100%">
+</p>
+
+### Gamer fox
+
+A game coming to the front puts the FPS and your PC's meters on the display, and closing it brings back what was
+there. The fox sweats at low FPS, burns when the PC runs hot and can take turns with the pet.
+
+<p align="center">
+  <img src="docs/app-gamer.png" alt="The gamer page with live readings of the PC" width="100%">
+</p>
+
+### Ready-made models
+
+One click puts an animation in the library: the fox's face as emoji for every mood, and little looping scenes.
+
+<p align="center">
+  <img src="docs/models.gif" alt="Models on the panel: a campfire, an aquarium, a sunset at sea and a lava lamp" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/app-models.png" alt="The Models gallery" width="100%">
+</p>
 
 ## Features
 
@@ -149,6 +194,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/api.py` | The bridge the web UI calls |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |
+| `tools/readme_art.py` | Draws the panel animations in `docs/` for this README |
 
 ## License
 
