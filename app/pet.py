@@ -250,11 +250,19 @@ def _background(img, kind: str, period: str, weather_data: dict | None, step: in
 
 
 def _fireflies(img, step: int) -> None:
+    """Nine fireflies drifting in slow little loops all around the pet (it covers the ones behind it), each
+    glowing up and down on its own beat, with a faint halo while it is brightest."""
     rnd = random.Random(3)
-    for i in range(4):
-        bx, by = rnd.choice((rnd.randrange(0, 4), rnd.randrange(28, 32))), rnd.randrange(6, 26)
-        y = by + round(math.sin((step + i * 4) * math.pi / 8))
-        _put(img, bx, y, _fade((200, 255, 90), _pulse(step, i * 1.7)))
+    spots = ((2, 8), (5, 20), (1, 27), (9, 3), (22, 2), (29, 9), (27, 18), (30, 25), (15, 29))
+    for i, (bx, by) in enumerate(spots):
+        turn = (step + rnd.randrange(16)) * math.pi / 8
+        x = bx + round(1.4 * math.cos(turn) * (1 if i % 2 else -1))
+        y = by + round(1.4 * math.sin(turn))
+        glow = _pulse(step, rnd.random() * 6.28)
+        _put(img, x, y, _fade((215, 255, 100), glow))
+        if glow > 0.85:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                _put(img, x + dx, y + dy, _fade((120, 170, 40), 0.45))
 
 
 def _confetti(img, step: int) -> None:
