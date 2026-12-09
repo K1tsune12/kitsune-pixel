@@ -12,13 +12,18 @@ import base64
 import hashlib
 import io
 import json
+import logging
+import math
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageChops, ImageEnhance, ImageOps, ImageSequence
+from PIL import Image, ImageChops, ImageCms, ImageEnhance, ImageOps, ImageSequence, ImageStat
 
-from idotmatrix.modules.gif import GifModule
+from idotmatrix.modules.gif import AUTO_COLOR_STEPS, GifModule
+from idotmatrix.util.quality import _TO_LAB, color_score
+
+log = logging.getLogger(__name__)
 
 # the device plays frames with less than this as if they had this, like browsers do
 MIN_FRAME_MS = 20
@@ -57,7 +62,7 @@ DEFAULT_PARAMS = {
     "cutout": False,  # remove a plain or soft background, so only the drawing lights up
     "follow": False,  # the window follows the drawing around, so it stays big
 }
-ANALYSIS_SIDE = 128  # background masks are worked out at this size, plenty for a 32 px panel
+ANALYSIS_SIDE = 80  # background masks are worked out at this size: 2.5x a 32 px panel is plenty
 
 
 def normalize_params(params: dict | None) -> dict:
@@ -206,21 +211,24 @@ def _background_mask(frame: Image.Image) -> list[bool]:
     a soft vignette or gradient counts as background but the edge of a drawing stops it. Transparent is background.
     """
     w, h = frame.size
-    px = frame.load()
-    seen = [False] * (w * h)
-    todo = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
-    for x, y in todo:
-        seen[y * w + x] = True
+    data = frame.convert("RGBA").tobytes()
+    r, g, b, a = data[0::4], data[1::4], data[2::4], data[3::4]
+    seen = bytearray(w * h)
+    todo = list({x for x in range(w)} | {(h - 1) * w + x for x in range(w)}
+                | {y * w for y in range(h)} | {y * w + w - 1 for y in range(h)})
+    for i in todo:
+        seen[i] = 1
+    last = w * h - w
     while todo:
-        x, y = todo.pop()
-        r, g, b, a = px[x, y]
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < w and 0 <= ny < h and not seen[ny * w + nx]:
-                r2, g2, b2, a2 = px[nx, ny]
-                if a2 < 60 or (a >= 60 and abs(r - r2) + abs(g - g2) + abs(b - b2) <= 24):
-                    seen[ny * w + nx] = True
-                    todo.append((nx, ny))
-    return seen
+        i = todo.pop()
+        ri, gi, bi, solid = r[i], g[i], b[i], a[i] >= 60
+        x = i % w
+        for j in (i + 1 if x < w - 1 else -1, i - 1 if x else -1, i + w if i < last else -1, i - w if i >= w else -1):
+            if j >= 0 and not seen[j]:
+                if a[j] < 60 or (solid and abs(ri - r[j]) + abs(gi - g[j]) + abs(bi - b[j]) <= 24):
+                    seen[j] = 1
+                    todo.append(j)
+    return [bool(v) for v in seen]
 
 
 def analyze(source: Source) -> dict:
@@ -232,7 +240,7 @@ def analyze(source: Source) -> dict:
     w, h = max(1, round(w0 * scale)), max(1, round(h0 * scale))
     masks, boxes, cached = [], [], {}
     for frame in source.frames:
-        key = id(frame)
+        key = hashlib.blake2b(frame.tobytes(), digest_size=16).digest()  # repeated frames are worked out once
         if key not in cached:
             small = frame.resize((w, h), Image.Resampling.BOX)
             bg = _background_mask(small)
@@ -432,12 +440,85 @@ def _encode(frames: list[Image.Image], durations: list[int], colors, gamma: floa
     Palette-reduces and writes the GIF the way the device needs it (equal color tables, no optimization).
     Returns the GIF with the LED correction, and the reduced frames without it (what the panel will look like).
     """
-    shared = True
     if colors == "auto":
-        encoder = GifModule.__new__(GifModule)
-        _, colors, shared = encoder._encode_gif_auto(frames, durations, max_color_error=4.0)
-    reduced = GifModule._reduce_colors(frames, colors, True, shared)
+        colors, reduced = _auto_colors(frames, max_color_error=4.0)
+    else:
+        reduced = _reduce(frames, colors, True)
     return GifModule._save_gif(_led_palette(reduced, gamma), durations, colors), reduced, colors
+
+
+def _reduce(frames: list[Image.Image], colors: int, shared: bool) -> list[Image.Image]:
+    """
+    Palette per frame, or one palette for all: then the frames are stacked and quantized in one go and cut apart
+    again, one call instead of one per frame (idotmatrix maps every frame on its own, the slowest step here).
+    """
+    if not shared:
+        return GifModule._reduce_colors(frames, colors, True, False)
+    w, h = frames[0].size
+    montage = Image.new("RGB", (w, h * len(frames)))
+    for index, frame in enumerate(frames):
+        montage.paste(frame.convert("RGB"), (0, index * h))
+    mapped = montage.quantize(colors=colors, dither=Image.Dither.NONE)
+    return [mapped.crop((0, index * h, w, index * h + h)) for index in range(len(frames))]
+
+
+def _lab(frame: Image.Image) -> Image.Image:
+    return ImageCms.applyTransform(frame.convert("RGB"), _TO_LAB)
+
+
+def _lab_difference(a: Image.Image, b: Image.Image) -> float:
+    """CIE76 delta E (root mean square) between two pictures already in Lab, like idotmatrix's quality module."""
+    lightness, green_red, blue_yellow = ImageStat.Stat(ImageChops.difference(a, b)).rms
+    return math.sqrt((lightness * 100 / 255) ** 2 + green_red ** 2 + blue_yellow ** 2)
+
+
+def _auto_colors(frames: list[Image.Image], max_color_error: float) -> tuple[int, list[Image.Image]]:
+    """
+    The same choice as idotmatrix's automatic colors (the smallest GIF whose color error, against 256 colors per
+    frame, is within the limit, per frame or shared palette), found with far less work: the 256-color reference is
+    put in Lab once, and for each palette kind a binary search over the color counts (fewer colors never look
+    better) replaces trying them all. Returns the colors and the reduced frames, so nothing is reduced twice.
+    """
+    reference = _reduce(frames, 256, False)
+    ref_lab = [_lab(f) for f in reference]
+    ref_jumps = [_lab_difference(ref_lab[i], ref_lab[i + 1]) for i in range(len(ref_lab) - 1)]
+    tried: dict[tuple[int, bool], tuple[float, int, list[Image.Image]]] = {}
+
+    def attempt(colors: int, shared: bool) -> tuple[float, int, list[Image.Image]]:
+        if (colors, shared) not in tried:
+            if colors == 256 and not shared:
+                reduced, score = reference, 0.0
+            else:
+                reduced = _reduce(frames, colors, shared)
+                lab = [_lab(f) for f in reduced]
+                mean = sum(_lab_difference(x, y) for x, y in zip(ref_lab, lab)) / len(lab)
+                flicker = 0.0
+                if len(lab) > 1:
+                    flicker = sum(abs(_lab_difference(lab[i], lab[i + 1]) - ref_jumps[i])
+                                  for i in range(len(lab) - 1)) / (len(lab) - 1)
+                score = color_score(mean, flicker)
+            size = len(GifModule._save_gif(reduced, [100] * len(reduced), colors))
+            tried[(colors, shared)] = (score, size, reduced)
+        return tried[(colors, shared)]
+
+    steps = sorted(AUTO_COLOR_STEPS)  # fewest colors first
+    winners = []
+    for shared in (False, True):
+        lo, hi, found = 0, len(steps) - 1, None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if attempt(steps[mid], shared)[0] <= max_color_error:
+                found, hi = mid, mid - 1
+            else:
+                lo = mid + 1
+        if found is not None:
+            winners.append((tried[(steps[found], shared)][1], steps[found], shared))
+    if winners:
+        _, colors, shared = min(winners)
+    else:
+        colors, shared = min(tried, key=lambda k: tried[k][0])
+    log.info("%s colors%s", colors, ", shared palette" if shared else "")
+    return colors, tried[(colors, shared)][2]
 
 
 @dataclass

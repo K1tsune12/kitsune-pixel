@@ -164,3 +164,24 @@ def test_follow_keeps_the_drawing_big_while_it_moves():
     follow = convert.render(source, (32, 32), {"cutout": True, "follow": True})
     assert lit(follow.frames[0]) > 3 * lit(still.frames[0])
     assert convert.normalize_params({"follow": 1, "cutout": 0})["follow"] is True
+
+
+@pytest.mark.parametrize("kind", ["gradient", "blob"])
+def test_fast_auto_colors_picks_what_idotmatrix_would(kind):
+    from PIL import ImageDraw
+    from idotmatrix.modules.gif import GifModule
+    frames = []
+    for i in range(8):
+        img = Image.new("RGB", (32, 32))
+        draw = ImageDraw.Draw(img)
+        if kind == "gradient":
+            for x in range(32):
+                draw.line((x, 0, x, 31), fill=(x * 8, (x * 3 + i * 20) % 256, 255 - x * 7))
+        else:
+            draw.ellipse((i * 2, 4, 14 + i * 2, 20), fill=(160, 80, 220))
+            draw.ellipse((4 + i, 6, 9 + i, 11), fill=(255, 255, 255))
+        frames.append(img)
+    colors, reduced = convert._auto_colors(frames, max_color_error=4.0)
+    _, expected, _ = GifModule.__new__(GifModule)._encode_gif_auto(frames, [80] * 8, 4.0)
+    assert colors == expected
+    assert len(reduced) == 8 and reduced[0].mode == "P"

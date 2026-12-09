@@ -315,7 +315,16 @@ class LiveScheduler:
             frames, durations = live.fox_weather_frames(data)
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
-            frames, durations = gamer.frames(snap, self.gamer_options(), self.gamer_mascot())
+            options, mascot = self.gamer_options(), self.gamer_mascot()
+            same = (gamer.key(snap, options), getattr(self, "_mascot_stamp", None), api._gamma(),
+                    tuple(api._library.panel))
+            cached = getattr(self, "_gamer_render", None)
+            if cached and cached[0] == same:
+                return cached[1]  # the page asks every 2 s; most of the time nothing on screen changed
+            frames, durations = gamer.frames(snap, options, mascot)
+            result = live.encode(frames, durations, tuple(api._library.panel), api._gamma())
+            self._gamer_render = (same, result)
+            return result
         else:
             raise ValueError(f"Tela ao vivo desconhecida: {kind}")
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
