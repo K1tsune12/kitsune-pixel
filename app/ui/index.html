@@ -101,6 +101,7 @@
       <input type="range" class="slider" id="brightnessSlider" min="5" max="100" step="1">
       <output id="brightnessOut"></output>
     </label>
+    <button class="icon-btn top-power on" id="topPower" type="button" title="Apagar a tela"><svg class="icon"><use href="#i-power"/></svg></button>
     <button class="device-chip" id="deviceChip" type="button">
       <span class="status-dot" id="deviceDot"></span>
       <span class="device-chip-text">
@@ -665,6 +666,11 @@
     <button class="toggle-row" id="powerToggle" type="button">
       <svg class="icon"><use href="#i-power"/></svg>
       <span><b>Tela ligada</b><small>Apaga os LEDs sem desconectar</small></span>
+      <i class="switch"></i>
+    </button>
+    <button class="toggle-row" id="followMonitorToggle" type="button">
+      <svg class="icon"><use href="#i-power"/></svg>
+      <span><b>Apagar junto com o monitor</b><small>Quando o Windows desliga o monitor, a tela apaga também e volta quando ele acende</small></span>
       <i class="switch"></i>
     </button>
     <button class="toggle-row" id="flipToggle" type="button">

@@ -156,6 +156,19 @@ def test_fox_clock_refreshes_every_minute_while_pinned(setup):
     assert len(uploads(api)) == count + 1
 
 
+def test_dark_display_gets_nothing_until_it_is_turned_on(setup):
+    api, clock, _ = setup
+    api.show_live("foxclock")
+    count = len(uploads(api))
+    api._device.info = {"screenOn": False}
+    clock.advance(61)
+    api._live.tick()
+    assert len(uploads(api)) == count  # no Bluetooth spent on a dark display
+    api._device.info["screenOn"] = True
+    api._live.tick()
+    assert len(uploads(api)) == count + 1  # turned on: the live screen is drawn again
+
+
 def test_showing_something_else_pauses_until_the_playlist_is_sent(setup):
     api, clock, item = setup
     api.set_playlist([{"item": item, "time": 10}])

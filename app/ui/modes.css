@@ -115,7 +115,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 }
 
 /* top bar: keep one line at every window width */
-.brand, .nav, .top-bright, .device-chip, .top-gear { flex: none; }
+.brand, .nav, .top-bright, .top-power, .device-chip, .top-gear { flex: none; }
 .brand-text strong, .brand-text span, .device-chip-text b, .device-chip-text small { white-space: nowrap; }
 .device-chip-text { max-width: 190px; }
 .device-chip-text small { overflow: hidden; text-overflow: ellipsis; }

@@ -84,6 +84,7 @@ def main() -> None:
     window.events.closed += api._shutdown
     window.events.closed += tray.stop
     desktop.listen_for_show(keeper.show)
+    desktop.watch_display(api._monitor_changed)
     tray.start()
     webview.start(debug=bool(os.environ.get("KITSUNE_PIXEL_DEBUG")), private_mode=False,
                   storage_path=str(folder / "webview"))

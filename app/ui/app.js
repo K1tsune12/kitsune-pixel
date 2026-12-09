@@ -1176,6 +1176,14 @@
     });
   }
 
+  function showPower(on, connected) {
+    $("#powerToggle").classList.toggle("on", on);
+    const btn = $("#topPower");
+    btn.classList.toggle("on", on);
+    btn.disabled = !connected;
+    btn.title = !connected ? "Conecte a tela para ligar ou apagar" : on ? "Apagar a tela" : "Acender a tela";
+  }
+
   function renderDevice() {
     const d = S.device;
     const remembered = S.settings.deviceAddress;
@@ -1244,8 +1252,9 @@
     paintSlider(gammaInput);
     $("#ledGammaOut").textContent = fmt(gammaInput.value, 2);
     $("#ledGammaField").hidden = S.settings.ledCorrection === false;
-    $("#powerToggle").classList.toggle("on", info.screenOn !== false);
+    showPower(info.screenOn !== false, d.state === "connected");
     $("#flipToggle").classList.toggle("on", !!S.settings.flipped);
+    $("#followMonitorToggle").classList.toggle("on", S.settings.followMonitor !== false);
     $("#autoConnectToggle").classList.toggle("on", S.settings.autoConnect !== false);
     $$("#ledStyle button").forEach((b) => b.classList.toggle("active", b.dataset.value === (S.settings.ledStyle || "round")));
     renderScan();
@@ -1344,9 +1353,17 @@
       }, 300);
     });
     gammaInput.addEventListener("dblclick", () => { gammaInput.value = 2.2; gammaInput.dispatchEvent(new Event("input")); });
-    $("#powerToggle").addEventListener("click", async () => {
+    const togglePower = async () => {
       const on = !$("#powerToggle").classList.contains("on");
-      try { await call("set_power", on); $("#powerToggle").classList.toggle("on", on); } catch (_) { /* toast */ }
+      $("#topPower").disabled = true;
+      try { await call("set_power", on); showPower(on, true); } catch (_) { /* toast */ }
+      $("#topPower").disabled = false;
+    };
+    $("#powerToggle").addEventListener("click", togglePower);
+    $("#topPower").addEventListener("click", togglePower);
+    $("#followMonitorToggle").addEventListener("click", async () => {
+      const on = !$("#followMonitorToggle").classList.contains("on");
+      try { S.settings = await call("set_setting", "followMonitor", on); renderDevice(); } catch (_) { /* toast */ }
     });
     $("#flipToggle").addEventListener("click", async () => {
       const on = !$("#flipToggle").classList.contains("on");

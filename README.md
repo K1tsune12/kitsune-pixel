@@ -37,8 +37,9 @@ models should work too, but they have not been tried.
   through the display's microphone.
 - **Pixel drawing** at the panel's size, with pencil, eraser, fill, color picker, mirror and undo. Drawings can be
   shown at once or saved to the library.
-- **Device controls**: brightness, screen on and off, 180 degree flip, clock sync and a night mode that dims the
-  display on a schedule.
+- **Device controls**: brightness and a power button in the top bar, 180 degree flip, clock sync and a night mode
+  that dims the display on a schedule. The display also goes dark when Windows turns the monitor off and comes back
+  when it wakes (unless you turned it off yourself); live screens stop sending while it is dark.
 - **Export** any item as a GIF at 1x, 10x or 20x for sharing.
 - **Languages**: Portuguese, English and Spanish, switched from the settings panel.
 - **Tray and start with Windows**: start with Windows straight to the tray, minimize or close to the tray so the live

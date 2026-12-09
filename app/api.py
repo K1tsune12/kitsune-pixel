@@ -54,6 +54,8 @@ class Api:
         self._live = scheduler.LiveScheduler(self)
         self._resume_memo: tuple[float, object] = (0.0, None)
         self._desktop = None  # (WindowKeeper, Tray) when running as the real app
+        self._dark_by_monitor = False  # the app turned the display off because Windows turned the monitor off
+        self._monitor_lock = threading.Lock()
 
     # ---------- infrastructure (not exposed: underscore) ----------
 
@@ -166,7 +168,7 @@ class Api:
     @_friendly
     def set_setting(self, key: str, value):
         allowed = {"autoConnect": bool, "ledStyle": str, "ledCorrection": bool, "language": str,
-                   "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool,
+                   "startHidden": bool, "minimizeToTray": bool, "closeToTray": bool, "followMonitor": bool,
                    "screenContrast": float, "screenSaturation": float, "ledGamma": float}
         if key not in allowed:
             raise UserError(f"Configuração desconhecida: {key}")
@@ -326,7 +328,29 @@ class Api:
     @_friendly
     def set_power(self, on: bool) -> bool:
         self._device.run(self._device.set_power(bool(on)), timeout=15)
+        self._dark_by_monitor = False  # the user decided: the monitor no longer turns it back on
         return bool(on)
+
+    def _monitor_changed(self, on: bool) -> None:
+        """Windows turned the monitor off or on: the display follows, if the user wants it.
+
+        Only a display the app darkened is lit again, so one the user turned off stays off."""
+        with self._monitor_lock:
+            device = self._device
+            if not self._library.settings.get("followMonitor", True) or device.state != "connected":
+                return
+            screen_on = (getattr(device, "info", None) or {}).get("screenOn") is not False
+            try:
+                if not on and screen_on:
+                    device.run(device.set_power(False), timeout=15)
+                    self._dark_by_monitor = True
+                    log.info("monitor off: display turned off")
+                elif on and self._dark_by_monitor:
+                    device.run(device.set_power(True), timeout=15)
+                    self._dark_by_monitor = False
+                    log.info("monitor on: display turned on")
+            except Exception as error:
+                log.warning("could not follow the monitor: %s", error)
 
     @_friendly
     def set_flip(self, flipped: bool) -> bool:

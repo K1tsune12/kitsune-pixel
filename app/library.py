@@ -42,6 +42,7 @@ DEFAULT_SETTINGS = {
     "minimizeToTray": False,
     "closeToTray": False,
     "flipped": False,
+    "followMonitor": True,  # the display goes dark when Windows turns the monitor off, and comes back with it
     "eco": {"enabled": False, "start": "22:00", "end": "07:00", "brightness": 10},
     "clock": {"style": 0, "date": True, "hour24": True, "color": "#ff7a1a"},
     "text": {"text": "Kitsune Pixel", "font": "Rain-DRM3.otf", "mode": 1, "speed": 80, "colorMode": 1,

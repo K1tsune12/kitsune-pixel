@@ -133,6 +133,9 @@ class LiveScheduler:
             return
         now = self._clock()
         self._watch_game(now)
+        if (getattr(api._device, "info", None) or {}).get("screenOn") is False:
+            self.sent_key = None  # nothing is sent to a dark display; turning it on draws the live screen again
+            return
         if self.pinned:
             self.ensure(self.pinned)
             return

@@ -178,3 +178,41 @@ def test_drawing_round_trip(api):
     assert item["name"] == "Teste" and item["params"]["resample"] == "pixel"
     result = api.show_drawing(base64.b64encode(rgb).decode(), 4, 4)
     assert result["seconds"] >= 0 and api._device.uploads[-1][0] is None
+
+
+class PowerDevice(FakeDevice):
+    def __init__(self, emit):
+        super().__init__(emit)
+        self.info = {"screenOn": True}
+        self.power = []
+
+    async def set_power(self, on):
+        self.power.append(on)
+        self.info["screenOn"] = on
+
+
+def test_display_follows_the_monitor(tmp_path):
+    api = Api(Library(tmp_path), device_factory=PowerDevice)
+    device = api._device
+    api._monitor_changed(True)  # Windows reports the state at once: nothing to do
+    assert device.power == []
+    api._monitor_changed(False)
+    api._monitor_changed(True)
+    assert device.power == [False, True]
+
+    api.set_power(False)  # turned off by hand: the monitor waking does not light it
+    api._monitor_changed(False)
+    api._monitor_changed(True)
+    assert device.power == [False, True, False]
+
+    api.set_power(True)
+    api.set_setting("followMonitor", False)
+    api._monitor_changed(False)
+    assert device.power == [False, True, False, True]
+
+
+def test_monitor_change_needs_a_connection(tmp_path):
+    api = Api(Library(tmp_path), device_factory=PowerDevice)
+    api._device.state = "disconnected"
+    api._monitor_changed(False)
+    assert api._device.power == []
