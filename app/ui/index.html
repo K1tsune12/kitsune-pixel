@@ -556,6 +556,27 @@
     <section class="page draw-page" data-page="draw">
       <div class="page-stage">
         <div class="draw-wrap"><canvas id="drawCanvas"></canvas></div>
+        <div class="anim-timeline">
+          <div class="timeline-bar">
+            <button class="tl-btn" id="framePlay" type="button" title="Tocar a animação (Espaço)"><svg class="icon"><use href="#i-play"/></svg></button>
+            <span class="tl-info" id="frameInfo"></span>
+            <span class="tl-sep"></span>
+            <button class="tl-btn" id="frameLeft" type="button" title="Mover o quadro para a esquerda"><svg class="icon flip-x"><use href="#i-chevron"/></svg></button>
+            <button class="tl-btn" id="frameRight" type="button" title="Mover o quadro para a direita"><svg class="icon"><use href="#i-chevron"/></svg></button>
+            <button class="tl-btn" id="frameCopy" type="button" title="Duplicar o quadro (Ctrl+D)"><svg class="icon"><use href="#i-copy"/></svg></button>
+            <button class="tl-btn" id="frameDelete" type="button" title="Apagar o quadro"><svg class="icon"><use href="#i-trash"/></svg></button>
+            <span class="tl-sep"></span>
+            <label class="tl-time" title="Quanto tempo este quadro fica na tela"><svg class="icon"><use href="#i-timer"/></svg><select id="frameTime"></select></label>
+            <button class="tl-btn text" id="frameTimeAll" type="button" title="Usar este tempo em todos os quadros">Em todos</button>
+            <span class="tl-grow"></span>
+            <button class="tl-btn" id="frameOnion" type="button" title="Papel vegetal: mostra o quadro anterior e o próximo bem clarinhos (O)"><svg class="icon"><use href="#i-layers"/></svg></button>
+            <button class="tl-btn" id="framePingpong" type="button" title="Vai e volta: toca para frente e depois de trás para frente"><svg class="icon"><use href="#i-boomerang"/></svg></button>
+          </div>
+          <div class="timeline-row">
+            <div class="frame-strip" id="frameStrip"></div>
+            <button class="frame-add" id="frameAdd" type="button" title="Novo quadro em branco"><svg class="icon"><use href="#i-plus"/></svg></button>
+          </div>
+        </div>
       </div>
       <div class="panel page-panel">
         <div class="panel-head"><div><h2>Desenhar</h2><small>Pixel art direto no tamanho da tela</small></div></div>
@@ -581,6 +602,10 @@
           <div class="field">
             <label>Prévia na tela</label>
             <div class="device-bezel micro"><canvas class="page-led" data-led="draw"></canvas></div>
+          </div>
+          <div class="callout">
+            <svg class="icon"><use href="#i-film"/></svg>
+            <p>Para animar, duplique o quadro e mude um pouquinho: o papel vegetal mostra o anterior por baixo. <b>Ctrl+D</b> duplica, <b>Ctrl+C</b> e <b>Ctrl+V</b> copiam um quadro para outro, <b>← →</b> trocam de quadro, <b>Shift + setas</b> movem o desenho e <b>Espaço</b> toca.</p>
           </div>
         </div>
         <div class="page-foot two">

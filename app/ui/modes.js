@@ -42,7 +42,7 @@
     lamp: "#ffb35c",
     textStrip: null,
     fonts: [],
-    draw: { pixels: null, w: 32, h: 32, tool: "pen", color: "#ff7a1a", mirror: false, grid: true, undo: [] },
+    draw: { pixels: null, frames: null, cur: 0, w: 32, h: 32, tool: "pen", color: "#ff7a1a", mirror: false, grid: true, undo: [] },
     score: [0, 0],
   };
 
@@ -998,17 +998,33 @@
     M.gamerTimer = setInterval(refreshGamer, 2000);
   }
 
-  // ---------- drawing ----------
+  // ---------- drawing: frames, a timeline and onion skin ----------
+
+  const FRAME_TIMES = [40, 60, 80, 100, 150, 200, 300, 500, 1000, 2000];
+  const MAX_DRAW_FRAMES = 64;
+
+  const newFrame = (d, ms) => ({ pixels: new Uint8ClampedArray(d.w * d.h * 3), ms: ms || 120 });
+
+  function selectFrame(i) {
+    const d = M.draw;
+    d.cur = Math.max(0, Math.min(d.frames.length - 1, i));
+    d.pixels = d.frames[d.cur].pixels;
+    drawEditor();
+    renderTimeline();
+  }
 
   function initDraw() {
     const d = M.draw;
     const [w, h] = panel();
     d.w = w; d.h = h;
-    d.pixels = new Uint8ClampedArray(w * h * 3);
-    try {
-      const saved = JSON.parse(localStorage.getItem("kp-drawing") || "null");
-      if (saved && saved.w === w && saved.h === h) d.pixels.set(Uint8ClampedArray.from(atob(saved.data), (ch) => ch.charCodeAt(0)));
-    } catch (_) { /* fresh canvas */ }
+    d.frames = [newFrame(d)];
+    d.cur = 0;
+    d.onion = true;
+    d.playing = false;
+    d.pingpong = false;
+    d.clip = null;
+    loadDrawing();
+    d.pixels = d.frames[d.cur].pixels;
     const canvas = $("#drawCanvas");
     let painting = false;
     let last = [0, 0];
@@ -1017,6 +1033,7 @@
       return [Math.floor(((e.clientX - r.left) / r.width) * d.w), Math.floor(((e.clientY - r.top) / r.height) * d.h)];
     };
     canvas.addEventListener("pointerdown", (e) => {
+      if (d.playing) stopPlaying();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = cellAt(e);
       if (d.tool === "pick") {
@@ -1040,7 +1057,7 @@
       last = [x, y];
       drawEditor();
     });
-    const stop = () => { if (painting) { painting = false; persist(); } };
+    const stop = () => { if (painting) { painting = false; persist(); renderTimeline(); } };
     canvas.addEventListener("pointerup", stop);
     canvas.addEventListener("pointercancel", stop);
     $$("#drawTools [data-tool]").forEach((b) => b.addEventListener("click", () => { d.tool = b.dataset.tool; syncDraw(); }));
@@ -1048,50 +1065,218 @@
     $("#drawGrid").addEventListener("click", () => { d.grid = !d.grid; syncDraw(); drawEditor(); });
     $("#drawUndo").addEventListener("click", undo);
     $("#drawClear").addEventListener("click", async () => {
-      const ok = await core().confirmDialog("Limpar o desenho?", "Dá para desfazer com Ctrl+Z.", "Limpar");
+      const ok = await core().confirmDialog("Limpar este quadro?", "Os outros quadros ficam. Dá para desfazer com Ctrl+Z.", "Limpar");
       if (!ok) return;
       pushUndo();
       d.pixels.fill(0);
       drawEditor();
       persist();
+      renderTimeline();
     });
     swatches($('[data-swatches="draw"]'), () => d.color, (c) => { d.color = c; if (d.tool === "erase" || d.tool === "pick") d.tool = "pen"; syncDraw(); });
-    $("#drawShow").addEventListener("click", () => activate("Desenho", () => core().call("show_drawing", b64(d.pixels), d.w, d.h)));
+
+    // timeline
+    $("#frameAdd").addEventListener("click", () => addFrame(false));
+    $("#frameCopy").addEventListener("click", () => addFrame(true));
+    $("#frameDelete").addEventListener("click", deleteFrame);
+    $("#frameLeft").addEventListener("click", () => moveFrame(-1));
+    $("#frameRight").addEventListener("click", () => moveFrame(1));
+    $("#framePlay").addEventListener("click", () => (d.playing ? stopPlaying() : startPlaying()));
+    $("#frameOnion").addEventListener("click", () => { d.onion = !d.onion; syncDraw(); drawEditor(); });
+    $("#framePingpong").addEventListener("click", () => { d.pingpong = !d.pingpong; syncDraw(); persist(); });
+    $("#frameTime").innerHTML = FRAME_TIMES.map((ms) => `<option value="${ms}">${ms < 1000 ? `${ms} ms` : `${ms / 1000} s`}</option>`).join("");
+    $("#frameTime").addEventListener("change", () => { d.frames[d.cur].ms = Number($("#frameTime").value); persist(); renderTimeline(); });
+    $("#frameTimeAll").addEventListener("click", () => {
+      const ms = d.frames[d.cur].ms;
+      d.frames.forEach((f) => { f.ms = ms; });
+      persist();
+      renderTimeline();
+      core().toast("ok", "Mesmo tempo em todos os quadros");
+    });
+
+    $("#drawShow").addEventListener("click", () => {
+      const out = exportFrames();
+      if (out.frames.length === 1) activate("Desenho", () => core().call("show_drawing", out.frames[0], d.w, d.h));
+      else activate("Animação", () => core().call("show_animation", out.frames, out.durations, d.w, d.h));
+    });
     $("#drawSave").addEventListener("click", async () => {
       const stamp = window.KPI18n ? KPI18n.stamp(new Date(), hour24()) : new Date().toLocaleString("pt-BR");
+      const out = exportFrames();
       try {
-        const item = await core().call("save_drawing", `${tr("Desenho")} ${stamp}`, b64(d.pixels), d.w, d.h);
+        const item = out.frames.length === 1
+          ? await core().call("save_drawing", `${tr("Desenho")} ${stamp}`, out.frames[0], d.w, d.h)
+          : await core().call("save_animation", `${tr("Animação")} ${stamp}`, out.frames, out.durations, d.w, d.h);
         core().addItem(item);
         core().toast("ok", `${item.name} salvo na biblioteca`);
       } catch (_) { /* toast shown */ }
     });
     document.addEventListener("keydown", (e) => {
-      if (M.page !== "draw" || e.target.closest("input, textarea")) return;
-      if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+      if (M.page !== "draw" || e.target.closest("input, textarea, select")) return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey && key === "z") { e.preventDefault(); undo(); return; }
+      if (e.ctrlKey && key === "c") { e.preventDefault(); d.clip = d.pixels.slice(); core().toast("info", "Quadro copiado. Ctrl+V cola em outro quadro"); return; }
+      if (e.ctrlKey && key === "v") {
+        e.preventDefault();
+        if (!d.clip || d.clip.length !== d.pixels.length) return;
+        pushUndo();
+        d.pixels.set(d.clip);
+        drawEditor(); persist(); renderTimeline();
+        return;
+      }
+      if (e.ctrlKey && key === "d") { e.preventDefault(); addFrame(true); return; }
+      if (e.shiftKey && e.key.startsWith("Arrow")) {  // nudge the whole frame one pixel
+        e.preventDefault();
+        const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        pushUndo();
+        shiftFrame(dx, dy);
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === ",") { e.preventDefault(); selectFrame(d.cur - 1); return; }
+      if (e.key === "ArrowRight" || e.key === ".") { e.preventDefault(); selectFrame(d.cur + 1); return; }
+      if (e.key === " ") { e.preventDefault(); d.playing ? stopPlaying() : startPlaying(); return; }
       const keys = { b: "pen", e: "erase", g: "fill", i: "pick" };
-      if (keys[e.key.toLowerCase()]) { d.tool = keys[e.key.toLowerCase()]; syncDraw(); }
+      if (keys[key] && !e.ctrlKey) { d.tool = keys[key]; syncDraw(); }
+      if (key === "o" && !e.ctrlKey) { d.onion = !d.onion; syncDraw(); drawEditor(); }
     });
     new ResizeObserver(drawEditor).observe(canvas);
     syncDraw();
+    renderTimeline();
   }
 
   const b64 = (arr) => { let s = ""; for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]); return btoa(s); };
+  const unb64 = (text) => Uint8ClampedArray.from(atob(text), (ch) => ch.charCodeAt(0));
 
-  function persist() {
-    try { localStorage.setItem("kp-drawing", JSON.stringify({ w: M.draw.w, h: M.draw.h, data: b64(M.draw.pixels) })); } catch (_) { /* full */ }
+  /** The frames as they go to the display: ping-pong adds the way back, without repeating the two ends. */
+  function exportFrames() {
+    const d = M.draw;
+    let list = d.frames;
+    if (d.pingpong && list.length > 2) list = list.concat(list.slice(1, -1).reverse());
+    return { frames: list.map((f) => b64(f.pixels)), durations: list.map((f) => f.ms) };
   }
 
+  function loadDrawing() {
+    const d = M.draw;
+    try {
+      const saved = JSON.parse(localStorage.getItem("kp-animation") || "null");
+      if (saved && saved.w === d.w && saved.h === d.h && saved.frames?.length) {
+        d.frames = saved.frames.map((f) => ({ pixels: unb64(f.data), ms: f.ms || 120 }));
+        d.cur = Math.min(saved.cur || 0, d.frames.length - 1);
+        d.pingpong = !!saved.pingpong;
+        return;
+      }
+      const old = JSON.parse(localStorage.getItem("kp-drawing") || "null");  // the single drawing of older versions
+      if (old && old.w === d.w && old.h === d.h) d.frames[0].pixels.set(unb64(old.data));
+    } catch (_) { /* fresh canvas */ }
+  }
+
+  function persist() {
+    const d = M.draw;
+    try {
+      localStorage.setItem("kp-animation", JSON.stringify({
+        w: d.w, h: d.h, cur: d.cur, pingpong: d.pingpong,
+        frames: d.frames.map((f) => ({ data: b64(f.pixels), ms: f.ms })),
+      }));
+    } catch (_) { /* full */ }
+  }
+
+  // undo keeps whole snapshots, so adding, deleting and moving frames undo too
   function pushUndo() {
-    M.draw.undo.push(M.draw.pixels.slice());
-    if (M.draw.undo.length > 60) M.draw.undo.shift();
+    const d = M.draw;
+    d.undo.push({ cur: d.cur, frames: d.frames.map((f) => ({ pixels: f.pixels.slice(), ms: f.ms })) });
+    if (d.undo.length > 40) d.undo.shift();
   }
 
   function undo() {
-    const prev = M.draw.undo.pop();
+    const d = M.draw;
+    const prev = d.undo.pop();
     if (!prev) return;
-    M.draw.pixels.set(prev);
-    drawEditor();
+    d.frames = prev.frames;
+    selectFrame(prev.cur);
     persist();
+  }
+
+  function addFrame(copy) {
+    const d = M.draw;
+    if (d.frames.length >= MAX_DRAW_FRAMES) { core().toast("info", `No máximo ${MAX_DRAW_FRAMES} quadros`); return; }
+    pushUndo();
+    const base = d.frames[d.cur];
+    const frame = newFrame(d, base.ms);
+    if (copy) frame.pixels.set(base.pixels);
+    d.frames.splice(d.cur + 1, 0, frame);
+    selectFrame(d.cur + 1);
+    persist();
+    requestAnimationFrame(() => $("#frameStrip .frame.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  }
+
+  async function deleteFrame() {
+    const d = M.draw;
+    if (d.frames.length === 1) { core().toast("info", "A animação precisa de pelo menos um quadro"); return; }
+    pushUndo();
+    d.frames.splice(d.cur, 1);
+    selectFrame(Math.min(d.cur, d.frames.length - 1));
+    persist();
+  }
+
+  function moveFrame(step) {
+    const d = M.draw;
+    const to = d.cur + step;
+    if (to < 0 || to >= d.frames.length) return;
+    pushUndo();
+    const [frame] = d.frames.splice(d.cur, 1);
+    d.frames.splice(to, 0, frame);
+    selectFrame(to);
+    persist();
+  }
+
+  function shiftFrame(dx, dy) {
+    const d = M.draw;
+    const src = d.pixels.slice();
+    d.pixels.fill(0);
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= d.w || ny >= d.h) continue;
+      const a = (y * d.w + x) * 3, b = (ny * d.w + nx) * 3;
+      d.pixels[b] = src[a]; d.pixels[b + 1] = src[a + 1]; d.pixels[b + 2] = src[a + 2];
+    }
+    drawEditor(); persist(); renderTimeline();
+  }
+
+  let playTimer = null;
+  function startPlaying() {
+    const d = M.draw;
+    if (d.frames.length < 2) { core().toast("info", "Crie mais um quadro para animar"); return; }
+    d.playing = true;
+    d.playDir = 1;
+    const step = () => {
+      if (!d.playing) return;
+      let next = d.cur + d.playDir;
+      if (d.pingpong) {
+        if (next >= d.frames.length || next < 0) { d.playDir = -d.playDir; next = d.cur + d.playDir; }
+      } else if (next >= d.frames.length) next = 0;
+      selectFrame(next);
+      playTimer = setTimeout(step, d.frames[d.cur].ms);
+    };
+    playTimer = setTimeout(step, d.frames[d.cur].ms);
+    syncDraw();
+    drawEditor();
+  }
+
+  function stopPlaying() {
+    M.draw.playing = false;
+    clearTimeout(playTimer);
+    syncDraw();
+    drawEditor();
+  }
+
+  /** Which frame the small LED preview shows now: the whole animation loops there, as on the display. */
+  function animatedFrame(now) {
+    const d = M.draw;
+    if (!d.frames || d.frames.length < 2) return d.pixels;
+    const list = d.pingpong && d.frames.length > 2 ? d.frames.concat(d.frames.slice(1, -1).reverse()) : d.frames;
+    const total = list.reduce((sum, f) => sum + f.ms, 0);
+    let t = now % total;
+    for (const f of list) { if (t < f.ms) return f.pixels; t -= f.ms; }
+    return list[0].pixels;
   }
 
   function paint(x, y) {
@@ -1120,6 +1305,23 @@
     persist();
   }
 
+  /** A frame as a small canvas where unlit (black) pixels are see-through, tinted for the onion skin. */
+  const ghostCanvas = document.createElement("canvas");
+  function ghost(pixels, w, h, tint) {
+    ghostCanvas.width = w; ghostCanvas.height = h;
+    const ctx = ghostCanvas.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    for (let i = 0, j = 0; i < pixels.length; i += 3, j += 4) {
+      const lit = pixels[i] + pixels[i + 1] + pixels[i + 2] > 0;
+      img.data[j] = tint ? (pixels[i] + tint[0] * 2) / 3 : pixels[i];
+      img.data[j + 1] = tint ? (pixels[i + 1] + tint[1] * 2) / 3 : pixels[i + 1];
+      img.data[j + 2] = tint ? (pixels[i + 2] + tint[2] * 2) / 3 : pixels[i + 2];
+      img.data[j + 3] = lit ? 255 : 0;
+    }
+    ctx.putImageData(img, 0, 0);
+    return ghostCanvas;
+  }
+
   function drawEditor() {
     const canvas = $("#drawCanvas");
     if (!canvas || !M.draw.pixels) return;
@@ -1131,7 +1333,17 @@
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#050407";
     ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(core().LED.toScratch(d.pixels, d.w, d.h), 0, 0, size, size);
+    // onion skin: the frame before (red-ish) and after (blue-ish), faint, under the one being drawn
+    if (d.onion && !d.playing && d.frames.length > 1) {
+      const before = d.frames[d.cur - 1];
+      const after = d.frames[d.cur + 1];
+      ctx.globalAlpha = 0.28;
+      if (after) ctx.drawImage(ghost(after.pixels, d.w, d.h, [90, 150, 255]), 0, 0, size, size);
+      ctx.globalAlpha = 0.38;
+      if (before) ctx.drawImage(ghost(before.pixels, d.w, d.h, [255, 110, 80]), 0, 0, size, size);
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(ghost(d.pixels, d.w, d.h, null), 0, 0, size, size);
     if (d.grid) {
       ctx.strokeStyle = "rgba(255,255,255,0.07)";
       ctx.lineWidth = 1;
@@ -1147,6 +1359,56 @@
     }
   }
 
+  function renderTimeline() {
+    const d = M.draw;
+    const strip = $("#frameStrip");
+    if (!strip || !d.frames) return;
+    // keep the tiles that exist, so dragging and scrolling are not reset on every stroke
+    while (strip.children.length > d.frames.length) strip.lastChild.remove();
+    while (strip.children.length < d.frames.length) {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "frame";
+      tile.draggable = true;
+      tile.innerHTML = `<canvas></canvas><span class="frame-n"></span><span class="frame-ms"></span>`;
+      tile.addEventListener("click", () => { if (d.playing) stopPlaying(); selectFrame(Number(tile.dataset.i)); });
+      tile.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", tile.dataset.i); tile.classList.add("dragging"); });
+      tile.addEventListener("dragend", () => tile.classList.remove("dragging"));
+      tile.addEventListener("dragover", (e) => { e.preventDefault(); tile.classList.add("drop"); });
+      tile.addEventListener("dragleave", () => tile.classList.remove("drop"));
+      tile.addEventListener("drop", (e) => {
+        e.preventDefault();
+        tile.classList.remove("drop");
+        const from = Number(e.dataTransfer.getData("text/plain"));
+        const to = Number(tile.dataset.i);
+        if (Number.isNaN(from) || from === to) return;
+        pushUndo();
+        const [frame] = d.frames.splice(from, 1);
+        d.frames.splice(to, 0, frame);
+        selectFrame(to);
+        persist();
+      });
+      strip.appendChild(tile);
+    }
+    d.frames.forEach((f, i) => {
+      const tile = strip.children[i];
+      tile.dataset.i = i;
+      tile.classList.toggle("active", i === d.cur);
+      $(".frame-n", tile).textContent = i + 1;
+      $(".frame-ms", tile).textContent = f.ms < 1000 ? `${f.ms}` : `${f.ms / 1000}s`;
+      core().LED.drawPixels($("canvas", tile), f.pixels, d.w, d.h);
+    });
+    const total = d.frames.reduce((sum, f) => sum + f.ms, 0) * (d.pingpong && d.frames.length > 2 ? (2 * d.frames.length - 2) / d.frames.length : 1);
+    $("#frameInfo").textContent = `Quadro ${d.cur + 1} de ${d.frames.length} · ${(total / 1000).toFixed(1).replace(".", ",")} s`;
+    const sel = $("#frameTime");
+    const ms = d.frames[d.cur].ms;
+    if (![...sel.options].some((o) => Number(o.value) === ms)) sel.insertAdjacentHTML("beforeend", `<option value="${ms}">${ms} ms</option>`);
+    sel.value = String(ms);
+    $("#frameDelete").disabled = d.frames.length === 1;
+    $("#frameLeft").disabled = d.cur === 0;
+    $("#frameRight").disabled = d.cur === d.frames.length - 1;
+  }
+
   function syncDraw() {
     const d = M.draw;
     $$("#drawTools [data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === d.tool));
@@ -1154,6 +1416,10 @@
     $("#drawGrid").classList.toggle("active", d.grid);
     $("#drawColorChip").style.background = d.color;
     $('[data-swatches="draw"]')._sync?.();
+    $("#frameOnion").classList.toggle("active", !!d.onion);
+    $("#framePingpong").classList.toggle("active", !!d.pingpong);
+    $("#framePlay").classList.toggle("active", !!d.playing);
+    $("#framePlay use").setAttribute("href", d.playing ? "#i-pause" : "#i-play");
   }
 
   // ---------- tools ----------
@@ -1313,9 +1579,12 @@
       const [w, h] = panel();
       if (M.draw.w !== w || M.draw.h !== h) {
         M.draw.w = w; M.draw.h = h;
-        M.draw.pixels = new Uint8ClampedArray(w * h * 3);
+        M.draw.frames = [newFrame(M.draw)];
+        M.draw.cur = 0;
+        M.draw.pixels = M.draw.frames[0].pixels;
         M.draw.undo = [];
         drawEditor();
+        renderTimeline();
       }
       loadStrip();
     },
@@ -1344,7 +1613,7 @@
         return;
       }
       else if (M.page === "draw") {
-        rgb = M.draw.pixels;
+        rgb = animatedFrame(now);
         const micro = $('[data-led="draw"]');
         sizeCanvas(micro);
         core().LED.drawLeds(micro, rgb, M.draw.w, M.draw.h, style);

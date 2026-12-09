@@ -586,6 +586,16 @@ class Api:
         colors = [modes.parse_hex(c) for c in (options.get("colors") or [])][:7]
         if len(colors) < 2:
             raise UserError("Escolha pelo menos 2 cores")
+        result = self._show_frames(frames_base64, durations, width, height)
+        self._remember("effect", {"style": style, "colors": [self._hex(c) for c in colors]})
+        return result
+
+    @_friendly
+    def show_animation(self, frames_base64: list, durations: list, width: int, height: int) -> dict:
+        """Shows the animation drawn on the drawing page."""
+        return self._show_frames(frames_base64, durations, width, height)
+
+    def _show_frames(self, frames_base64: list, durations: list, width: int, height: int) -> dict:
         source = _frames_source(frames_base64, durations, width, height)
         rendered = convert.render(source, self._library.panel,
                                   self._library.effective({"resample": "pixel", "colors": "auto"}))
@@ -598,7 +608,6 @@ class Api:
             self._live.took_over()
         finally:
             self._busy.release()
-        self._remember("effect", {"style": style, "colors": [self._hex(c) for c in colors]})
         return {"seconds": round(seconds, 1), "bytes": len(rendered.gif)}
 
     @_friendly

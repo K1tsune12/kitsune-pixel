@@ -23,8 +23,18 @@ models should work too, but they have not been tried.
   fox that shows the weather. Pin one, or give it a place in the playlist with its own time: the GIFs before it play
   on the display by themselves, the app shows the live screen on its turn and then resumes the cycle at the next GIF.
   They need the app open; with it closed the display skips their places and plays only the GIFs.
-- **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
-  minutes.
+- **Weather**: type a Brazilian CEP or a city name. The page shows feels like, high and low, chance of rain,
+  humidity, wind, UV index, sunrise and sunset and the next three days. The display gets one of three looks,
+  refreshed every 15 minutes: a little landscape where the character peeks out of the grass (or the snow) with the
+  rain, snow, fog or lightning falling around it, the character beside the sky icon and the temperature, or a panel
+  that also pages through the day's range, feels like, rain chance, humidity, wind and UV. Celsius or Fahrenheit.
+- **Characters**: the fox, an arctic fox, a purple fox, a fennec, a cat, a bunny, a frog, a penguin, or your own
+  mascot from the gamer page, for the fox clock, the weather and the timer. They react: sunglasses in the sun, a
+  beanie and a scarf in the cold, sweat in the heat, an umbrella in the rain, shivers in a storm.
+- **Fox clock**: three scenes (the character over the time, the character beside a window of sky where the sun and
+  the moon cross for the hour with the weather in it, or the character peeking up under the time), with the date,
+  the temperature or nothing under the time. With reactions on, it sleeps late at night, throws a little party on
+  the full hour and dresses for the weather.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
   neon arcade, RPG, green retro, cyber, purple fox or purple ghost look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
@@ -37,8 +47,10 @@ models should work too, but they have not been tried.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
   and rainbow color modes, 8 gradient effects with your own colors (sent as GIFs, so the display shows the preview),
   a lamp, timer, stopwatch, scoreboard and music rhythm through the display's microphone.
-- **Pixel drawing** at the panel's size, with pencil, eraser, fill, color picker, mirror and undo. Drawings can be
-  shown at once or saved to the library.
+- **Pixel drawing and animation** at the panel's size, with pencil, eraser, fill, color picker, mirror and undo. A
+  timeline holds up to 64 frames: add, duplicate, copy and paste, reorder by dragging, a time per frame, onion skin
+  (the frames before and after, faint, under the one being drawn), nudge the whole frame with Shift and the arrows,
+  play in the editor and a ping-pong loop. A drawing is shown at once or saved to the library, as a PNG or a GIF.
 - **Device controls**: brightness and a power button in the top bar, 180 degree flip, clock sync and a night mode
   that dims the display on a schedule. The display also goes dark when Windows turns the monitor off and comes back
   when it wakes (unless you turned it off yourself); live screens stop sending while it is dark.
@@ -104,8 +116,9 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/device.py` | The Bluetooth LE side, on its own asyncio loop |
 | `app/modes.py` | Helpers for the built-in modes and drawings |
 | `app/live.py` | Fox clock, weather and timer drawings |
+| `app/characters.py` | The characters of those screens and what they wear for the weather and the hour |
 | `app/scheduler.py` | Pins live screens and plays them in their playlist places |
-| `app/weather.py` | CEP and city lookup, current conditions |
+| `app/weather.py` | CEP and city lookup, current conditions and the next days |
 | `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
 | `app/gamer.py` | The gamer fox drawings |
 | `app/desktop.py` | Start with Windows, tray icon, single running copy |

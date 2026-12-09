@@ -223,3 +223,15 @@ def test_monitor_change_needs_a_connection(tmp_path):
     api._device.state = "disconnected"
     api._monitor_changed(False)
     assert api._device.power == []
+
+
+def test_drawn_animation_is_shown_and_saved_as_a_gif(api):
+    before = dict(api._library.settings.get("effect") or {})
+    result = api.show_animation(*effect_frames(6))
+    slot, _, size = api._device.uploads[-1]
+    assert slot is None and size == result["bytes"]
+    assert (api._library.settings.get("effect") or {}) == before  # the drawing page leaves the effect alone
+    item = api.save_animation("Animação teste", *effect_frames(3))
+    assert item["name"] == "Animação teste"
+    with pytest.raises(Exception, match="inválid"):
+        api.show_animation([], [], 32, 32)
