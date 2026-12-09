@@ -63,17 +63,26 @@ def main() -> None:
         desktop.refresh_autostart()
     except OSError:
         logging.exception("could not refresh the start with Windows entry")
+    try:
+        screens = [(s.x, s.y, s.width, s.height) for s in webview.screens]
+    except Exception:
+        screens = []
+    place = desktop.window_geometry(settings.get("window"), screens)
     window = webview.create_window(
         APP_NAME,
         url=str(resource_dir() / "ui" / "index.html"),
         js_api=api,
-        width=1400,
-        height=880,
-        min_size=(1120, 720),
+        width=place["width"],
+        height=place["height"],
+        x=place.get("x"),
+        y=place.get("y"),
+        maximized=place["maximized"],
+        min_size=desktop.WINDOW_MIN,
         background_color="#0c0a10",
         hidden=hidden,
     )
-    keeper = desktop.WindowKeeper(window, settings)
+    keeper = desktop.WindowKeeper(window, settings, library.save_settings)
+    keeper.bind()
     tray = desktop.Tray(samples.fox_frame(transparent=True).resize((64, 64)), keeper.show, keeper.quit,
                         settings.get("language", "pt-BR"))
     api._attach(window)

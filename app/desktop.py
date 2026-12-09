@@ -254,28 +254,117 @@ class Tray:
             self._icon = None
 
 
-class WindowKeeper:
-    """Hides the window to the tray when minimized or closed, as the settings say, and brings it back."""
+WINDOW_DEFAULT = (1400, 880)
+WINDOW_MIN = (1120, 720)
 
-    def __init__(self, window, settings):
+
+def window_geometry(saved, screens) -> dict:
+    """Where the window opens: as it was left, unless that place is off every screen now (a monitor was unplugged).
+
+    screens is a list of (x, y, width, height). The result has width and height, and x and y only when kept."""
+    out = {"width": WINDOW_DEFAULT[0], "height": WINDOW_DEFAULT[1], "maximized": False}
+    if not isinstance(saved, dict):
+        return out
+    try:
+        width, height = int(saved["width"]), int(saved["height"])
+        x, y = int(saved["x"]), int(saved["y"])
+    except (KeyError, TypeError, ValueError):
+        return out
+    out["maximized"] = bool(saved.get("maximized"))
+    out["width"], out["height"] = max(WINDOW_MIN[0], width), max(WINDOW_MIN[1], height)
+    # the title bar has to be on a screen, or the window could not be dragged back
+    grab_x, grab_y = x + min(120, out["width"] // 2), y + 12
+    if any(sx <= grab_x < sx + sw and sy <= grab_y < sy + sh for sx, sy, sw, sh in screens):
+        out["x"], out["y"] = x, y
+    return out
+
+
+class WindowKeeper:
+    """Hides the window to the tray when minimized or closed, as the settings say, and brings it back.
+
+    It also remembers the window's size and place (saved a second after it stops changing, and on closing)."""
+
+    def __init__(self, window, settings, save=None):
         self._window = window
         self._settings = settings
+        self._save = save
         self.quitting = False
+        saved = settings.get("window") if isinstance(settings.get("window"), dict) else {}
+        self.bounds = dict(saved)
+        self.maximized = bool(saved.get("maximized"))
+        self.minimized = False
+        self._timer: threading.Timer | None = None
+
+    def bind(self) -> None:
+        events = self._window.events
+        events.resized += self.on_resized
+        events.moved += self.on_moved
+        events.maximized += self.on_maximized
+        events.restored += self.on_restored  # minimized is bound in main, where hiding to the tray is set up
+
+    def on_resized(self, width, height) -> None:
+        if self.maximized or self.minimized or width < 200 or height < 200:
+            return
+        self.bounds.update(width=int(width), height=int(height))
+        self._later()
+
+    def on_moved(self, x, y) -> None:
+        if self.maximized or self.minimized or x <= -10000 or y <= -10000:  # a minimized window sits at -32000
+            return
+        self.bounds.update(x=int(x), y=int(y))
+        self._later()
+
+    def on_maximized(self) -> None:
+        self.maximized, self.minimized = True, False
+        self._later()
+
+    def on_restored(self) -> None:
+        if self.minimized:
+            self.minimized = False  # back from the taskbar, to whatever it was before
+            return
+        self.maximized = False
+        self._later()
+
+    def _later(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+        self._timer = threading.Timer(1.0, self.save)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def save(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None
+        if not {"x", "y", "width", "height"} <= self.bounds.keys():
+            return
+        value = {**{k: self.bounds[k] for k in ("x", "y", "width", "height")}, "maximized": self.maximized}
+        if self._settings.get("window") == value:
+            return
+        self._settings["window"] = value
+        if self._save:
+            try:
+                self._save()
+            except OSError:
+                log.exception("could not save the window's place")
 
     def show(self) -> None:
         self._window.show()
         self._window.restore()
 
     def on_closing(self):
+        self.save()
         if self.quitting or not self._settings.get("closeToTray", False):
             return True
         self._window.hide()
         return False
 
     def on_minimized(self) -> None:
+        self.minimized = True
         if self._settings.get("minimizeToTray", False) and not self.quitting:
             self._window.hide()
 
     def quit(self) -> None:
         self.quitting = True
+        self.save()
         self._window.destroy()

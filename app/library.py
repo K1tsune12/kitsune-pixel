@@ -7,6 +7,7 @@ never leaves a half-written JSON behind, and every JSON write keeps the previous
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import threading
@@ -291,6 +292,14 @@ class Library:
             self._preview_cache[item_id] = (key, rendered)
         return rendered
 
+    def loop_time(self, entry: dict) -> int:
+        """Seconds for a playlist entry counted in plays of its animation (the device only takes whole seconds)."""
+        if not entry.get("loops"):
+            return entry["time"]
+        preview, _ = self.output(entry["item"])
+        loop = sum(preview.get("durations") or [1000]) / 1000
+        return _display_time(math.ceil(entry["loops"] * loop - 0.05))  # 0.05: rounding in the frame delays
+
     def output(self, item_id: str) -> tuple[dict, bytes]:
         """The preview and GIF for the saved settings, cached on disk so the library opens fast."""
         meta = self.get(item_id)
@@ -319,6 +328,9 @@ class Library:
         for index in range(SLOT_COUNT):
             entry = slots[index] if index < len(slots) else None
             clean.append(_playlist_entry(entry, lambda item: item in self._items))
+        for entry in clean:
+            if entry and entry.get("loops"):
+                entry["time"] = self.loop_time(entry)
         with self._lock:
             self.playlist = clean
             self.save_playlist()
@@ -330,10 +342,25 @@ def _playlist_entry(entry, known) -> dict | None:
     if not isinstance(entry, dict):
         return None
     if entry.get("item") and known(str(entry["item"])):
-        return {"item": str(entry["item"]), "time": _display_time(entry.get("time"))}
+        clean = {"item": str(entry["item"]), "time": _display_time(entry.get("time"))}
+        loops = _loops(entry.get("loops"))
+        if loops:
+            clean["loops"] = loops  # the time then follows the animation: this many whole plays
+        return clean
     if entry.get("live") in LIVE_ENTRIES:
         return {"live": entry["live"], "time": _display_time(entry.get("time"))}
     return None
+
+
+MAX_LOOPS = 50
+
+
+def _loops(value) -> int | None:
+    try:
+        loops = int(value)
+    except (TypeError, ValueError):
+        return None
+    return min(MAX_LOOPS, loops) if loops >= 1 else None
 
 
 def _display_time(value) -> int:

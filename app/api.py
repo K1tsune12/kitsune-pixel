@@ -466,8 +466,9 @@ class Api:
         for slot, entry in enumerate(self._library.playlist):
             if entry and entry.get("item"):
                 _, gif = self._library.output(entry["item"])
-                fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{entry['time']}"
-                wanted[slot] = (entry["item"], gif, entry["time"], fingerprint)
+                seconds = self._library.loop_time(entry)  # plays follow the animation if it was edited since
+                fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{seconds}"
+                wanted[slot] = (entry["item"], gif, seconds, fingerprint)
         return wanted
 
     def _resume_target(self):

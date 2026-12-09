@@ -1,3 +1,4 @@
+import math
 import asyncio
 
 import pytest
@@ -180,3 +181,16 @@ def test_led_correction_strength(api):
     assert api._gamma() == 3.0 and api._library.effective({})["gamma"] == 3.0
     api.set_setting("ledCorrection", False)
     assert api._gamma() == 1.0
+
+
+def test_slot_time_can_count_plays_of_the_animation(api):
+    heart = next(i for i in ids(api) if api._library.get(i)["name"] == "Coração")
+    loop = sum(api._library.output(heart)[0]["durations"]) / 1000  # 1.2 s
+    playlist = api.set_playlist([{"item": heart, "time": 10, "loops": 3}, {"item": heart, "time": 7, "loops": 0}])
+    assert playlist[0] == {"item": heart, "time": math.ceil(3 * loop), "loops": 3}
+    assert playlist[1] == {"item": heart, "time": 7}  # no plays: plain seconds
+    api.sync_playlist()
+    assert api._device.uploads[0][1] == math.ceil(3 * loop)
+    # the animation gets twice as slow: the plays keep their count, the seconds follow at the next send
+    api._library.set_params(heart, {**api._library.get(heart)["params"], "speed": 0.5})
+    assert api._wanted()[0][2] == math.ceil(3 * loop * 2)

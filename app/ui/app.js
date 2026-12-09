@@ -168,6 +168,14 @@
   const itemById = (id) => S.items.find((item) => item.id === id);
   const connected = () => S.device.state === "connected";
   const secondsLabel = (s) => (s >= 60 ? `${fmt(s / 60)} min` : `${s} s`);
+  const timeLabel = (entry) => (entry.loops ? `${entry.loops}×` : secondsLabel(entry.time));
+  const LOOPS = [1, 2, 3, 5, 10];
+  /** Seconds one play of an item's animation lasts, or null for a still picture. */
+  const loopSeconds = (id) => {
+    const p = S.previews[id];
+    if (!p || !p.durations || p.durations.length < 2) return null;
+    return p.durations.reduce((a, b) => a + b, 0) / 1000;
+  };
 
   // ---------- library ----------
 
@@ -868,7 +876,7 @@
       const status = slotStatus(i);
       if (status === "pending") pending++;
       if (item || live) filled++;
-      const key = live ? `live|${entry.live}|${entry.time}|${status}` : item ? `${item.id}|${item.name}|${entry.time}|${status}` : `empty|${status}`;
+      const key = live ? `live|${entry.live}|${entry.time}|${status}` : item ? `${item.id}|${item.name}|${entry.time}|${entry.loops}|${status}` : `empty|${status}`;
       if (slot._key === key) return;
       slot._key = key;
       slot.classList.toggle("filled", !!(item || live));
@@ -904,7 +912,7 @@
         <div class="slot-num">${num}${dot}</div>
         <canvas draggable="true"></canvas>
         <div class="slot-name" data-i18n-skip title="${esc(item.name)}">${esc(item.name)}</div>
-        <button type="button" class="slot-time">${icon("clock")}${secondsLabel(entry.time)}</button>
+        <button type="button" class="slot-time" title="${entry.loops ? `${entry.loops} ${entry.loops > 1 ? "voltas" : "volta"}, ${entry.time} s` : ""}">${icon(entry.loops ? "refresh" : "clock")}${timeLabel(entry)}</button>
         <button type="button" class="slot-remove" title="Tirar da playlist">${icon("x")}</button>`;
       slot._canvas = $("canvas", slot);
       slot._frame = -1;
@@ -980,11 +988,11 @@
     savePlaylist(next);
   }
 
-  function addToPlaylist(id) {
+  function addToPlaylist(id, extra) {
     if (!id) return false;
     const index = S.playlist.findIndex((entry) => !entry);
     if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um item para abrir espaço."); return false; }
-    setSlot(index, { item: id, time: 10 });
+    setSlot(index, { item: id, time: 10, ...(extra || {}) });
     toast("ok", `Adicionado ao slot ${index + 1}`);
     return true;
   }
@@ -1036,9 +1044,15 @@
 
   function openTimePicker(anchor, index) {
     const pop = $("#timePopover");
-    const current = S.playlist[index]?.time;
-    pop.innerHTML = TIMES.map(([s, label]) => `<button type="button" data-s="${s}" class="${s === current ? "active" : ""}">${label}</button>`).join("") +
-      `<div class="custom"><input type="number" min="1" max="3600" placeholder="segundos" value="${TIMES.some(([s]) => s === current) ? "" : current}"><button type="button">OK</button></div>` +
+    const entry = S.playlist[index] || {};
+    const current = entry.loops ? null : entry.time;
+    const loop = entry.item ? loopSeconds(entry.item) : null;
+    // an animation (scrolling text, a GIF) can be counted in plays instead of seconds
+    const plays = loop ? `<div class="pop-label">Voltas <small>1 volta = ${fmt(loop)} s</small></div>` +
+      LOOPS.map((n) => `<button type="button" data-loops="${n}" class="${n === entry.loops ? "active" : ""}">${n}×</button>`).join("") +
+      `<div class="pop-label">Segundos</div>` : "";
+    pop.innerHTML = plays + TIMES.map(([s, label]) => `<button type="button" data-s="${s}" class="${s === current ? "active" : ""}">${label}</button>`).join("") +
+      `<div class="custom"><input type="number" min="1" max="3600" placeholder="segundos" value="${current && !TIMES.some(([s]) => s === current) ? current : ""}"><button type="button">OK</button></div>` +
       `<label class="all"><input type="checkbox"> Usar em todos os slots</label>`;
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
@@ -1048,10 +1062,18 @@
       pop.hidden = true;
       if (!seconds || seconds < 1) return;
       const time = Math.min(3600, Math.round(seconds));
-      if ($(".all input", pop).checked) savePlaylist(S.playlist.map((entry) => (entry ? { ...entry, time } : entry)));
-      else setSlot(index, { ...S.playlist[index], time });
+      const seconded = (e) => { const { loops, ...rest } = e; return { ...rest, time }; };
+      if ($(".all input", pop).checked) savePlaylist(S.playlist.map((e) => (e ? seconded(e) : e)));
+      else setSlot(index, seconded(S.playlist[index]));
     };
     $$("button[data-s]", pop).forEach((b) => b.addEventListener("click", () => apply(Number(b.dataset.s))));
+    $$("button[data-loops]", pop).forEach((b) => b.addEventListener("click", () => {
+      pop.hidden = true;
+      const loops = Number(b.dataset.loops);
+      // "every slot" gives the plays to every animation; still pictures and live screens keep their seconds
+      if ($(".all input", pop).checked) savePlaylist(S.playlist.map((e) => (e && e.item && loopSeconds(e.item) ? { ...e, loops } : e)));
+      else setSlot(index, { ...S.playlist[index], loops });
+    }));
     const input = $("input", pop);
     $(".custom button", pop).addEventListener("click", () => apply(Number(input.value)));
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(Number(input.value)); });
@@ -1254,6 +1276,8 @@
     $("#deviceChipState").textContent = d.state === "connected" && d.info
       ? `Conectada · ${d.info.width}×${d.info.height}`
       : d.state === "disconnected" ? (remembered ? "Desconectada · clique para conectar" : "Clique para conectar") : states[d.state];
+    // a narrow window shows only the dot and the icon, so the name and state go in the tooltip
+    $("#deviceChip").title = `${$("#deviceChipName").textContent} · ${$("#deviceChipState").textContent}`;
 
     $("#deviceCard").classList.toggle("connected", d.state === "connected");
     $("#dcName").textContent = remembered || d.address ? name : "Nenhuma tela";

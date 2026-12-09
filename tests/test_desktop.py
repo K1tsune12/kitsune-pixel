@@ -107,3 +107,51 @@ def test_web_cache_is_cleared_only_when_the_ui_changes(tmp_path):
     cache.mkdir()
     main._drop_stale_ui_cache(tmp_path)
     assert cache.exists()
+
+
+SCREEN = [(0, 0, 1920, 1080)]
+
+
+def test_window_opens_where_it_was_left():
+    saved = {"x": 300, "y": 120, "width": 1500, "height": 900, "maximized": False}
+    assert desktop.window_geometry(saved, SCREEN) == saved
+    assert desktop.window_geometry(None, SCREEN) == {"width": 1400, "height": 880, "maximized": False}
+    small = desktop.window_geometry({**saved, "width": 400, "height": 300}, SCREEN)
+    assert (small["width"], small["height"]) == desktop.WINDOW_MIN
+
+
+def test_window_off_every_screen_is_centered_again():
+    gone = desktop.window_geometry({"x": 2500, "y": 100, "width": 1400, "height": 880, "maximized": True}, SCREEN)
+    assert "x" not in gone and gone["maximized"] and gone["width"] == 1400
+    second = [(0, 0, 1920, 1080), (1920, 0, 2560, 1440)]
+    assert desktop.window_geometry({"x": 2500, "y": 100, "width": 1400, "height": 880}, second)["x"] == 2500
+
+
+class FakeEvents:
+    def __getattr__(self, name):
+        return self
+
+    def __iadd__(self, handler):
+        return self
+
+
+class EventWindow:
+    events = FakeEvents()
+
+
+def test_keeper_remembers_the_normal_size_and_place():
+    settings, saves = {}, []
+    keeper = desktop.WindowKeeper(EventWindow(), settings, lambda: saves.append(dict(settings["window"])))
+    keeper.on_resized(1500, 900)
+    keeper.on_moved(200, 100)
+    keeper.on_maximized()
+    keeper.on_resized(1920, 1040)  # maximized: the normal size is kept for later
+    keeper.on_moved(-8, -8)
+    keeper.on_minimized()
+    keeper.on_moved(-32000, -32000)
+    keeper.on_restored()  # back from the taskbar, still maximized
+    keeper.save()
+    assert settings["window"] == {"x": 200, "y": 100, "width": 1500, "height": 900, "maximized": True}
+    keeper.on_restored()
+    keeper.save()
+    assert settings["window"]["maximized"] is False and len(saves) == 2

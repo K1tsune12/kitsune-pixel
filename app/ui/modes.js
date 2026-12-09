@@ -60,16 +60,125 @@
   };
   const panel = () => core().S.panel;
 
+  // ---------- custom color picker ----------
+
+  const RECENT_COLORS = "kp.recentColors";
+  const recentColors = () => { try { return JSON.parse(localStorage.getItem(RECENT_COLORS)) || []; } catch (_) { return []; } };
+  const rememberColor = (c) => localStorage.setItem(RECENT_COLORS, JSON.stringify([c, ...recentColors().filter((x) => x !== c)].slice(0, 9)));
+
+  function hsvToHex(h, s, v) {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+  }
+
+  function hexToHsv(hex) {
+    const [r, g, b] = hexToRgb(hex).map((x) => x / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    let h = 0;
+    if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, max ? d / max : 0, max];
+  }
+
+  /** A panel to make any color: saturation and brightness square, hue bar, eyedropper, matching colors, recents. */
+  function openColorPicker(anchor, initial, onPick) {
+    let pop = $("#colorPop");
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "colorPop";
+      pop.className = "color-pop";
+      document.body.appendChild(pop);
+    }
+    const start = /^#[0-9a-f]{6}$/i.test(initial) ? initial.toLowerCase() : "#ff7a1a";
+    let [h, s, v] = hexToHsv(start);
+    const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+    pop.innerHTML = `
+      <div class="cp-head"><b>Cor personalizada</b><button type="button" class="icon-btn cp-close" title="Fechar">${icon("x")}</button></div>
+      <div class="cp-sv"><i class="cp-knob"></i></div>
+      <div class="cp-hue"><i class="cp-knob"></i></div>
+      <div class="cp-row">
+        <span class="cp-compare" title="Antes e agora"><i class="cp-old" style="background:${start}"></i><i class="cp-new"></i></span>
+        <input class="hex-input cp-hex" maxlength="7" spellcheck="false">
+        ${window.EyeDropper ? `<button type="button" class="icon-btn cp-drop" title="Pegar uma cor de qualquer lugar da tela">${icon("pipette")}</button>` : ""}
+      </div>
+      <label>Combina com</label>
+      <div class="cp-chips cp-harmony"></div>
+      <label>Recentes</label>
+      <div class="cp-chips cp-recent"></div>
+      <button type="button" class="btn btn-accent cp-use">Usar esta cor</button>`;
+    const sv = $(".cp-sv", pop), hue = $(".cp-hue", pop), hex = $(".cp-hex", pop);
+    const current = () => hsvToHex(h, s, v);
+    const chips = (box, colors, empty) => {
+      box.innerHTML = colors.length
+        ? colors.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" title="${c.toUpperCase()}"></button>`).join("")
+        : `<small>${empty}</small>`;
+      $$("button", box).forEach((b) => b.addEventListener("click", () => { [h, s, v] = hexToHsv(b.dataset.color); paint(); }));
+    };
+    const paint = (fromHex) => {
+      const c = current();
+      sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hsvToHex(h, 1, 1)})`;
+      $(".cp-knob", sv).style.cssText = `left:${s * 100}%; top:${(1 - v) * 100}%; background:${c}`;
+      $(".cp-knob", hue).style.cssText = `left:${(h / 360) * 100}%; background:${hsvToHex(h, 1, 1)}`;
+      $(".cp-new", pop).style.background = c;
+      if (!fromHex) hex.value = c.toUpperCase();
+      const at = (dh, ds = s, dv = v) => hsvToHex((h + dh + 360) % 360, Math.min(1, Math.max(0, ds)), Math.min(1, Math.max(0, dv)));
+      // complementary, two neighbours, a triad, then lighter and darker
+      chips($(".cp-harmony", pop), [at(180), at(-30), at(30), at(120), at(240), at(0, s * 0.55, Math.min(1, v + 0.25)), at(0, s, v * 0.55)], "");
+    };
+    const drag = (el, move) => el.addEventListener("pointerdown", (e) => {
+      el.setPointerCapture(e.pointerId);
+      const go = (ev) => {
+        const r = el.getBoundingClientRect();
+        move(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)));
+        paint();
+      };
+      go(e);
+      el.onpointermove = go;
+      el.onpointerup = () => { el.onpointermove = null; };
+    });
+    drag(sv, (x, y) => { s = x; v = 1 - y; });
+    drag(hue, (x) => { h = Math.min(359.9, x * 360); });
+    hex.addEventListener("input", () => {
+      let t = hex.value.trim();
+      if (!t.startsWith("#")) t = "#" + t;
+      if (/^#[0-9a-f]{6}$/i.test(t)) { [h, s, v] = hexToHsv(t.toLowerCase()); paint(true); }
+    });
+    const close = () => { pop.hidden = true; document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", keys, true); };
+    const use = () => { const c = current(); rememberColor(c); close(); onPick(c); };
+    const outside = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
+    const keys = (e) => { if (e.key === "Escape") close(); else if (e.key === "Enter") use(); };
+    $(".cp-use", pop).addEventListener("click", use);
+    $(".cp-close", pop).addEventListener("click", close);
+    $(".cp-drop", pop)?.addEventListener("click", async () => {
+      try { const r = await new window.EyeDropper().open(); [h, s, v] = hexToHsv(r.sRGBHex.toLowerCase()); paint(); } catch (_) { /* cancelled */ }
+    });
+    chips($(".cp-recent", pop), recentColors(), "Nenhuma ainda");
+    paint();
+    pop.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left - pop.offsetWidth / 2 + r.width / 2));
+    const above = r.top - pop.offsetHeight - 8;
+    pop.style.left = `${left}px`;
+    pop.style.top = `${above >= 8 ? above : Math.min(window.innerHeight - pop.offsetHeight - 8, r.bottom + 8)}px`;
+    setTimeout(() => { document.addEventListener("pointerdown", outside, true); document.addEventListener("keydown", keys, true); }, 0);
+  }
+
   function swatches(container, getColor, setColor) {
     container.innerHTML = PALETTE.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("") +
+      `<button type="button" class="swatch custom" title="Cor personalizada"><i></i></button>` +
       `<input class="hex-input" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Digite uma cor em hexadecimal">`;
     const hex = $(".hex-input", container);
+    const custom = $(".swatch.custom", container);
     const sync = () => {
       const current = (getColor() || "").toLowerCase();
-      $$(".swatch", container).forEach((b) => b.classList.toggle("active", b.dataset.color === current));
+      $$(".swatch[data-color]", container).forEach((b) => b.classList.toggle("active", b.dataset.color === current));
+      // a color outside the palette shows inside the rainbow button
+      const own = /^#[0-9a-f]{6}$/.test(current) && !PALETTE.includes(current);
+      custom.classList.toggle("active", own);
+      $("i", custom).style.background = own ? current : "";
       if (document.activeElement !== hex) hex.value = (current || "").toUpperCase();
     };
-    $$(".swatch", container).forEach((b) => b.addEventListener("click", () => { setColor(b.dataset.color); sync(); }));
+    $$(".swatch[data-color]", container).forEach((b) => b.addEventListener("click", () => { setColor(b.dataset.color); sync(); }));
+    custom.addEventListener("click", () => openColorPicker(custom, getColor() || "#ff7a1a", (c) => { setColor(c); sync(); }));
     hex.addEventListener("change", () => {
       let v = hex.value.trim();
       if (!v.startsWith("#")) v = "#" + v;
@@ -456,7 +565,7 @@
     $('[data-page="clock"] .hint.center').textContent = fox
       ? "A raposinha é desenhada pelo app e atualizada a cada minuto, então precisa do app aberto."
       : "Prévia aproximada. Cada estilo é desenhado pela própria tela.";
-    $("#clockShow small").textContent = fox ? "Fica na tela com o app aberto" : "Pausa a playlist";
+    $("#clockShow small").textContent = fox ? "Fica até você trocar" : "Pausa a playlist";
     $("#clock24").classList.toggle("on", M.clock.hour24);
     $('[data-swatches="clock"]')._sync?.();
   }
@@ -487,7 +596,8 @@
     $("#textSave").addEventListener("click", () => {
       if (!M.text.text.trim() || !M.textStrip) { core().toast("info", "Escreva algum texto"); return; }
       const [frames, durations] = textAnimation();
-      saveFrames(`${tr("Texto")}: ${M.text.text.trim().slice(0, 28)}`, frames, durations);
+      // scrolling text plays once through in its slot; the time picker can count more plays
+      saveFrames(`${tr("Texto")}: ${M.text.text.trim().slice(0, 28)}`, frames, durations, { loops: 1 });
     });
     $("#textShow").addEventListener("click", () => {
       if (!M.text.text.trim()) { core().toast("info", "Escreva algum texto"); return; }
@@ -556,13 +666,13 @@
 
   // ---------- saving modes as GIFs (so they can go into the playlist) ----------
 
-  async function saveFrames(name, frames, durations) {
+  async function saveFrames(name, frames, durations, entry) {
     const [w, h] = panel();
     try {
       const item = await core().call("save_animation", name, frames.map(b64), durations, w, h);
       await core().addItem(item);
       // straight into the first free playlist slot; with a full playlist it waits in the library
-      if (!core().addToPlaylist(item.id)) core().toast("info", `${item.name} ficou na biblioteca. Tire um item da playlist para pôr ele.`, 6000);
+      if (!core().addToPlaylist(item.id, entry)) core().toast("info", `${item.name} ficou na biblioteca. Tire um item da playlist para pôr ele.`, 6000);
     } catch (_) { /* toast shown */ }
   }
 
@@ -578,6 +688,12 @@
       // whole pixels per frame, never faster than a GIF can play (20 ms) and at most 600 frames
       const k = Math.max(1, Math.ceil(travel / 600), Math.ceil(20 / step));
       for (let p = 0; p < travel; p += k) add(p * step, k * step);
+      // the display counts slot time in whole seconds: a blank pause rounds one pass up to a whole second, so
+      // "1 play" ends exactly when the text has gone, instead of showing the start of the next pass
+      const total = durations.reduce((a, b) => a + b, 0);
+      const pad = Math.ceil(total / 1000) * 1000 - total;
+      if (pad >= 20) add(travel * step, pad);
+      else if (pad > 0) durations[durations.length - 1] += pad;
     } else if (opts.mode === 5) {
       add(0, 500); add(500, 500);
     } else if (opts.mode === 6) {
