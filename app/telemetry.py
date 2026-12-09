@@ -302,6 +302,52 @@ class FrameWindow:
         return best
 
 
+class _IO_COUNTERS(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_ulonglong) for name in ("r", "w", "o", "rb", "wb", "ob")]
+
+
+class _JOB_BASIC(ctypes.Structure):
+    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+
+
+class _JOB_EXTENDED(ctypes.Structure):
+    _fields_ = [("BasicLimitInformation", _JOB_BASIC), ("IoInfo", _IO_COUNTERS),
+                ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+_job = None
+
+
+def _tie_to_app(proc) -> None:
+    """
+    Puts a child process in a job that Windows closes when this app ends in any way (quit, crash, killed from Task
+    Manager), so PresentMon can never be left running on its own.
+    """
+    global _job
+    if not WINDOWS:
+        return
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        if _job is None:
+            job = k32.CreateJobObjectW(None, None)
+            info = _JOB_EXTENDED()
+            info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not job or not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+                raise OSError(ctypes.get_last_error(), "job object")
+            _job = job  # kept open for the life of the app on purpose: closing it is what ends the children
+        if not k32.AssignProcessToJobObject(_job, int(proc._handle)):
+            raise OSError(ctypes.get_last_error(), "assign to job")
+    except (OSError, AttributeError) as error:
+        log.warning("PresentMon is not tied to the app: %s", error)
+
+
 class PresentMon:
     """
     Runs Intel's PresentMon for the game's process only, with the GPU, input and display tracking off (the lightest
@@ -353,6 +399,8 @@ class PresentMon:
             self._proc = None
             self._failed_at = time.monotonic()
             return
+        if hasattr(self._proc, "_handle"):
+            _tie_to_app(self._proc)
         log.info("PresentMon capturing pid %s", pid)
         threading.Thread(target=self._pump, args=(self._proc, self._window), name="presentmon", daemon=True).start()
 
