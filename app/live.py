@@ -157,7 +157,7 @@ def _icon(img, kind: str, is_day: bool, step: int) -> None:
     elif kind in ("rain", "snow", "storm"):
         dark = kind == "storm"
         _cloud(img, 0, 0, (120, 125, 140) if dark else (215, 220, 235), (80, 85, 100) if dark else (140, 150, 170))
-        if kind == "storm" and step in (1, 2):
+        if kind == "storm" and step in (4, 5):
             for x, y in ((25, 13), (24, 14), (25, 14), (26, 14), (25, 15), (24, 15)):
                 _put(img, x, y, (255, 235, 80))
         drop = (90, 160, 255) if kind != "snow" else White
@@ -314,7 +314,7 @@ def _sky_window(img, x0, y0, size, hour, kind, step, sunrise, sunset) -> None:
             _puff(img, x0 + size - 9 - drift // 2, y0 + 7, _dim(light, 0.85), _dim(light, 0.5), wide=False)
     if kind in ("rain", "storm"):
         _rain(img, step, kind == "storm", x0, x0 + size, y0 + 7, y0 + size)
-        if kind == "storm" and step % 4 == 1:
+        if kind == "storm" and step in (4, 5):
             _bolt(img, x0 + size // 2, y0 + 7)
     elif kind == "snow":
         _snow(img, step, x0, x0 + size, y0 + 5, y0 + size)
@@ -411,7 +411,7 @@ def _mini_weather(img, kind: str | None, is_day: bool, step: int) -> None:
     for i, x in enumerate((18, 21, 24, 27, 30)):
         y = 6 + (step + i * 2) % 4
         _put(img, x, y, (110, 170, 255))
-    if kind == "storm" and step % 4 in (1, 2):
+    if kind == "storm" and step in (4, 5):
         _bolt(img, 22, 5)
 
 
@@ -586,7 +586,7 @@ def _weather_scene(img, data: dict, character: str, flags: dict, step: int, masc
     sunset = _hour_of(data.get("sunset"), 18.0)
     hour = sunrise + (sunset - sunrise) / 2 if is_day else (sunset + 3) % 24
     top, bottom = _sky_colors(hour, kind, sunrise, sunset)
-    if kind == "storm" and step == 5:
+    if kind == "storm" and step == 4:
         top, bottom = (70, 66, 100), (110, 104, 140)  # the lightning lights the sky up
     _gradient(img, 0, 0, 32, 28, top, bottom)
     if not is_day and kind in ("clear", "partly"):
