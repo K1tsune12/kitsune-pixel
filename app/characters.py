@@ -8,7 +8,10 @@ The user's own mascot (made on the gamer page) can stand in too; it has no known
 from __future__ import annotations
 
 import base64
+import colorsys
 import math
+import random
+import re
 
 from PIL import Image
 
@@ -157,8 +160,192 @@ ORDER = ("fox", "arctic", "violet", "fennec", "cat", "bunny", "frog", "penguin")
 MASCOT = "mascot"
 
 
+GENERATED = re.compile(r"^g\d{1,9}$")
+
+
 def clean(value) -> str:
-    return value if value in CHARACTERS or value == MASCOT else "fox"
+    value = str(value or "")
+    return value if value in CHARACTERS or value == MASCOT or GENERATED.match(value) else "fox"
+
+
+# ---------- generated pets: a whole original creature from one number ----------
+
+SYLLABLES = ("mo", "pi", "ku", "ta", "nu", "bo", "li", "zu", "ki", "ro", "fu", "mi", "ya", "po", "chi", "ra", "lu",
+             "pa", "to", "ne", "ko", "be", "ji", "da")
+EARS = ("pointy", "round", "long", "horns", "antenna", "tufts", "none")
+MUZZLES = ("muzzle", "cheeks", "belly", "plain")
+PATTERNS = ("stripes", "spots", "star", "mask", "none")
+MOUTHS = ("nose", "cat", "beak", "fangs", "smile")
+
+
+def _hsv(h, s, v):
+    return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h % 1.0, max(0, min(1, s)), max(0, min(1, v))))
+
+
+def generate(seed: int) -> dict:
+    """
+    A creature drawn from a seed: head shape, ears, muzzle, pattern, cheeks, mouth and colors are picked by a
+    random generator seeded with it, so the same number always gives the same pet. The eyes sit where the other
+    characters have them (rows 7-8, columns 3-4 and 11-12), so hats, glasses and the moods fit it too.
+    """
+    rnd = random.Random(int(seed))
+    hue = rnd.random()
+    body = _hsv(hue, rnd.uniform(0.45, 0.85), rnd.uniform(0.78, 0.98))
+    dark = _hsv(hue + rnd.uniform(-0.04, 0.04), 0.75, 0.45)
+    light = _hsv(hue + rnd.uniform(-0.05, 0.05), rnd.uniform(0.05, 0.22), 1.0)
+    accent = _hsv(rnd.choice((0.95, 0.9, hue + 0.5, 0.12)), 0.55, 1.0)
+    colors = {"O": body, "D": dark, "W": light, "P": accent, "K": (22, 14, 28), "Y": (255, 190, 60),
+              "H": (255, 255, 255)}
+    grid = [["."] * 16 for _ in range(16)]
+    cy = rnd.choice((9.0, 9.5))
+    rx = rnd.choice((6.6, 7.0, 7.5))
+    ry = rnd.choice((5.2, 5.6, 6.0))
+    for y in range(16):
+        for x in range(16):
+            if ((x - 7.5) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
+                grid[y][x] = "O"
+    for y in (7, 8):  # the eyes always sit on the head
+        for x in range(1, 15):
+            grid[y][x] = "O"
+    top = min(y for y in range(16) if grid[y][7] == "O")
+    bottom = max(y for y in range(16) if grid[y][7] == "O")
+
+    def put(x, y, ch):
+        if 0 <= x < 16 and 0 <= y < 16:
+            grid[y][x] = ch
+
+    ears = rnd.choice(EARS)
+    if ears == "pointy":
+        for i in range(4):
+            for x in range(1, 2 + i):
+                put(x + 1, top - 3 + i, "O")
+                put(14 - x, top - 3 + i, "O")
+        for i in (1, 2):
+            put(2 + i // 2, top - 3 + i + 1, "P")
+            put(13 - i // 2, top - 3 + i + 1, "P")
+    elif ears == "round":
+        for cx in (3, 12):
+            for y in range(top - 3, top + 1):
+                for x in range(cx - 2, cx + 3):
+                    if (x - cx) ** 2 + (y - (top - 1)) ** 2 <= 4.5:
+                        put(x, y, "O")
+            put(cx, top - 1, "P")
+    elif ears == "long":
+        for cx in (4, 11):
+            for y in range(max(0, top - 5), top + 1):
+                put(cx, y, "O")
+                put(cx + (1 if cx < 8 else -1), y, "O")
+            for y in range(max(0, top - 4), top):
+                put(cx + (1 if cx < 8 else -1), y, "P")
+    elif ears == "horns":
+        for cx, lean in ((4, -1), (11, 1)):
+            put(cx, top - 1, "W")
+            put(cx, top - 2, "W")
+            put(cx + lean, top - 3, "W")
+    elif ears == "antenna":
+        for y in range(max(1, top - 3), top):
+            put(7, y, "D")
+        put(7, max(0, top - 4), "P")
+        put(8, max(0, top - 4), "P")
+        put(8, max(1, top - 3), "P")
+    elif ears == "tufts":
+        for x, y in ((3, top - 1), (2, top - 2), (4, top - 1), (12, top - 1), (13, top - 2), (11, top - 1)):
+            put(x, y, "D")
+
+    muzzle = rnd.choice(MUZZLES)
+    for y in range(16):
+        for x in range(16):
+            if grid[y][x] != "O" or y < 9:
+                continue
+            if muzzle == "muzzle" and 10 <= y < bottom and abs(x - 7.5) < (3.0 if y > 10 else 2.0):
+                grid[y][x] = "W"
+            elif muzzle == "cheeks" and y in (9, 10, 11) and (x <= 2 or x >= 13):
+                grid[y][x] = "W"
+            elif muzzle == "belly" and y >= bottom - 2:
+                grid[y][x] = "W"
+
+    pattern = rnd.choice(PATTERNS)
+    if pattern == "stripes":
+        for x in (6, 9):
+            put(x, top + 1, "D")
+        put(7, top, "D")
+        put(8, top, "D")
+    elif pattern == "spots":
+        spots = [(x, y) for y in range(top, 6) for x in range(2, 14) if grid[y][x] == "O"]
+        spots += [(x, y) for y in range(10, bottom) for x in (1, 2, 13, 14) if grid[y][x] == "O"]
+        for x, y in rnd.sample(spots, min(3, len(spots))):
+            put(x, y, "D")
+    elif pattern == "star":
+        for x, y in ((7, top + 1), (8, top + 1), (7, top), (8, top + 2)):
+            if grid[y][x] == "O":
+                put(x, y, "W")
+    elif pattern == "mask":
+        for x in list(range(2, 6)) + list(range(10, 14)):
+            if grid[6][x] == "O":
+                put(x, 6, "D")
+            if grid[9][x] == "O":
+                put(x, 9, "D")
+
+    if rnd.random() < 0.6:  # blush
+        put(2, 10, "P")
+        put(13, 10, "P")
+    mouth = rnd.choice(MOUTHS)
+    if mouth == "nose":
+        put(7, 10, "K")
+        put(8, 10, "K")
+    elif mouth == "cat":
+        put(7, 10, "P")
+        put(8, 10, "P")
+        put(6, 11, "K")
+        put(9, 11, "K")
+        put(7, 12, "K") if grid[12][7] != "." else None
+        put(8, 12, "K") if grid[12][8] != "." else None
+    elif mouth == "beak":
+        for x, y in ((7, 10), (8, 10), (7, 11), (8, 11)):
+            put(x, y, "Y")
+    elif mouth == "fangs":
+        for x in range(6, 10):
+            put(x, 11, "K")
+        put(6, 12, "H")
+        put(9, 12, "H")
+    elif mouth == "smile":
+        put(6, 11, "K")
+        put(9, 11, "K")
+        put(7, 12, "K")
+        put(8, 12, "K")
+    for x0 in (3, 11):  # the eyes, with a little shine
+        for dx in (0, 1):
+            for dy in (0, 1):
+                put(x0 + dx, 7 + dy, "K")
+        if rnd.random() < 0.7:
+            put(x0, 7, "H")
+    name = "".join(rnd.choice(SYLLABLES) for _ in range(rnd.choice((2, 2, 3)))).capitalize()
+    return {"name": name, "art": ["".join(row) for row in grid], "colors": colors,
+            "eyes": (7, 3, 11), "skin": "O", "eye": "K", "hat": max(1, top + 1), "neck": min(15, bottom - 1)}
+
+
+_generated_cache: dict[str, dict] = {}
+
+
+def spec_of(name: str) -> dict:
+    """The drawing of a built-in or a generated character."""
+    if name in CHARACTERS:
+        return CHARACTERS[name]
+    if GENERATED.match(name or ""):
+        if name not in _generated_cache:
+            _generated_cache[name] = generate(int(name[1:]))
+        return _generated_cache[name]
+    return CHARACTERS["fox"]
+
+
+def new_seed() -> int:
+    return random.SystemRandom().randrange(1, 10 ** 9)
+
+
+def display_name(name: str) -> str:
+    if name == MASCOT:
+        return "Meu mascote"
+    return spec_of(name)["name"]
 
 
 def sprite(name: str, blink: bool = False, mascot: Image.Image | None = None) -> Image.Image:
@@ -167,7 +354,7 @@ def sprite(name: str, blink: bool = False, mascot: Image.Image | None = None) ->
         if mascot is not None:
             return mascot.convert("RGBA").resize((16, 16), Image.Resampling.NEAREST)
         name = "fox"
-    spec = CHARACTERS.get(name, CHARACTERS["fox"])
+    spec = spec_of(name)
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     for y, row in enumerate(spec["art"]):
         for x, ch in enumerate(row):
@@ -193,8 +380,8 @@ def _close_eyes(img: Image.Image, spec: dict) -> None:
 
 def info(name: str) -> dict:
     """Where the accessories go; the mascot gets fox-like guesses and no eyes."""
-    if name in CHARACTERS:
-        spec = CHARACTERS[name]
+    if name in CHARACTERS or GENERATED.match(name or ""):
+        spec = spec_of(name)
         return {"eyes": spec["eyes"], "hat": spec["hat"], "neck": spec["neck"]}
     return {"eyes": None, "hat": 4, "neck": 13}
 
@@ -209,15 +396,16 @@ def main_color(name: str, mascot: Image.Image | None = None) -> tuple[int, int, 
     return max(counts, key=counts.get) if counts else (255, 120, 30)
 
 
-def catalog(mascot: Image.Image | None = None) -> list[dict]:
-    """For the pages: id, name and a 16x16 RGB thumbnail (on black) of every character."""
+def catalog(mascot: Image.Image | None = None, pets: list | None = None) -> list[dict]:
+    """For the pages: id, name and a 16x16 RGB thumbnail (on black) of every character, the generated pets last."""
     out = []
     names = list(ORDER) + ([MASCOT] if mascot is not None else [])
+    names += [p for p in (pets or []) if GENERATED.match(str(p))]
     for name in names:
         picture = Image.new("RGB", (16, 16), (0, 0, 0))
         art = sprite(name, mascot=mascot)
         picture.paste(art.convert("RGB"), (0, 0), art)
-        out.append({"id": name, "name": CHARACTERS[name]["name"] if name in CHARACTERS else "Meu mascote",
+        out.append({"id": name, "name": display_name(name), "generated": bool(GENERATED.match(name)),
                     "rgb": base64.b64encode(picture.tobytes()).decode("ascii")})
     return out
 

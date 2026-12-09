@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, desktop, gamer, live, modes, samples, scheduler, weather
+from . import characters, convert, desktop, gamer, live, modes, pet, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -729,7 +729,37 @@ class Api:
     @_friendly
     def characters(self) -> list[dict]:
         """The characters the fox screens can use, with thumbnails; the user's mascot last when there is one."""
-        return characters.catalog(self._live.gamer_mascot())
+        return characters.catalog(self._live.gamer_mascot(), self._library.settings.get("pets"))
+
+    @_friendly
+    def set_pet(self, options: dict) -> dict:
+        """The pet page's choices: character, what drives it (auto, hour, weather or a mood), background, game."""
+        clean = pet.clean({**pet.clean(self._library.settings.get("pet")), **(options or {})})
+        self._remember("pet", clean)
+        self._live.sent_key = None
+        return clean
+
+    @_friendly
+    def generate_pet(self) -> dict:
+        """A brand new original pet. It joins the list (the newest first, 16 at most) and every page can use it."""
+        name = f"g{characters.new_seed()}"
+        pets = [p for p in (self._library.settings.get("pets") or []) if characters.GENERATED.match(str(p))]
+        self._remember("pets", [name] + pets[:15])
+        return next(c for c in characters.catalog(None, [name]) if c["id"] == name)
+
+    @_friendly
+    def forget_pet(self, name: str) -> dict:
+        """Takes a generated pet off the list; the screens that used it go back to the fox."""
+        pets = [p for p in (self._library.settings.get("pets") or []) if p != name]
+        self._remember("pets", pets)
+        settings = self._library.settings
+        for key in ("pet", "clock", "weatherLook"):
+            if (settings.get(key) or {}).get("character") == name:
+                settings[key] = {**settings[key], "character": "fox"}
+        self._library.save_settings()
+        self._live.sent_key = None
+        return {"pets": pets, "pet": settings.get("pet"), "clock": settings.get("clock"),
+                "weatherLook": settings.get("weatherLook")}
 
     @_friendly
     def set_weather_look(self, options: dict) -> dict:
@@ -745,7 +775,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
-        if kind not in ("foxclock", "weather", "gamer"):
+        if kind not in ("foxclock", "weather", "gamer", "pet"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)

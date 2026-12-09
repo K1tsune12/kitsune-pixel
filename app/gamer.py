@@ -16,7 +16,9 @@ THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple")
 METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp")
 TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
-           "mascot": False}
+           "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20}
+PET_SECONDS = (5, 10, 15, 20, 30)
+GAMER_SECONDS = (10, 20, 30, 60)
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
 FIRE_ABOVE = 80  # °C, GPU or CPU: laptop GPUs throttle at 83-84, so above 80 is already "on fire"
 PARTY_ABOVE = 100  # FPS
@@ -395,8 +397,12 @@ def clean(options: dict | None) -> dict:
     rows = clean_rows(o.get("rows"))
     every = int(o.get("every", 3))
     games = [str(g).strip()[:60] for g in (o.get("games") or []) if str(g).strip()][:30]
+    pet_seconds = int(o.get("petSeconds") or 10)
+    gamer_seconds = int(o.get("gamerSeconds") or 20)
     return {"theme": o["theme"] if o.get("theme") in THEMES else "arcade", "rows": rows, "auto": bool(o.get("auto")),
-            "every": every if every in EVERY else 3, "games": games, "mascot": bool(o.get("mascot"))}
+            "every": every if every in EVERY else 3, "games": games, "mascot": bool(o.get("mascot")),
+            "pet": bool(o.get("pet")), "petSeconds": pet_seconds if pet_seconds in PET_SECONDS else 10,
+            "gamerSeconds": gamer_seconds if gamer_seconds in GAMER_SECONDS else 20}
 
 
 assert BASE == 32

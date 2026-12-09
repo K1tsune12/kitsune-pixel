@@ -23,13 +23,13 @@ import time
 
 from PIL import Image
 
-from . import characters, gamer, live, modes, telemetry, weather
+from . import characters, gamer, live, modes, pet, telemetry, weather
 
 log = logging.getLogger(__name__)
 
-KINDS = ("clock", "foxclock", "weather", "gamer")
+KINDS = ("clock", "foxclock", "weather", "gamer", "pet")
 LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Raposa com clima",
-          "gamer": "Raposa gamer"}
+          "gamer": "Raposa gamer", "pet": "Bichinho"}
 GAME_CHECK_SECONDS = 2
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
@@ -57,6 +57,7 @@ class LiveScheduler:
         self._before: dict | None = None
         self._game_checked = 0.0
         self._gamer_sent_at = 0.0
+        self._pin_kind: str | None = None  # gamer or pet, while the gamer screen takes turns with the pet
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
@@ -141,11 +142,25 @@ class LiveScheduler:
             self.sent_key = None  # nothing is sent to a dark display; turning it on draws the live screen again
             return
         if self.pinned:
-            self.ensure(self.pinned)
+            self.ensure(self._pinned_kind(now))
             return
         if self.paused:
             return
         self._play(now)
+
+    def _pinned_kind(self, now: float) -> str:
+        """The pinned screen, except that the gamer screen can take turns with the pet (in its gaming mood)."""
+        if self.pinned != "gamer":
+            return self.pinned
+        options = self.gamer_options()
+        kind = "gamer"
+        if options.get("pet"):
+            cycle = options["gamerSeconds"] + options["petSeconds"]
+            kind = "gamer" if now % cycle < options["gamerSeconds"] else "pet"
+        if kind != self._pin_kind:
+            self._pin_kind = kind
+            self.sent_key = None
+        return kind
 
     # ---------- the playlist with live screens ----------
 
@@ -214,6 +229,27 @@ class LiveScheduler:
 
     def gamer_options(self) -> dict:
         return gamer.clean(self._api._library.settings.get("gamer"))
+
+    def pet_options(self) -> dict:
+        return pet.clean(self._api._library.settings.get("pet"))
+
+    def pet_state(self, options: dict | None = None) -> dict:
+        """What the pet does now: the hour, the real weather if there is a place, and the game if one runs."""
+        options = options or self.pet_options()
+        real = None
+        if self._api._library.settings.get("weatherPlace"):
+            try:
+                real = self.current_weather()
+            except Exception:  # offline: it just does not dress for the weather
+                real = None
+        game_mood = None
+        if self.game or self.pinned == "gamer":
+            if self.game and (not self.snap or time.time() - self.snap.get("at", 0) > 3):
+                self.read_telemetry()
+            game_mood = gamer.mood(self.snap) if self.game and self.snap else "play"
+        if self.pinned == "gamer":  # taking turns with the gamer screen: always in its gaming look
+            options = {**options, "game": True}
+        return pet.resolve(options, self._today(), real, game_mood)
 
     def gamer_mascot(self):
         """The user's own sprite (mascot.png in the data folder), re-read only when the file changes."""
@@ -297,6 +333,8 @@ class LiveScheduler:
         if kind == "weather":
             data = self.current_weather()
             return f"{data['fetched']}:{data['temp']}:{data['kind']}:{self._weather_look()}" if data else None
+        if kind == "pet":
+            return pet.key(self.pet_options(), self.pet_state())
         if kind == "gamer":
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
@@ -347,6 +385,11 @@ class LiveScheduler:
         """clock: fox clock options to draw instead of the saved ones (the clock page's preview)."""
         api = self._api
         settings = api._library.settings
+        if kind == "pet":
+            options = self.pet_options()
+            frames, durations = pet.frames(options, self.pet_state(options),
+                                           self.gamer_mascot() if options["character"] == "mascot" else None)
+            return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
         if kind == "foxclock":
             clock = clock or settings.get("clock") or {}
             name = characters.clean(clock.get("character"))

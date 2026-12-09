@@ -332,3 +332,44 @@ def test_fox_screens_options_all_render():
     info, _ = live.fox_weather_frames(data, {"layout": "info"})
     plain, _ = live.fox_weather_frames(data, {"layout": "fox"})
     assert len(info) > len(plain)  # the info layout adds pages
+
+
+# ---------- the pet ----------
+
+def test_pet_moods_sources_and_generated_pets_all_draw():
+    from app import characters, pet
+    when = dt.datetime(2026, 12, 9, 15, 0)
+    for mood in pet.MOODS:
+        state = pet.resolve({"source": "mood", "mood": mood}, when, None, None)
+        frames, durations = pet.frames({"source": "mood", "mood": mood}, state)
+        assert len(frames) == len(durations) == pet.FRAMES and frames[0].size == (32, 32)
+    assert pet.resolve({"source": "time", "period": "night"}, when, None, None)["mood"] == "sleep"
+    assert pet.resolve({"source": "auto"}, dt.datetime(2026, 12, 9, 3, 0), None, None)["mood"] == "sleep"
+    assert pet.resolve({"source": "auto"}, when, None, None)["mood"] == "play"
+    rainy = pet.resolve({"source": "weather", "weather": "rain"}, when, None, None)
+    assert rainy["weather"]["kind"] == "rain"
+    assert pet.resolve({"source": "auto"}, when, None, "fire") == {**pet.resolve({"source": "auto"}, when, None, "fire"),
+                                                                   "mood": "gaming", "game": "fire"}
+    assert pet.resolve({"source": "auto", "game": False}, when, None, "fire")["mood"] == "play"
+    for background in pet.BACKGROUNDS:
+        frames, _ = pet.frames({"background": background}, rainy)
+        assert frames[0].getbbox()
+    assert pet.clean({"source": "x", "mood": "y", "character": "g123"})["character"] == "g123"
+    first, again = characters.generate(77), characters.generate(77)
+    assert first == again and len(first["art"]) == 16 and all(len(r) == 16 for r in first["art"])
+    for seed in range(1, 60):
+        art = characters.sprite(f"g{seed}")
+        assert art.getbbox() and characters.sprite(f"g{seed}", blink=True).tobytes() != art.tobytes()
+
+
+def test_pet_api_generates_lists_and_forgets(setup):
+    api = setup[0] if isinstance(setup, tuple) else setup
+    made = api.generate_pet()
+    assert made["generated"] and made["id"].startswith("g")
+    assert api.characters()[-1]["id"] == made["id"]
+    api.set_pet({"character": made["id"], "source": "mood", "mood": "love"})
+    api.set_clock({"style": 8, "fox": True, "character": made["id"]})
+    preview = api.live_preview("pet")
+    assert preview["width"] >= 32
+    after = api.forget_pet(made["id"])
+    assert made["id"] not in after["pets"] and after["pet"]["character"] == "fox" and after["clock"]["character"] == "fox"

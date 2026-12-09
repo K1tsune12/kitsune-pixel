@@ -88,6 +88,7 @@
       <button type="button" data-nav="text"><svg class="icon"><use href="#i-type"/></svg>Texto</button>
       <button type="button" data-nav="effects"><svg class="icon"><use href="#i-sparkle"/></svg>Efeitos</button>
       <button type="button" data-nav="weather"><svg class="icon"><use href="#i-cloud"/></svg>Clima</button>
+      <button type="button" data-nav="pet"><svg class="icon"><use href="#i-fox"/></svg>Bichinho</button>
       <button type="button" data-nav="gamer"><svg class="icon"><use href="#i-gamepad"/></svg>Gamer</button>
       <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
       <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
@@ -500,6 +501,57 @@
       </div>
     </section>
 
+    <!-- pet -->
+    <section class="page" data-page="pet">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="pet"></canvas><div class="device-glare"></div></div>
+        <p class="hint center">É exatamente o que vai para a tela. Com o app aberto, ele muda sozinho com a hora, o clima e os jogos.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Bichinho</h2><small>Só ele na tela, vivendo e reagindo, sem texto nenhum</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Quem</label>
+            <div class="char-grid" id="petChars"></div>
+            <button type="button" class="btn pet-generate" id="petGenerate"><svg class="icon"><use href="#i-sparkle"/></svg>Gerar um bichinho novo</button>
+            <p class="hint">Cada bichinho gerado é único: cor, orelhas, focinho e jeitinho sorteados. Eles também aparecem no Relógio e no Clima. O × no canto apaga um gerado.</p>
+          </div>
+          <div class="field">
+            <label>O que guia o humor</label>
+            <div class="chip-grid four" id="petSource"></div>
+            <p class="hint" id="petSourceHint"></p>
+          </div>
+          <div class="field" id="petPeriodField">
+            <label>Hora do dia</label>
+            <div class="chip-grid" id="petPeriod"></div>
+          </div>
+          <div class="field" id="petWeatherField">
+            <label>Clima</label>
+            <div class="chip-grid four" id="petWeather"></div>
+          </div>
+          <div class="field" id="petMoodField">
+            <label>Humor</label>
+            <div class="mood-grid" id="petMood"></div>
+          </div>
+          <div class="field">
+            <label>Fundo</label>
+            <div class="chip-grid" id="petBackground"></div>
+          </div>
+          <div class="field toggles">
+            <button class="toggle-row" id="petGame" type="button">
+              <svg class="icon"><use href="#i-gamepad"/></svg>
+              <span><b>Joga junto com você</b><small>Quando um jogo abre, põe o headset e reage ao FPS e ao calor do PC</small></span>
+              <i class="switch"></i>
+            </button>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big" id="petAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Com o app aberto</small></span></button>
+          <button class="btn btn-big btn-accent" id="petShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar bichinho</b><small>Fica e vive sozinho</small></span></button>
+        </div>
+      </div>
+    </section>
+
     <!-- gamer -->
     <section class="page" data-page="gamer">
       <div class="page-stage">
@@ -516,6 +568,19 @@
               <span><b>Modo Game automático</b><small>Quando um jogo abre, a tela troca sozinha. Quando ele fecha, volta ao que estava antes</small></span>
               <i class="switch"></i>
             </button>
+          </div>
+          <div class="field toggles">
+            <button class="toggle-row" id="gamerPet" type="button">
+              <svg class="icon"><use href="#i-fox"/></svg>
+              <span><b>Intercalar com o bichinho</b><small>A tela alterna entre o FPS e o bichinho de headset, jogando junto</small></span>
+              <i class="switch"></i>
+            </button>
+          </div>
+          <div class="field" id="gamerPetTimes">
+            <label>FPS fica</label>
+            <div class="chips" id="gamerSeconds"></div>
+            <label class="sub-label">Bichinho fica</label>
+            <div class="chips" id="gamerPetSeconds"></div>
           </div>
           <div class="field">
             <label>Tema</label>

@@ -529,10 +529,24 @@
     return M.characters;
   }
 
-  /** A grid of the characters; get() says which is chosen and set(id) picks one. */
-  async function charGrid(box, get, set) {
+  /** A grid of the characters; get() says which is chosen and set(id) picks one. Every grid is redrawn when a pet
+   *  is generated or forgotten. removable: generated pets get an × to forget them. */
+  async function charGrid(box, get, set, removable) {
+    M.charGrids = M.charGrids || [];
+    if (!M.charGrids.some((g) => g.box === box)) M.charGrids.push({ box, get, set, removable });
     const list = await loadCharacters();
-    box.innerHTML = list.map((c) => `<button type="button" data-v="${c.id}" title="${c.name}"><canvas width="16" height="16"></canvas><span>${c.name}</span></button>`).join("");
+    box.innerHTML = list.map((c) => `<button type="button" data-v="${c.id}" title="${c.name}"><canvas width="16" height="16"></canvas><span data-i18n-skip>${c.name}</span>${removable && c.generated ? `<i class="char-x" data-x="${c.id}" title="Apagar este bichinho">×</i>` : ""}</button>`).join("");
+    $$(".char-x", box).forEach((x) => x.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      try {
+        const out = await core().call("forget_pet", x.dataset.x);
+        Object.assign(core().S.settings, { pets: out.pets, pet: out.pet, clock: out.clock, weatherLook: out.weatherLook });
+        if (M.clock && out.clock) M.clock.character = out.clock.character;
+        await refreshCharGrids();
+        syncPet();
+        loadPetPreview();
+      } catch (_) { /* toast */ }
+    }));
     list.forEach((c, i) => {
       const canvas = $$("canvas", box)[i];
       const bin = atob(c.rgb);
@@ -543,6 +557,11 @@
     $$("button", box).forEach((b) => b.addEventListener("click", () => set(b.dataset.v)));
     box._sync = () => $$("button", box).forEach((b) => b.classList.toggle("active", b.dataset.v === get()));
     box._sync();
+  }
+
+  async function refreshCharGrids() {
+    await loadCharacters(true);
+    for (const g of M.charGrids || []) await charGrid(g.box, g.get, g.set, g.removable);
   }
 
   function chips(box, items, get, set) {
@@ -892,6 +911,85 @@
     loadWeatherPreview();
   }
 
+  // ---------- pet ----------
+
+  const PET_SOURCES = [["auto", "Automático"], ["time", "Hora do dia"], ["weather", "Clima"], ["mood", "Humor"]];
+  const PET_PERIODS = [["now", "Agora"], ["morning", "Manhã"], ["afternoon", "Tarde"], ["evening", "Noite"], ["night", "Madrugada"]];
+  const PET_WEATHERS = [["now", "Agora"], ["clear", "Sol"], ["hot", "Calor"], ["cloudy", "Nublado"], ["rain", "Chuva"], ["storm", "Tempestade"], ["snow", "Neve"], ["cold", "Frio"]];
+  const PET_MOODS = [["happy", "😊", "Feliz"], ["play", "⚽", "Brincando"], ["calm", "😌", "Tranquilo"], ["sleepy", "🥱", "Com sono"],
+    ["sleep", "😴", "Dormindo"], ["love", "😍", "Apaixonado"], ["angry", "😠", "Bravo"], ["sad", "😢", "Triste"],
+    ["surprised", "😮", "Surpreso"], ["party", "🥳", "Festa"], ["gaming", "🎮", "Gamer"]];
+  const PET_BACKGROUNDS = [["none", "Nenhum"], ["ground", "Chão"], ["scene", "Paisagem"]];
+  const PET_SOURCE_HINTS = {
+    auto: "Vive sozinho: acorda feliz de manhã, brinca à tarde, fica tranquilo à noite e dorme de madrugada. Com um lugar na página Clima, ainda se veste para o tempo.",
+    time: "Só a hora do dia. Agora segue o relógio do PC; os outros prendem um momento.",
+    weather: "Só o clima: guarda-chuva na chuva, gorro no frio, óculos no sol. Agora usa o tempo do lugar da página Clima.",
+    mood: "Você escolhe como ele está.",
+  };
+
+  const petOptions = () => ({ character: "fox", source: "auto", period: "now", weather: "now", mood: "happy", background: "none", game: true, ...(core().S.settings.pet || {}) });
+
+  async function setPet(change) {
+    core().S.settings.pet = { ...petOptions(), ...change };
+    syncPet();
+    try { core().S.settings.pet = await core().call("set_pet", change); } catch (_) { /* toast */ }
+    syncPet();
+    loadPetPreview();
+  }
+
+  let petPreviewTimer = null;
+  function loadPetPreview() {
+    clearTimeout(petPreviewTimer);
+    petPreviewTimer = setTimeout(async () => {
+      try { M.petPreview = core().LED.decodePreview(await window.pywebview.api.live_preview("pet")); } catch (error) { console.warn(error); }
+    }, 80);
+  }
+
+  function initPet() {
+    charGrid($("#petChars"), () => petOptions().character, (v) => setPet({ character: v }), true);
+    chips($("#petSource"), PET_SOURCES, () => petOptions().source, (v) => setPet({ source: v }));
+    chips($("#petPeriod"), PET_PERIODS, () => petOptions().period, (v) => setPet({ period: v }));
+    chips($("#petWeather"), PET_WEATHERS, () => petOptions().weather, (v) => setPet({ weather: v }));
+    chips($("#petBackground"), PET_BACKGROUNDS, () => petOptions().background, (v) => setPet({ background: v }));
+    const moods = $("#petMood");
+    moods.innerHTML = PET_MOODS.map(([v, emoji, name]) => `<button type="button" data-v="${v}"><i>${emoji}</i><span>${name}</span></button>`).join("");
+    $$("button", moods).forEach((b) => b.addEventListener("click", () => setPet({ mood: b.dataset.v })));
+    $("#petGame").addEventListener("click", () => setPet({ game: !petOptions().game }));
+    $("#petGenerate").addEventListener("click", async () => {
+      const button = $("#petGenerate");
+      button.disabled = true;
+      try {
+        const made = await core().call("generate_pet");
+        core().S.settings.pets = [made.id, ...(core().S.settings.pets || [])].slice(0, 16);
+        await refreshCharGrids();
+        await setPet({ character: made.id });
+        $(`#petChars [data-v="${made.id}"]`)?.classList.add("fresh");
+        core().toast("ok", `Nasceu ${made.name}!`);
+      } catch (_) { /* toast */ } finally { button.disabled = false; }
+    });
+    $("#petAdd").addEventListener("click", () => core().addLive("pet"));
+    $("#petShow").addEventListener("click", () => activate("Bichinho", () => core().call("show_live", "pet")));
+    syncPet();
+  }
+
+  function syncPet() {
+    const o = petOptions();
+    ["#petChars", "#petSource", "#petPeriod", "#petWeather", "#petBackground"].forEach((id) => $(id)?._sync?.());
+    $$("#petMood button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.mood));
+    $("#petPeriodField").hidden = o.source !== "time";
+    $("#petWeatherField").hidden = o.source !== "weather";
+    $("#petMoodField").hidden = o.source !== "mood";
+    $("#petSourceHint").textContent = PET_SOURCE_HINTS[o.source] || "";
+    $("#petGame").classList.toggle("on", o.game !== false);
+  }
+
+  function enterPet() {
+    syncPet();
+    loadPetPreview();
+    clearInterval(M.petTimer);
+    M.petTimer = setInterval(loadPetPreview, 60000);  // the hour and the weather move on
+  }
+
   // ---------- gamer ----------
 
   const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["purple", "Raposa roxa"], ["ghost", "Fantasma roxo"]];
@@ -900,7 +998,7 @@
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -914,6 +1012,9 @@
     $("#gamerRows").innerHTML = GAMER_ROWS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
     $("#gamerEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
     $$("#gamerThemes button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), theme: b.dataset.v })));
+    $("#gamerPet").addEventListener("click", () => saveGamer({ ...gamerOptions(), pet: !gamerOptions().pet }));
+    chips($("#gamerSeconds"), [10, 20, 30, 60].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().gamerSeconds), (v) => saveGamer({ ...gamerOptions(), gamerSeconds: Number(v) }));
+    chips($("#gamerPetSeconds"), [5, 10, 15, 20, 30].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().petSeconds), (v) => saveGamer({ ...gamerOptions(), petSeconds: Number(v) }));
     $("#gamerMascotPick").addEventListener("click", async () => {
       try {
         const next = await core().call("pick_mascot");
@@ -954,6 +1055,10 @@
     $$("#gamerRows button").forEach((b) => b.classList.toggle("active", o.rows.includes(b.dataset.v)));
     $("#gamerRowsOut").textContent = `${o.rows.length}/3`;
     $("#gamerAuto").classList.toggle("on", !!o.auto);
+    $("#gamerPet").classList.toggle("on", !!o.pet);
+    $("#gamerPetTimes").hidden = !o.pet;
+    $("#gamerSeconds")._sync?.();
+    $("#gamerPetSeconds")._sync?.();
     if (document.activeElement !== $("#gamerGames")) $("#gamerGames").value = o.games.join(", ");
   }
 
@@ -1549,6 +1654,8 @@
     $$(".page").forEach((p) => { p.hidden = p.dataset.page !== page; });
     if (page === "draw") requestAnimationFrame(drawEditor);
     if (page === "weather") enterWeather();
+    if (page === "pet") enterPet();
+    else clearInterval(M.petTimer);
     if (page === "gamer") enterGamer();
     else clearInterval(M.gamerTimer);
     $$(".page-led").forEach((c) => { c._dirty = true; });
@@ -1565,6 +1672,7 @@
       initTools();
       initDrawer();
       initWeather();
+      initPet();
       initGamer();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
@@ -1606,8 +1714,8 @@
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
-      else if (M.page === "weather" || M.page === "gamer") {
-        const p = M.page === "weather" ? M.weatherPreview : M.gamerPreview;
+      else if (M.page === "weather" || M.page === "gamer" || M.page === "pet") {
+        const p = M.page === "weather" ? M.weatherPreview : M.page === "pet" ? M.petPreview : M.gamerPreview;
         if (p) core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
         else core().LED.drawLeds(canvas, null, w, h, style);
         return;

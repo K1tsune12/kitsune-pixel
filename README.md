@@ -42,6 +42,17 @@ models should work too, but they have not been tried.
   CPU and RAM come from Windows and the GPU from the NVIDIA driver. The FPS comes from RivaTuner Statistics Server
   when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is detected and only
   watches that game. The CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
+- **Virtual pet**: just the character on the display, moving and reacting, with no text. Its mood follows the time
+  of day (wakes up happy in the morning, plays with a ball in the afternoon, calms down among fireflies in the
+  evening, sleeps late at night), the weather (an umbrella in the rain, a beanie in the cold, rain and snow falling
+  around it), a mood you pick (happy, playing, calm, sleepy, asleep, in love, angry, sad, surprised, party, gamer)
+  or all of them together. While a game runs it puts on a headset and plays along, sweating at low FPS, burning
+  when the PC runs hot and sparkling at high FPS. No background, a patch of ground or a little landscape. The gamer
+  screen can take turns with it during a game (the FPS for some seconds, then the pet). It can be pinned or placed
+  in the playlist.
+- **Generated pets**: one click makes a brand new original creature from a random seed (head, ears, horns or
+  antennae, snout, beak or fangs, pattern, blush and colors, plus a made-up name). It joins the list for the pet,
+  the fox clock and the weather, and can be deleted again.
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
@@ -116,10 +127,11 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/device.py` | The Bluetooth LE side, on its own asyncio loop |
 | `app/modes.py` | Helpers for the built-in modes and drawings |
 | `app/live.py` | Fox clock, weather and timer drawings |
-| `app/characters.py` | The characters of those screens and what they wear for the weather and the hour |
+| `app/characters.py` | The characters of those screens, the generator of new ones, and what they wear for the weather and the hour |
 | `app/scheduler.py` | Pins live screens and plays them in their playlist places |
 | `app/weather.py` | CEP and city lookup, current conditions and the next days |
 | `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
+| `app/pet.py` | The virtual pet screen: moods, time of day, weather and gaming reactions |
 | `app/gamer.py` | The gamer fox drawings |
 | `app/desktop.py` | Start with Windows, tray icon, single running copy |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |

@@ -93,7 +93,8 @@ def test_options_are_cleaned():
     clean = gamer.clean({"theme": "neon", "rows": ["cpu", "cpu", "x", "ram", "gpu", "temp"], "every": 7,
                          "auto": 1, "games": [" a.exe ", "", 3]})
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
-                     "games": ["a.exe", "3"], "mascot": False}
+                     "games": ["a.exe", "3"], "mascot": False, "pet": False,
+                     "petSeconds": 10, "gamerSeconds": 20}
 
 
 # ---------- game mode ----------
@@ -205,3 +206,24 @@ def test_mascot_keeps_dark_parts_inside_and_drops_the_background():
     assert len(frames) == 4
     assert gamer.clean({"mascot": 1})["mascot"] is True
     assert gamer.key(SNAP, {"mascot": True}) != gamer.key(SNAP, {"mascot": False})
+
+
+def test_the_gamer_screen_takes_turns_with_the_pet_in_its_gaming_look(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "pet": True, "gamerSeconds": 20, "petSeconds": 10})
+    api.set_pet({"character": "cat", "source": "mood", "mood": "sad"})
+    clock.now = 1_000_000.0  # 1_000_000 % 30 = 10: the gamer part of the cycle
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    live.tick()
+    clock.advance(2)
+    live.tick()
+    assert live.pinned == "gamer" and live._pin_kind == "gamer"
+    sent = len(api._device.uploads)
+    clock.advance(8)  # now % 30 = 20: the pet's turn
+    live.tick()
+    assert live._pin_kind == "pet" and len(api._device.uploads) == sent + 1
+    assert live.pet_state()["mood"] == "gaming"  # it plays along, whatever its own page says
+    clock.advance(10)
+    live.tick()
+    assert live._pin_kind == "gamer"

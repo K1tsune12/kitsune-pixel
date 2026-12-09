@@ -159,6 +159,11 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   .device-chip-text { display: none; }
   .device-chip { padding: 9px 12px; }
 }
+@media (max-width: 1180px) {
+  .nav button { padding: 0 7px; }
+  .nav button .icon { display: none; }
+  .nav button.active .icon { display: block; }
+}
 
 /* two big buttons side by side: they shrink and cut their text instead of spilling out of the panel */
 .page-foot .btn { min-width: 0; }
@@ -177,6 +182,21 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .char-grid button.active { color: var(--accent-2); border-color: rgba(255, 122, 26, 0.5); background: var(--accent-soft); }
 .char-grid canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .char-grid span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.char-grid button { position: relative; }
+.char-grid .char-x { position: absolute; top: 2px; right: 4px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-size: 12px; line-height: 1; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
+.char-grid button:hover .char-x { opacity: 1; }
+.char-grid .char-x:hover { color: #fff; background: rgba(255, 70, 70, 0.6); }
+.char-grid button.fresh { animation: pet-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes pet-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.pet-generate { width: 100%; margin-top: 8px; justify-content: center; gap: 8px; background: linear-gradient(120deg, rgba(255, 122, 26, 0.18), rgba(160, 110, 255, 0.18)); border-color: rgba(255, 160, 90, 0.35); }
+.pet-generate:hover { border-color: var(--accent); }
+.mood-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mood-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px 6px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; min-width: 0; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+.mood-grid button i { font-style: normal; font-size: 20px; line-height: 1.1; }
+.mood-grid button span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood-grid button:hover { color: var(--text); border-color: var(--line-2); transform: translateY(-1px); }
+.mood-grid button.active { color: var(--accent-2); border-color: rgba(255, 122, 26, 0.5); background: var(--accent-soft); }
+.sub-label { display: block; margin-top: 10px; }
 
 /* weather details */
 .weather-stats, .weather-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
