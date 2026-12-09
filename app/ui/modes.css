@@ -139,6 +139,29 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 
 /* gamer page */
 .chip-grid.two { grid-template-columns: repeat(2, 1fr); }
+
+/* characters of the fox screens */
+.fox-options { display: grid; gap: 16px; }
+.fox-options[hidden] { display: none; }
+.char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.char-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px 6px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; min-width: 0; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+.char-grid button:hover { color: var(--text); border-color: var(--line-2); transform: translateY(-1px); }
+.char-grid button.active { color: var(--accent-2); border-color: rgba(255, 122, 26, 0.5); background: var(--accent-soft); }
+.char-grid canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.char-grid span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* weather details */
+.weather-stats, .weather-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.weather-stats[hidden], .weather-days[hidden] { display: none; }
+.weather-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); min-width: 0; }
+.weather-stat small { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-stat b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 6px 8px; border-radius: 10px; background: linear-gradient(160deg, rgba(120, 150, 255, 0.08), transparent 70%), var(--raised); border: 1px solid var(--line); min-width: 0; text-align: center; }
+.weather-day .emoji { font-size: 22px; line-height: 1.1; }
+.weather-day b { font-size: 12px; text-transform: capitalize; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-day small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.weather-day .hi { color: #ff9a6a; }
+.weather-day .lo { color: #7fb3ff; }
 .game-status { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 .game-status b { color: var(--text); font-weight: 700; }
 .game-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }

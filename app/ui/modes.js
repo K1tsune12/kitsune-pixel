@@ -517,12 +517,69 @@
     }, 180);
   }
 
+  // ---------- characters of the fox screens ----------
+
+  const CLOCK_SCENES = [["classic", "Clássico"], ["sky", "Céu"], ["peek", "Espiando"]];
+  const CLOCK_EXTRAS = [["date", "Data"], ["temp", "Temperatura"], ["none", "Nada"]];
+  const WEATHER_LAYOUTS = [["scene", "Paisagem"], ["fox", "Raposa"], ["info", "Painel"]];
+
+  async function loadCharacters(force) {
+    if (M.characters && !force) return M.characters;
+    try { M.characters = await window.pywebview.api.characters(); } catch (_) { M.characters = []; }
+    return M.characters;
+  }
+
+  /** A grid of the characters; get() says which is chosen and set(id) picks one. */
+  async function charGrid(box, get, set) {
+    const list = await loadCharacters();
+    box.innerHTML = list.map((c) => `<button type="button" data-v="${c.id}" title="${c.name}"><canvas width="16" height="16"></canvas><span>${c.name}</span></button>`).join("");
+    list.forEach((c, i) => {
+      const canvas = $$("canvas", box)[i];
+      const bin = atob(c.rgb);
+      const rgb = new Uint8ClampedArray(bin.length);
+      for (let k = 0; k < bin.length; k++) rgb[k] = bin.charCodeAt(k);
+      core().LED.drawPixels(canvas, rgb, 16, 16);
+    });
+    $$("button", box).forEach((b) => b.addEventListener("click", () => set(b.dataset.v)));
+    box._sync = () => $$("button", box).forEach((b) => b.classList.toggle("active", b.dataset.v === get()));
+    box._sync();
+  }
+
+  function chips(box, items, get, set) {
+    box.innerHTML = items.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $$("button", box).forEach((b) => b.addEventListener("click", () => set(b.dataset.v)));
+    box._sync = () => $$("button", box).forEach((b) => b.classList.toggle("active", b.dataset.v === get()));
+    box._sync();
+  }
+
+  let clockPreviewTimer = null;
+  function loadClockPreview() {
+    clearTimeout(clockPreviewTimer);
+    clockPreviewTimer = setTimeout(async () => {
+      if (M.clock.style !== FOX_CLOCK) { M.clockPreview = null; return; }
+      try {
+        const p = await window.pywebview.api.live_preview("foxclock", { ...M.clock, fox: true });
+        if (p && !p.error) M.clockPreview = core().LED.decodePreview(p);
+      } catch (error) { console.warn(error); }
+    }, 120);
+  }
+
   // ---------- pages ----------
 
   function initClock() {
     const s = core().S.settings;
-    M.clock = { style: 0, date: true, hour24: true, color: "#ff7a1a", ...(s.clock || {}) };
+    M.clock = { style: 0, date: true, hour24: true, color: "#ff7a1a", character: "fox", scene: "classic", react: true, ...(s.clock || {}) };
+    if (!M.clock.extra) M.clock.extra = M.clock.date ? "date" : "none";
     if (M.clock.fox) M.clock.style = FOX_CLOCK;
+    charGrid($("#clockChars"), () => M.clock.character, (v) => { M.clock.character = v; syncClock(); });
+    chips($("#clockScene"), CLOCK_SCENES, () => M.clock.scene, (v) => { M.clock.scene = v; syncClock(); });
+    chips($("#clockExtra"), CLOCK_EXTRAS, () => M.clock.extra, (v) => {
+      if (v === "temp" && !s.weatherPlace) { core().toast("info", "Escolha o lugar na página Clima para mostrar a temperatura"); }
+      M.clock.extra = v;
+      M.clock.date = v === "date";
+      syncClock();
+    });
+    $("#clockReact").addEventListener("click", () => { M.clock.react = !M.clock.react; syncClock(); });
     const grid = $("#clockStyles");
     grid.innerHTML = CLOCKS.map(([name, sub], i) => `<button type="button" class="tile" data-i="${i}"><canvas width="16" height="16"></canvas><span><b>${name}</b><small>${sub}</small></span></button>`).join("");
     $$(".tile", grid).forEach((tile) => tile.addEventListener("click", () => { M.clock.style = Number(tile.dataset.i); syncClock(); }));
@@ -562,6 +619,11 @@
     });
     $("#clockDate").classList.toggle("on", M.clock.date);
     const fox = M.clock.style === FOX_CLOCK;
+    $("#clockFox").hidden = !fox;
+    $("#clockDate").hidden = fox;  // the fox clock says what goes under the time with its own chips
+    ["#clockChars", "#clockScene", "#clockExtra"].forEach((id) => $(id)._sync?.());
+    $("#clockReact").classList.toggle("on", M.clock.react !== false);
+    loadClockPreview();
     $('[data-page="clock"] .hint.center').textContent = fox
       ? "A raposinha é desenhada pelo app e atualizada a cada minuto, então precisa do app aberto."
       : "Prévia aproximada. Cada estilo é desenhado pela própria tela.";
@@ -746,14 +808,73 @@
       if (!core().S.settings.weatherPlace) { core().toast("info", "Escolha o lugar primeiro"); $("#weatherQuery").focus(); return; }
       activate("Clima", () => core().call("show_live", "weather"));
     });
+    const look = () => ({ character: "fox", layout: "scene", unit: "C", react: true, ...(core().S.settings.weatherLook || {}) });
+    const setLook = async (change) => {
+      core().S.settings.weatherLook = { ...look(), ...change };
+      syncWeatherLook();
+      try { core().S.settings.weatherLook = await core().call("set_weather_look", change); } catch (_) { /* toast */ }
+      syncWeatherLook();
+      if (M.lastWeather) showWeather(M.lastWeather);
+      loadWeatherPreview();
+      if (M.clock && M.clock.style === FOX_CLOCK) loadClockPreview();
+    };
+    M.weatherLook = look;
+    chips($("#weatherLayout"), WEATHER_LAYOUTS, () => look().layout, (v) => setLook({ layout: v }));
+    chips($("#weatherUnit"), [["C", "Celsius (°C)"], ["F", "Fahrenheit (°F)"]], () => look().unit, (v) => setLook({ unit: v }));
+    charGrid($("#weatherChars"), () => look().character, (v) => setLook({ character: v }));
+    $("#weatherReact").addEventListener("click", () => setLook({ react: !look().react }));
+    syncWeatherLook();
+  }
+
+  function syncWeatherLook() {
+    ["#weatherLayout", "#weatherUnit", "#weatherChars"].forEach((id) => $(id)._sync?.());
+    $("#weatherReact").classList.toggle("on", M.weatherLook().react !== false);
+  }
+
+  const WEATHER_EMOJI = { clear: "☀️", partly: "⛅", cloudy: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
+
+  function degrees(celsius) {
+    if (celsius === null || celsius === undefined) return "–";
+    const f = M.weatherLook && M.weatherLook().unit === "F";
+    return `${Math.round(f ? celsius * 9 / 5 + 32 : celsius)}°`;
+  }
+
+  function showWeatherDetails(w) {
+    const stats = [];
+    if (w.feels !== undefined && w.feels !== null) stats.push(["Sensação", degrees(w.feels)]);
+    if (w.high !== undefined && w.high !== null) stats.push(["Máx. / mín.", `${degrees(w.high)} / ${degrees(w.low)}`]);
+    if (w.rain !== undefined && w.rain !== null) stats.push(["Chance de chuva", `${w.rain}%`]);
+    if (w.humidity !== undefined && w.humidity !== null) stats.push(["Umidade", `${w.humidity}%`]);
+    if (w.wind !== undefined && w.wind !== null) stats.push(["Vento", `${w.wind} km/h`]);
+    if (w.uv !== undefined && w.uv !== null) {
+      const uv = Math.round(w.uv);
+      const level = uv >= 8 ? "muito alto" : uv >= 6 ? "alto" : uv >= 3 ? "moderado" : "baixo";
+      stats.push(["Índice UV", `${uv} · ${level}`]);
+    }
+    if (w.sunrise) stats.push(["Nascer do sol", w.sunrise]);
+    if (w.sunset) stats.push(["Pôr do sol", w.sunset]);
+    const box = $("#weatherStats");
+    box.hidden = !stats.length;
+    box.innerHTML = stats.map(([k, v]) => `<div class="weather-stat"><small>${k}</small><b>${v}</b></div>`).join("");
+    const days = $("#weatherDays");
+    const list = w.days || [];
+    days.hidden = !list.length;
+    const lang = window.KPI18n ? KPI18n.locale() : "pt-BR";
+    days.innerHTML = list.map((d) => {
+      const name = new Date(`${d.date}T12:00:00`).toLocaleDateString(lang, { weekday: "short" }).replace(".", "");
+      const rain = d.rain !== null && d.rain !== undefined ? `<small>💧 ${d.rain}%</small>` : "";
+      return `<div class="weather-day"><span class="emoji">${WEATHER_EMOJI[d.kind] || "☁️"}</span><b>${name}</b><small><span class="hi">${degrees(d.high)}</span> <span class="lo">${degrees(d.low)}</span></small>${rain}</div>`;
+    }).join("");
   }
 
   function showWeather(info) {
     const card = $("#weatherCard");
-    if (!info || !info.weather) { card.hidden = true; return; }
+    if (!info || !info.weather) { card.hidden = true; $("#weatherStats").hidden = true; $("#weatherDays").hidden = true; return; }
     const w = info.weather;
+    M.lastWeather = info;
     card.hidden = false;
-    $("#weatherTemp").textContent = `${w.temp}°C`;
+    $("#weatherTemp").textContent = `${degrees(w.temp)}${M.weatherLook && M.weatherLook().unit === "F" ? "F" : "C"}`;
+    showWeatherDetails(w);
     $("#weatherPlace").textContent = info.place.name;
     $("#weatherLabel").textContent = `${w.label}${w.isDay ? "" : ", noite"}`;
     $("#weatherUpdated").textContent = `Atualizado às ${window.KPI18n ? KPI18n.time(new Date(w.fetched * 1000), hour24()) : ""}`;
@@ -1208,6 +1329,11 @@
       sizeCanvas(canvas);
       let rgb = null;
       if (M.page === "clock" && new Date().getMinutes() !== M.tileMinute) syncClock();
+      if (M.page === "clock" && M.clock.style === FOX_CLOCK && M.clockPreview) {
+        const p = M.clockPreview;
+        core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
+        return;
+      }
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);

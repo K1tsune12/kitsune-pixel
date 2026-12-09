@@ -324,6 +324,27 @@
             <label>Estilo</label>
             <div class="tile-grid" id="clockStyles"></div>
           </div>
+          <div class="fox-options" id="clockFox" hidden>
+            <div class="field">
+              <label>Personagem</label>
+              <div class="char-grid" id="clockChars"></div>
+            </div>
+            <div class="field">
+              <label>Cenário</label>
+              <div class="chip-grid" id="clockScene"></div>
+            </div>
+            <div class="field">
+              <label>Embaixo da hora</label>
+              <div class="chip-grid" id="clockExtra"></div>
+            </div>
+            <div class="field toggles">
+              <button class="toggle-row" id="clockReact" type="button">
+                <svg class="icon"><use href="#i-sparkle"/></svg>
+                <span><b>Reage à hora e ao clima</b><small>Dorme de madrugada, comemora a hora cheia e se veste para o tempo</small></span>
+                <i class="switch"></i>
+              </button>
+            </div>
+          </div>
           <div class="field toggles">
             <button class="toggle-row" id="clockDate" type="button">
               <svg class="icon"><use href="#i-calendar"/></svg>
@@ -445,6 +466,27 @@
               <small id="weatherUpdated"></small>
             </div>
             <button class="icon-btn" id="weatherRefresh" type="button" title="Atualizar agora"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div class="weather-stats" id="weatherStats" hidden></div>
+          <div class="weather-days" id="weatherDays" hidden></div>
+          <div class="field">
+            <label>Visual</label>
+            <div class="chip-grid" id="weatherLayout"></div>
+          </div>
+          <div class="field">
+            <label>Personagem</label>
+            <div class="char-grid" id="weatherChars"></div>
+          </div>
+          <div class="field">
+            <label>Unidade</label>
+            <div class="chip-grid two" id="weatherUnit"></div>
+          </div>
+          <div class="field toggles">
+            <button class="toggle-row" id="weatherReact" type="button">
+              <svg class="icon"><use href="#i-sparkle"/></svg>
+              <span><b>Reage ao clima</b><small>Óculos no sol, gorro no frio, guarda-chuva na chuva</small></span>
+              <i class="switch"></i>
+            </button>
           </div>
           <div class="callout">
             <svg class="icon"><use href="#i-info"/></svg>

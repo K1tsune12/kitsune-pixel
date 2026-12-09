@@ -194,3 +194,17 @@ def test_slot_time_can_count_plays_of_the_animation(api):
     # the animation gets twice as slow: the plays keep their count, the seconds follow at the next send
     api._library.set_params(heart, {**api._library.get(heart)["params"], "speed": 0.5})
     assert api._wanted()[0][2] == math.ceil(3 * loop * 2)
+
+
+def test_weather_look_and_clock_character_are_cleaned(api):
+    look = api.set_weather_look({"layout": "info", "character": "penguin", "unit": "F"})
+    assert look == {"character": "penguin", "layout": "info", "unit": "F", "react": True}
+    assert api.set_weather_look({"layout": "nope", "character": "someone"})["layout"] == "scene"
+    assert api._library.settings["weatherLook"]["character"] == "fox"
+    clock = api.set_clock({"style": 8, "fox": True, "character": "bunny", "scene": "sky", "extra": "temp", "react": False})
+    assert (clock["character"], clock["scene"], clock["extra"], clock["react"]) == ("bunny", "sky", "temp", False)
+    assert api.set_clock({"style": 8, "fox": True, "scene": "x", "date": False})["extra"] == "temp"  # kept
+    assert [c["id"] for c in api.characters()][:2] == ["fox", "arctic"]
+    preview = api.live_preview("foxclock", {"style": 8, "character": "cat", "scene": "peek"})
+    assert preview["width"] >= 32
+    assert api._library.settings["clock"]["character"] == "bunny"  # a preview saves nothing

@@ -23,7 +23,7 @@ import time
 
 from PIL import Image
 
-from . import gamer, live, modes, telemetry, weather
+from . import characters, gamer, live, modes, telemetry, weather
 
 log = logging.getLogger(__name__)
 
@@ -290,11 +290,13 @@ class LiveScheduler:
             return "clock"
         if kind == "foxclock":
             clock = self._api._library.settings.get("clock") or {}
+            data = self.clock_weather(clock)
             return (self._today().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
-                    + str(self._api._library.settings.get("language")))
+                    + str(self._api._library.settings.get("language"))
+                    + (f":{data['fetched']}" if data else "") + str(self._weather_look()))
         if kind == "weather":
             data = self.current_weather()
-            return f"{data['fetched']}:{data['temp']}:{data['kind']}" if data else None
+            return f"{data['fetched']}:{data['temp']}:{data['kind']}:{self._weather_look()}" if data else None
         if kind == "gamer":
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
@@ -341,18 +343,25 @@ class LiveScheduler:
         gif, _ = self.render(kind)
         device.run(device.upload(gif, None), timeout=120)
 
-    def render(self, kind: str) -> tuple[bytes, dict]:
+    def render(self, kind: str, clock: dict | None = None) -> tuple[bytes, dict]:
+        """clock: fox clock options to draw instead of the saved ones (the clock page's preview)."""
         api = self._api
         settings = api._library.settings
         if kind == "foxclock":
-            clock = settings.get("clock") or {}
+            clock = clock or settings.get("clock") or {}
+            name = characters.clean(clock.get("character"))
             frames, durations = live.fox_clock_frames(
                 self._today(), modes.parse_hex(clock.get("color"), (255, 122, 26)),
                 bool(clock.get("hour24", True)), bool(clock.get("date", True)),
-                month_first=settings.get("language") == "en")
+                month_first=settings.get("language") == "en", character=name,
+                scene=clock.get("scene", "classic"), extra=clock.get("extra"), react=bool(clock.get("react", True)),
+                weather_data=self.clock_weather(clock), unit=self._weather_look()["unit"],
+                mascot=self.gamer_mascot() if name == "mascot" else None)
         elif kind == "weather":
             data = self.current_weather(force_error=True)
-            frames, durations = live.fox_weather_frames(data)
+            look = self._weather_look()
+            frames, durations = live.fox_weather_frames(
+                data, look, self.gamer_mascot() if look["character"] == "mascot" else None)
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
             options, mascot = self.gamer_options(), self.gamer_mascot()
@@ -370,6 +379,19 @@ class LiveScheduler:
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
 
     # ---------- weather ----------
+
+    def _weather_look(self) -> dict:
+        return {**weather.DEFAULT_LOOK, **(self._api._library.settings.get("weatherLook") or {})}
+
+    def clock_weather(self, clock: dict) -> dict | None:
+        """The weather the fox clock uses (to dress up, for the sky or for the temperature line), if it needs any."""
+        wants = clock.get("react", True) or clock.get("scene") == "sky" or clock.get("extra") == "temp"
+        if not wants:
+            return None
+        try:
+            return self.current_weather()
+        except Exception:  # offline: the clock goes on without it
+            return None
 
     def current_weather(self, force_error: bool = False) -> dict | None:
         place = self._api._library.settings.get("weatherPlace")

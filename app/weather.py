@@ -77,16 +77,64 @@ def resolve(query: str, fetch: Fetch = http_json) -> dict:
         raise ValueError(f"Não consegui procurar o lugar ({error})") from None
 
 
-def current(lat: float, lon: float, fetch: Fetch = http_json) -> dict:
-    query = urllib.parse.urlencode({"latitude": lat, "longitude": lon, "timezone": "auto",
-                                    "current": "temperature_2m,weather_code,is_day"})
+def _hhmm(stamp) -> str | None:
+    """Open-Meteo's local "2026-12-09T05:31" to "05:31"."""
+    text = str(stamp or "")
+    return text[11:16] if len(text) >= 16 else None
+
+
+def _num(value, digits: int = 0):
     try:
-        data = fetch(f"https://api.open-meteo.com/v1/forecast?{query}")["current"]
+        number = round(float(value), digits)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if digits == 0 else number
+
+
+def current(lat: float, lon: float, fetch: Fetch = http_json) -> dict:
+    """The weather now plus today's range and the next days, all from one free Open-Meteo call."""
+    query = urllib.parse.urlencode({
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 4, "wind_speed_unit": "kmh",
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,"
+                 "uv_index_max",
+    })
+    try:
+        answer = fetch(f"https://api.open-meteo.com/v1/forecast?{query}")
+        data = answer["current"]
     except Exception as error:
         raise ValueError(f"Não consegui buscar o clima ({error})") from None
     code = int(data.get("weather_code", 0))
-    return {"temp": round(float(data["temperature_2m"])), "code": code, "kind": kind_of(code),
-            "isDay": bool(data.get("is_day", 1)), "label": LABELS[kind_of(code)], "fetched": time.time()}
+    temp = round(float(data["temperature_2m"]))
+    out = {"temp": temp, "code": code, "kind": kind_of(code), "isDay": bool(data.get("is_day", 1)),
+           "label": LABELS[kind_of(code)], "fetched": time.time(),
+           "feels": _num(data.get("apparent_temperature")), "humidity": _num(data.get("relative_humidity_2m")),
+           "wind": _num(data.get("wind_speed_10m"))}
+    if out["feels"] is None:
+        out["feels"] = temp
+    daily = answer.get("daily") or {}
+
+    def column(name: str) -> list:
+        values = daily.get(name)
+        return values if isinstance(values, list) else []
+
+    dates = column("time")
+    days = []
+    for i, date in enumerate(dates):
+        def at(name, digits=0):
+            values = column(name)
+            return _num(values[i], digits) if i < len(values) else None
+        day_code = at("weather_code") or 0
+        days.append({"date": str(date), "code": day_code, "kind": kind_of(day_code), "high": at("temperature_2m_max"),
+                     "low": at("temperature_2m_min"), "rain": at("precipitation_probability_max"),
+                     "uv": at("uv_index_max", 1)})
+    if days:
+        today = days[0]
+        out.update({"high": today["high"], "low": today["low"], "rain": today["rain"], "uv": today["uv"],
+                    "sunrise": _hhmm(column("sunrise")[0] if column("sunrise") else None),
+                    "sunset": _hhmm(column("sunset")[0] if column("sunset") else None)})
+        out["days"] = days[1:4]
+    return out
 
 
 def kind_of(code: int) -> str:
@@ -110,3 +158,12 @@ def kind_of(code: int) -> str:
 
 LABELS = {"clear": "Céu limpo", "partly": "Poucas nuvens", "cloudy": "Nublado", "fog": "Neblina",
           "rain": "Chuva", "snow": "Neve", "storm": "Tempestade"}
+
+LAYOUTS = ("fox", "info", "scene")
+DEFAULT_LOOK = {"character": "fox", "layout": "scene", "unit": "C", "react": True}
+
+
+def to_unit(celsius, unit: str):
+    if celsius is None:
+        return None
+    return round(celsius * 9 / 5 + 32) if unit == "F" else round(celsius)

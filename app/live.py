@@ -14,7 +14,7 @@ import math
 
 from PIL import Image
 
-from . import convert, samples
+from . import characters, convert, samples, weather
 
 BASE = 32
 
@@ -95,27 +95,6 @@ def _time_digits(img: Image.Image, digits: str, y: int, color, colon: bool) -> N
         _put(img, x0 + 12, y + 4, color)
 
 
-# ---------- fox clock ----------
-
-def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
-                     month_first: bool = False) -> tuple[list[Image.Image], list[int]]:
-    """The fox over the time; the date is day/month, or month/day for English."""
-    hours = now.hour if hour24 else (now.hour % 12 or 12)
-    digits = f"{hours:02d}{now.minute:02d}"
-    frames, durations = [], []
-    for colon, blink, ms in ((True, False, 1000), (False, False, 1000), (True, False, 860), (True, True, 140),
-                             (False, False, 1000)):
-        img = _canvas()
-        _fox(img, 8, 0, blink)
-        _time_digits(img, digits, 17 if date else 20, color, colon)
-        if date:
-            label = f"{now.month:02d}/{now.day:02d}" if month_first else f"{now.day:02d}/{now.month:02d}"
-            _text(img, label, SMALL, (BASE - _text_width(label, SMALL)) // 2 + 1, 26, _dim(color, 0.7))
-        frames.append(img)
-        durations.append(ms)
-    return frames, durations
-
-
 # ---------- fox weather ----------
 
 def _disk(img, cx, cy, r, color, clip_x=16):
@@ -189,6 +168,250 @@ def _icon(img, kind: str, is_day: bool, step: int) -> None:
                 _put(img, x, y + 1, _dim(drop, 0.6))
 
 
+# ---------- the characters' screens ----------
+
+ICONS = {  # 7x7, for the info pages of the weather screen
+    "drop": (["0001000", "0011100", "0011100", "0111110", "0111110", "0111110", "0011100"], (90, 170, 255)),
+    "wind": (["0000110", "1111001", "0000000", "1111110", "0000001", "0111110", "0000000"], (190, 220, 235)),
+    "umbrella": (["0011100", "0111110", "1111111", "0001000", "0001000", "0101000", "0010000"], (255, 90, 140)),
+    "thermo": (["0010000", "0101000", "0101000", "0111000", "0111000", "1111100", "0111000"], (255, 120, 80)),
+    "uv": (["1001001", "0101010", "0011100", "1111111", "0011100", "0101010", "1001001"], (255, 200, 40)),
+}
+UP = ["010", "111", "111"]
+DOWN = ["111", "111", "010"]
+PERCENT_BIG = ["11001", "11010", "00010", "00100", "01000", "01011", "10011"]
+
+
+def _blend(a, b, t: float):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def _temp_label(celsius, unit: str) -> str:
+    value = weather.to_unit(celsius, unit)
+    return str(max(-99, min(199 if unit == "F" else 99, int(value or 0))))
+
+
+def _hour_of(text, fallback: float) -> float:
+    try:
+        hours, minutes = str(text).split(":")
+        return int(hours) + int(minutes) / 60
+    except (ValueError, AttributeError):
+        return fallback
+
+
+def _sky_colors(hour: float, kind: str | None, sunrise: float = 6.0, sunset: float = 18.0):
+    """Top and bottom of a dim sky (a bright full screen glares on LEDs and washes the character out)."""
+    day = sunrise <= hour < sunset
+    if kind in ("cloudy", "fog", "rain", "snow"):
+        return ((34, 38, 52), (62, 66, 82)) if day else ((8, 9, 16), (22, 24, 34))
+    if kind == "storm":
+        return (14, 12, 26), (34, 30, 50)
+    if abs(hour - sunrise) < 0.75 or abs(hour - sunset) < 0.75:
+        return (40, 16, 70), (170, 70, 30)  # dawn and dusk
+    if day:
+        return (8, 40, 120), (40, 110, 190)
+    return (2, 3, 16), (10, 14, 44)
+
+
+def _gradient(img, x0, y0, x1, y1, top, bottom) -> None:
+    for y in range(y0, y1):
+        color = _blend(top, bottom, (y - y0) / max(1, y1 - y0 - 1))
+        for x in range(x0, x1):
+            _put(img, x, y, color)
+
+
+STARS = ((2, 2), (7, 5), (12, 1), (19, 3), (25, 6), (29, 2), (4, 9), (22, 10), (15, 7), (28, 11))
+
+
+def _stars(img, step, x0=0, x1=32, y1=14) -> None:
+    for i, (sx, sy) in enumerate(STARS):
+        if x0 <= sx < x1 and sy < y1:
+            bright = 1.0 if (i * 3 + step) % 5 == 0 else 0.35
+            _put(img, sx, sy, _dim((210, 210, 255), bright))
+
+
+def _puff(img, cx, cy, color, shade, wide=True) -> None:
+    """A small drifting cloud (12x5, or 8x4 when not wide)."""
+    parts = ((0, 1, 2), (3, 0, 3), (6, 1, 2)) if wide else ((0, 1, 1.5), (2.5, 0, 2), (5, 1, 1.5))
+    for ox, oy, r in parts:
+        for y in range(int(cy + oy - r), int(cy + oy + r + 1)):
+            for x in range(int(cx + ox - r), int(cx + ox + r + 1)):
+                if (x - cx - ox) ** 2 + (y - cy - oy) ** 2 <= r * r + 0.3:
+                    _put(img, x, y, color)
+    for x in range(int(cx - 1), int(cx + (8 if wide else 6))):
+        _put(img, x, int(cy + 3), shade)
+
+
+def _rain(img, step, heavy=False, x0=0, x1=32, y0=0, y1=28) -> None:
+    drop, tail = (110, 170, 255), (50, 80, 140)
+    span = max(1, y1 - y0)
+    for i in range(0, x1 - x0, 3 if heavy else 4):
+        x = x0 + i + (i // 3) % 2
+        y = y0 + ((i * 7 + step * 3) % span)
+        _put(img, x, y, drop)
+        if y - 1 >= y0:
+            _put(img, x, y - 1, tail)
+
+
+def _snow(img, step, x0=0, x1=32, y0=0, y1=28) -> None:
+    span = max(1, y1 - y0)
+    for i in range(0, x1 - x0, 4):
+        y = y0 + ((i * 5 + step) % span)
+        x = x0 + i + (1 if (y // 3) % 2 else 0)
+        _put(img, x, y, (235, 240, 255))
+
+
+def _sun_disk(img, cx, cy, step, r=3) -> None:
+    for y in range(cy - r - 1, cy + r + 2):
+        for x in range(cx - r - 1, cx + r + 2):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r + 0.5:
+                _put(img, x, y, (255, 200, 50))
+    for k in range(8):
+        if (k + step) % 2:
+            continue
+        angle = k * math.pi / 4
+        _put(img, round(cx + math.cos(angle) * (r + 2)), round(cy + math.sin(angle) * (r + 2)), (255, 150, 30))
+
+
+def _moon_disk(img, cx, cy) -> None:
+    for y in range(cy - 3, cy + 4):
+        for x in range(cx - 3, cx + 4):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= 9.5 and (x - cx - 2) ** 2 + (y - cy + 1) ** 2 > 6:
+                _put(img, x, y, (240, 232, 170))
+
+
+def _bolt(img, x, y) -> None:
+    for dx, dy in ((2, 0), (1, 1), (0, 2), (1, 2), (2, 2), (1, 3), (0, 4)):
+        _put(img, x + dx, y + dy, (255, 240, 90))
+
+
+def _sky_window(img, x0, y0, size, hour, kind, step, sunrise, sunset) -> None:
+    """A size x size window of sky: the sun or the moon on its arc for the hour, plus the weather if known."""
+    top, bottom = _sky_colors(hour, kind, sunrise, sunset)
+    _gradient(img, x0, y0, x0 + size, y0 + size, top, bottom)
+    day = sunrise <= hour < sunset
+    if not day and kind in (None, "clear", "partly"):
+        _stars(img, step, x0, x0 + size, y0 + size - 3)
+    if kind in (None, "clear", "partly"):
+        if day:
+            fraction = (hour - sunrise) / max(0.1, sunset - sunrise)
+        else:
+            night = (24 - sunset) + sunrise
+            fraction = ((hour - sunset) % 24) / max(0.1, night)
+        px, py = characters.arc_point(fraction, x0 + 3, x0 + size - 4, y0 + 3, y0 + size - 4)
+        if day:
+            _sun_disk(img, px, py, step, 2)
+        else:
+            _moon_disk(img, px, py)
+    if kind in ("partly", "cloudy", "rain", "storm", "snow", "fog"):
+        light = (200, 205, 220) if day else (90, 95, 115)
+        if kind == "storm":
+            light = (95, 95, 115)
+        drift = step % 4
+        _puff(img, x0 + 1 + drift, y0 + 3, light, _dim(light, 0.6), wide=False)
+        if kind != "partly":
+            _puff(img, x0 + size - 9 - drift // 2, y0 + 7, _dim(light, 0.85), _dim(light, 0.5), wide=False)
+    if kind in ("rain", "storm"):
+        _rain(img, step, kind == "storm", x0, x0 + size, y0 + 7, y0 + size)
+        if kind == "storm" and step % 4 == 1:
+            _bolt(img, x0 + size // 2, y0 + 7)
+    elif kind == "snow":
+        _snow(img, step, x0, x0 + size, y0 + 5, y0 + size)
+    elif kind == "fog":
+        for row in range(3):
+            y = y0 + 6 + row * 3
+            for x in range(x0 + (step + row) % 3, x0 + size):
+                if (x + row) % 5:
+                    _put(img, x, y, (120, 125, 140))
+
+
+def _small_temp(img, label: str, x: int, y: int, color) -> None:
+    """A temperature in the small font with a 2x2 degree sign."""
+    if label.startswith("-"):
+        _put(img, x, y + 2, color)
+        _put(img, x + 1, y + 2, color)
+        x += 3
+        label = label[1:]
+    _text(img, label, SMALL, x, y, color)
+    x += _text_width(label, SMALL) + 1
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        _put(img, x + dx, y + dy, color)
+
+
+def _small_temp_width(label: str) -> int:
+    return (3 if label.startswith("-") else 0) + _text_width(label.lstrip("-"), SMALL) + 3
+
+
+# ---------- fox clock ----------
+
+CLOCK_SCENES = ("classic", "sky", "peek")
+CLOCK_EXTRAS = ("date", "temp", "none")
+
+
+def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
+                     month_first: bool = False, character: str = "fox", scene: str = "classic",
+                     extra: str | None = None, react: bool = True, weather_data: dict | None = None,
+                     unit: str = "C", mascot=None) -> tuple[list[Image.Image], list[int]]:
+    """
+    The character with the time. Scenes: classic (character over the time), sky (character beside a little window
+    of sky where the sun and the moon cross for the hour, with the weather in it) and peek (the time on top and the
+    character peeking up from the bottom). With react on, it sleeps late at night, throws a party on the full hour
+    and dresses for the weather.
+    """
+    hours = now.hour if hour24 else (now.hour % 12 or 12)
+    digits = f"{hours:02d}{now.minute:02d}"
+    scene = scene if scene in CLOCK_SCENES else "classic"
+    extra = extra if extra in CLOCK_EXTRAS else ("date" if date else "none")
+    label = f"{now.month:02d}/{now.day:02d}" if month_first else f"{now.day:02d}/{now.month:02d}"
+    temp = _temp_label(weather_data.get("temp"), unit) if weather_data else ""
+    if extra == "temp" and not temp:
+        extra = "date"
+    is_day = bool((weather_data or {}).get("isDay", 6 <= now.hour < 18))
+    flags = characters.reaction(weather_data if react else None, now.hour if react else None, is_day)
+    flags["umbrella"] = False  # no room over the head on the clock
+    party = react and now.minute == 0 and not flags["sleep"]
+    hour = now.hour + now.minute / 60
+    sunrise = _hour_of((weather_data or {}).get("sunrise"), 6.0)
+    sunset = _hour_of((weather_data or {}).get("sunset"), 18.0)
+    kind = (weather_data or {}).get("kind")
+    soft = _dim(color, 0.7)
+
+    def bottom(img, y):
+        if extra == "date":
+            _text(img, label, SMALL, (BASE - _text_width(label, SMALL)) // 2 + 1, y, soft)
+        elif extra == "temp":
+            _small_temp(img, temp, (BASE - _small_temp_width(temp)) // 2 + 1, y, soft)
+
+    frames, durations = [], []
+    for step in range(8):
+        img = _canvas()
+        colon = step % 2 == 0
+        blink = step == 6
+        if scene == "peek":
+            _time_digits(img, digits, 2, color, colon)
+            bottom(img, 11)
+            characters.draw(img, character, 8, 17, step, flags, mascot, blink=blink)
+            if party:
+                characters.sparkles(img, 8, 18, step)
+        else:
+            if scene == "sky":
+                _sky_window(img, 16, 0, 16, hour, kind, step, sunrise, sunset)
+                characters.draw(img, character, 0, 0, step, flags, mascot, blink=blink)
+                if party:
+                    characters.sparkles(img, 0, 1, step)
+            else:
+                characters.draw(img, character, 8, 0, step, flags, mascot, blink=blink)
+                if party:
+                    characters.sparkles(img, 8, 1, step)
+            _time_digits(img, digits, 17 if extra != "none" else 20, color, colon)
+            bottom(img, 26)
+        frames.append(img)
+        durations.append(500)
+    return frames, durations
+
+
+# ---------- fox weather ----------
+
 def _temp_color(temp: int):
     if temp <= 10:
         return (110, 170, 255)
@@ -199,25 +422,158 @@ def _temp_color(temp: int):
     return (255, 110, 50)
 
 
-def fox_weather_frames(weather: dict) -> tuple[list[Image.Image], list[int]]:
-    temp = int(weather.get("temp", 0))
-    kind = weather.get("kind", "clear")
-    is_day = bool(weather.get("isDay", True))
-    label = f"{max(-99, min(99, temp))}"
+def _big_temp(img, label: str, unit: str, y: int, color) -> None:
+    width = _text_width(label, BIG) + 1 + 3 + 1 + 5
+    x = (BASE - width) // 2 + 1
+    _text(img, label, BIG, x, y, color)
+    x += _text_width(label, BIG) + 1
+    _glyph(img, DEGREE, x, y, color)
+    _glyph(img, BIG[unit], x + 4, y, _dim(color, 0.75))
+
+
+def _icon_number(img, icon: str, value: str, percent: bool, degree: bool = False, y: int = 20) -> None:
+    rows, color = ICONS[icon]
+    text = (235, 235, 245)
+    width = 7 + 2 + _text_width(value, BIG) + (6 if percent else 0) + (4 if degree else 0)
+    x = (BASE - width) // 2 + 1
+    _glyph(img, rows, x, y, color)
+    x += 9
+    _text(img, value, BIG, x, y, text)
+    x += _text_width(value, BIG) + 1
+    if percent:
+        _glyph(img, PERCENT_BIG, x, y, _dim(text, 0.7))
+    if degree:
+        _glyph(img, DEGREE, x, y, _dim(text, 0.7))
+
+
+def _info_pages(data: dict, unit: str) -> list:
+    """The pages the info layout cycles through after the temperature, only those the forecast has."""
+    pages = []
+    if data.get("high") is not None and data.get("low") is not None:
+        pages.append(("range", None))
+    if data.get("feels") is not None and round(data["feels"]) != round(data.get("temp", 0)):
+        pages.append(("thermo", _temp_label(data["feels"], unit)))
+    if data.get("rain") is not None:
+        pages.append(("umbrella", str(max(0, min(100, int(data["rain"]))))))
+    if data.get("humidity") is not None:
+        pages.append(("drop", str(max(0, min(99, int(data["humidity"]))))))
+    if data.get("wind") is not None:
+        pages.append(("wind", str(max(0, min(199, int(data["wind"]))))))
+    if data.get("uv") is not None and data.get("isDay", True):
+        pages.append(("uv", str(max(0, min(20, round(data["uv"]))))))
+    return pages
+
+
+def _range_page(img, data: dict, unit: str) -> None:
+    high, low = _temp_label(data["high"], unit), _temp_label(data["low"], unit)
+    for row, (arrow, value, color) in enumerate(((UP, high, (255, 120, 70)), (DOWN, low, (110, 170, 255)))):
+        y = 18 + row * 7
+        w = 3 + 2 + _small_temp_width(value)
+        x = (BASE - w) // 2 + 1
+        _glyph(img, arrow, x, y + 1, color)
+        _small_temp(img, value, x + 5, y, color)
+
+
+def _weather_scene(img, data: dict, character: str, flags: dict, step: int, mascot, label: str, color) -> None:
+    """The character peeking out of the grass (or the snow) under the sky it is having."""
+    kind = data.get("kind", "clear")
+    is_day = bool(data.get("isDay", True))
+    sunrise = _hour_of(data.get("sunrise"), 6.0)
+    sunset = _hour_of(data.get("sunset"), 18.0)
+    hour = sunrise + (sunset - sunrise) / 2 if is_day else (sunset + 3) % 24
+    top, bottom = _sky_colors(hour, kind, sunrise, sunset)
+    if kind == "storm" and step == 5:
+        top, bottom = (70, 66, 100), (110, 104, 140)  # the lightning lights the sky up
+    _gradient(img, 0, 0, 32, 28, top, bottom)
+    if not is_day and kind in ("clear", "partly"):
+        _stars(img, step)
+    if kind in ("clear", "partly"):
+        if is_day:
+            _sun_disk(img, 26, 5, step)
+        else:
+            _moon_disk(img, 26, 5)
+    if kind in ("partly", "cloudy", "rain", "storm", "snow", "fog"):
+        light = (205, 210, 225) if is_day else (100, 105, 125)
+        if kind in ("rain", "storm"):
+            light = (120, 125, 145)
+        sway = round(math.sin(step * math.pi * 2 / 12) * 1.5)  # a gentle back and forth that loops cleanly
+        if kind == "partly":
+            _puff(img, 17 + sway, 6, light, _dim(light, 0.6))  # in front of the sun
+        else:
+            _puff(img, 3 - sway, 10, _dim(light, 0.8), _dim(light, 0.5))
+            _puff(img, 18 + sway, 6, light, _dim(light, 0.6))
+    if kind == "storm" and step in (4, 5):
+        _bolt(img, 23, 9)
+    ground = (190, 200, 225) if kind == "snow" else (26, 110, 46)
+    for x in range(32):
+        for y in range(28, 32):
+            tone = 1.0 if y == 28 else 0.7 if y < 31 else 0.5
+            _put(img, x, y, _dim(ground, tone if (x + y) % 5 else tone * 0.85))
+    if kind in ("rain", "storm"):
+        _rain(img, step, kind == "storm")
+        if step % 3 == 0:
+            for x in (5, 20):  # splashes in the puddles
+                _put(img, x, 29, (120, 170, 255))
+    if kind == "snow":
+        _snow(img, step)
+    characters.draw(img, character, 8, 13, step, flags, mascot, blink=step == 10, room_above=True)
+    if kind == "fog":
+        for row in range(3):
+            y = 10 + row * 6
+            for x in range(32):
+                if (x + step + row * 2) % 6 < 4:
+                    _put(img, x, y, (110, 115, 130))
+    w = _small_temp_width(label)
+    for dx in range(-1, w + 1):  # a dark plate so the number reads over any sky
+        for dy in range(-1, 6):
+            _put(img, 1 + dx, 1 + dy, (0, 0, 0))
+    _small_temp(img, label, 1, 1, color)
+
+
+def fox_weather_frames(weather_data: dict, look: dict | None = None,
+                       mascot=None) -> tuple[list[Image.Image], list[int]]:
+    """
+    Layouts: scene (the character in a little landscape with the weather falling around it), fox (the character,
+    the weather icon and the temperature) and info (the same, then the day's range, feels like, rain chance,
+    humidity, wind and UV, one page each).
+    """
+    look = {**weather.DEFAULT_LOOK, **(look or {})}
+    unit = "F" if look.get("unit") == "F" else "C"
+    character = characters.clean(look.get("character"))
+    temp = int(weather_data.get("temp", 0))
+    kind = weather_data.get("kind", "clear")
+    is_day = bool(weather_data.get("isDay", True))
+    label = _temp_label(temp, unit)
     color = _temp_color(temp)
+    flags = characters.reaction(weather_data if look.get("react", True) else None, None, is_day)
+    layout = look.get("layout") if look.get("layout") in weather.LAYOUTS else "scene"
     frames, durations = [], []
-    for step in range(8):
-        img = _canvas()
-        _fox(img, 0, 0, blink=step == 7)
-        _icon(img, kind, is_day, step)
-        width = _text_width(label, BIG) + 1 + 3 + 1 + 5
-        x = (BASE - width) // 2 + 1
-        _text(img, label, BIG, x, 19, color)
-        x += _text_width(label, BIG) + 1
-        _glyph(img, DEGREE, x, 19, color)
-        _glyph(img, BIG["C"], x + 4, 19, _dim(color, 0.75))
-        frames.append(img)
-        durations.append(150 if step == 7 else 300)
+
+    if layout == "scene":
+        for step in range(12):
+            img = _canvas()
+            _weather_scene(img, weather_data, character, flags, step, mascot, label, color)
+            frames.append(img)
+            durations.append(220)
+        return frames, durations
+
+    flags = {**flags, "umbrella": False}
+    pages = [("temp", None)] + (_info_pages(weather_data, unit) if layout == "info" else [])
+    for page, value in pages:
+        for step in range(8):
+            img = _canvas()
+            characters.draw(img, character, 0, 0, step, flags, mascot, blink=step == 7)
+            _icon(img, kind, is_day, step)
+            if page == "temp":
+                _big_temp(img, label, unit, 19, color)
+            elif page == "range":
+                _range_page(img, weather_data, unit)
+            elif page == "thermo":
+                _icon_number(img, "thermo", value, False, degree=len(value) < 3)
+            else:
+                _icon_number(img, page, value, page in ("umbrella", "drop"))
+            frames.append(img)
+            durations.append(150 if step == 7 else 300)
     return frames, durations
 
 
@@ -240,12 +596,13 @@ def _countdown_steps(total: int) -> list[tuple[int, int]]:
     return steps
 
 
-def fox_timer_frames(total_seconds: int, color=(255, 122, 26)) -> tuple[list[Image.Image], list[int]]:
+def fox_timer_frames(total_seconds: int, color=(255, 122, 26), character: str = "fox",
+                     mascot=None) -> tuple[list[Image.Image], list[int]]:
     total = max(1, min(99 * 60 + 59, int(total_seconds)))
     frames, durations = [], []
     for index, (left, ms) in enumerate(_countdown_steps(total)):
         img = _canvas()
-        _fox(img, 8, 0, blink=index % 7 == 6 and ms == 1)
+        characters.place(img, character, 8, 0, index % 7 == 6 and ms == 1, mascot)
         warn = (255, 70, 60) if left <= 10 else color
         _time_digits(img, f"{left // 60:02d}{left % 60:02d}", 17, warn, True)
         filled = round(28 * left / total)
@@ -258,7 +615,7 @@ def fox_timer_frames(total_seconds: int, color=(255, 122, 26)) -> tuple[list[Ima
     # the end: "FIM" and a blinking fox, held for an hour since a GIF always loops back to its start
     for i in range(12):
         img = _canvas()
-        _fox(img, 8, 0, blink=i % 2 == 1)
+        characters.place(img, character, 8, 0, i % 2 == 1, mascot)
         if i % 2 == 0:
             _text(img, "FIM", BIG, (BASE - _text_width("FIM", BIG)) // 2 + 1, 20, (255, 70, 60))
         frames.append(img)

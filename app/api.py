@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import convert, desktop, gamer, live, modes, samples, scheduler, weather
+from . import characters, convert, desktop, gamer, live, modes, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -706,14 +706,40 @@ class Api:
         style = int(options.get("style", 0))
         if not 0 <= style < modes.CLOCK_STYLES:
             style = int(previous.get("style", 0))
-        return {"style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
-                "color": self._hex(modes.parse_hex(options.get("color"), (255, 122, 26))), "fox": fox}
+        date = bool(options.get("date", True))
+        extra = options.get("extra", previous.get("extra"))
+        if extra not in live.CLOCK_EXTRAS:
+            extra = "date" if date else "none"
+        scene = options.get("scene", previous.get("scene"))
+        return {"style": style, "date": date, "hour24": bool(options.get("hour24", True)),
+                "color": self._hex(modes.parse_hex(options.get("color"), (255, 122, 26))), "fox": fox,
+                "character": characters.clean(options.get("character", previous.get("character"))),
+                "scene": scene if scene in live.CLOCK_SCENES else "classic", "extra": extra,
+                "react": bool(options.get("react", previous.get("react", True)))}
 
     @_friendly
-    def live_preview(self, kind: str) -> dict:
+    def characters(self) -> list[dict]:
+        """The characters the fox screens can use, with thumbnails; the user's mascot last when there is one."""
+        return characters.catalog(self._live.gamer_mascot())
+
+    @_friendly
+    def set_weather_look(self, options: dict) -> dict:
+        """How the weather screen looks: character, layout, unit and whether the character reacts."""
+        previous = {**weather.DEFAULT_LOOK, **(self._library.settings.get("weatherLook") or {})}
+        merged = {**previous, **(options or {})}
+        clean = {"character": characters.clean(merged.get("character")),
+                 "layout": merged.get("layout") if merged.get("layout") in weather.LAYOUTS else "scene",
+                 "unit": "F" if merged.get("unit") == "F" else "C", "react": bool(merged.get("react", True))}
+        self._remember("weatherLook", clean)
+        self._live.sent_key = None  # the weather screen, if up, is drawn again with the new look
+        return clean
+
+    @_friendly
+    def live_preview(self, kind: str, options: dict | None = None) -> dict:
         if kind not in ("foxclock", "weather", "gamer"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
-        _, preview = self._live.render(kind)
+        clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
+        _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
         return preview
 
     @_friendly
@@ -803,7 +829,9 @@ class Api:
             raise UserError("Já tem um envio em andamento")
         try:
             clock = self._library.settings.get("clock") or {}
-            frames, durations = live.fox_timer_frames(total, modes.parse_hex(clock.get("color"), (255, 122, 26)))
+            name = characters.clean(clock.get("character"))
+            frames, durations = live.fox_timer_frames(total, modes.parse_hex(clock.get("color"), (255, 122, 26)),
+                                                      name, self._live.gamer_mascot() if name == "mascot" else None)
             gif, _ = live.encode(frames, durations, tuple(self._library.panel), self._gamma())
 
             def progress(done: int, total_: int) -> None:

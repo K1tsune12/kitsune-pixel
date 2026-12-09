@@ -277,3 +277,58 @@ def test_fox_clock_date_order_follows_the_language():
     day_first, _ = live.fox_clock_frames(when, date=True)
     month_first, _ = live.fox_clock_frames(when, date=True, month_first=True)
     assert day_first[0].tobytes() != month_first[0].tobytes()
+
+
+# ---------- characters, weather details and the fox screens' options ----------
+
+FULL = {
+    "current": {"temperature_2m": 30.4, "apparent_temperature": 33.2, "relative_humidity_2m": 58, "weather_code": 0,
+                "is_day": 1, "wind_speed_10m": 11.6},
+    "daily": {"time": ["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"], "weather_code": [0, 61, 3, 95],
+              "temperature_2m_max": [32.1, 27, 25, 24], "temperature_2m_min": [21.4, 19, 18, 17],
+              "precipitation_probability_max": [10, 80, 30, 90], "sunrise": ["2026-12-09T05:21"] * 4,
+              "sunset": ["2026-12-09T18:49"] * 4, "uv_index_max": [9.3, 4, 5, 2]},
+}
+
+
+def test_weather_brings_the_day_and_the_next_three():
+    data = weather.current(0, 0, fake_fetch({"https://api.open-meteo.com": FULL}))
+    assert (data["temp"], data["feels"], data["humidity"], data["wind"]) == (30, 33, 58, 12)
+    assert (data["high"], data["low"], data["rain"], data["uv"]) == (32, 21, 10, 9.3)
+    assert (data["sunrise"], data["sunset"]) == ("05:21", "18:49")
+    assert [d["kind"] for d in data["days"]] == ["rain", "cloudy", "storm"]
+    bare = weather.current(0, 0, fake_fetch({"https://api.open-meteo.com": CURRENT}))
+    assert "days" not in bare and bare["feels"] == bare["temp"]
+
+
+def test_every_character_draws_and_reacts():
+    from app import characters
+    for name in characters.ORDER:
+        open_eyes = characters.sprite(name).tobytes()
+        assert characters.sprite(name, blink=True).tobytes() != open_eyes
+        assert len(characters.CHARACTERS[name]["art"]) == 16
+        assert all(len(row) == 16 for row in characters.CHARACTERS[name]["art"])
+    assert characters.clean("gengar") == "fox"
+    hot = characters.reaction({"temp": 33, "feels": 35, "kind": "clear"}, 14)
+    assert hot["glasses"] and hot["sweat"] and not hot["beanie"]
+    cold = characters.reaction({"temp": 3, "kind": "snow"}, 14)
+    assert cold["beanie"] and cold["scarf"]
+    assert characters.reaction({"temp": 20, "kind": "rain"}, 2)["sleep"]
+    assert len(characters.catalog()) == len(characters.ORDER)
+
+
+def test_fox_screens_options_all_render():
+    data = weather.current(0, 0, fake_fetch({"https://api.open-meteo.com": FULL}))
+    when = dt.datetime(2026, 12, 9, 12, 0)
+    for scene in live.CLOCK_SCENES:
+        for extra in live.CLOCK_EXTRAS:
+            frames, durations = live.fox_clock_frames(when, scene=scene, extra=extra, character="frog",
+                                                      weather_data=data)
+            assert sum(durations) == 4000 and frames[0].getbbox()
+    for layout in weather.LAYOUTS:
+        for unit in ("C", "F"):
+            frames, durations = live.fox_weather_frames(data, {"layout": layout, "unit": unit, "character": "cat"})
+            assert len(frames) == len(durations) and frames[0].getbbox()
+    info, _ = live.fox_weather_frames(data, {"layout": "info"})
+    plain, _ = live.fox_weather_frames(data, {"layout": "fox"})
+    assert len(info) > len(plain)  # the info layout adds pages
