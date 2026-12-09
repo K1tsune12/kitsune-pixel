@@ -449,3 +449,17 @@ def test_the_fox_face_takes_every_mood_and_weather():
             for name in ("fox", "arctic", "violet"):
                 frames, _ = pet.frames({"character": name, "look": "face"}, state)
                 assert len(frames) == pet.FRAMES and frames[0].getbbox()
+
+
+def test_models_gallery_builds_every_model():
+    import io
+    from PIL import Image
+    from app import models
+    catalog = models.catalog()
+    assert len({m["id"] for m in catalog}) == len(catalog) >= 20
+    for m in catalog:
+        preview = models.preview(m["id"])
+        assert preview["width"] == 32 and 1 <= len(preview["frames"]) <= 32
+        assert len(preview["frames"]) == len(preview["durations"])
+        gif = Image.open(io.BytesIO(models.gif(m["id"])))
+        assert gif.n_frames >= 1

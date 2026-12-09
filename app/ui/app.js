@@ -1133,6 +1133,65 @@
 
   function bindLibrary() {
     $("#search").addEventListener("input", renderLibrary);
+    // ---------- the Models gallery ----------
+    let modelsTimer = null;
+    async function openModels() {
+      $("#modelsModal").hidden = false;
+      const body = $("#modelsBody");
+      if (body.dataset.loading) return;  // opened again while it loads: the first call fills it
+      if (!body.dataset.ready) {
+        body.dataset.loading = "1";
+        const list = await call("models");
+        delete body.dataset.loading;
+        if (!list) { $("#modelsModal").hidden = true; return; }
+        const groups = [["fox", "Raposinha"], ["scene", "Cenas"]];
+        body.innerHTML = groups.map(([g, title]) => `<h4>${title}</h4><div class="models-grid">${
+          list.filter((m) => m.group === g).map((m) => `<button type="button" class="model-card" data-id="${m.id}" title="${m.name}"><canvas width="32" height="32"></canvas><span>${m.name}</span></button>`).join("")
+        }</div>`).join("");
+        body._models = list.map((m) => {
+          const card = body.querySelector(`[data-id="${m.id}"]`);
+          const ctx = card.querySelector("canvas").getContext("2d");
+          const frames = m.preview.frames.map((b64) => {
+            const raw = atob(b64), data = ctx.createImageData(32, 32);
+            for (let i = 0, j = 0; i < raw.length; i += 3, j += 4) {
+              data.data[j] = raw.charCodeAt(i); data.data[j + 1] = raw.charCodeAt(i + 1); data.data[j + 2] = raw.charCodeAt(i + 2); data.data[j + 3] = 255;
+            }
+            return data;
+          });
+          return { ctx, frames, durations: m.preview.durations, index: 0, next: 0 };
+        });
+        body.addEventListener("click", async (e) => {
+          const card = e.target.closest(".model-card");
+          if (!card) return;
+          const item = await call("add_model", card.dataset.id);
+          if (item) {
+            card.classList.add("added");
+            S.items = [item].concat(S.items);
+            afterImport(item, 1);
+          }
+        });
+        body.dataset.ready = "1";
+      }
+      const tick = () => {
+        const now = performance.now();
+        for (const m of body._models || []) {
+          if (now >= m.next) {
+            m.ctx.putImageData(m.frames[m.index], 0, 0);
+            m.next = now + (m.durations[m.index] || 100);
+            m.index = (m.index + 1) % m.frames.length;
+          }
+        }
+        modelsTimer = requestAnimationFrame(tick);
+      };
+      cancelAnimationFrame(modelsTimer);
+      tick();
+    }
+    const closeModels = () => { $("#modelsModal").hidden = true; cancelAnimationFrame(modelsTimer); };
+    $("#modelsBtn").addEventListener("click", openModels);
+    $("#modelsClose").addEventListener("click", closeModels);
+    $("#modelsModal").addEventListener("click", (e) => { if (e.target.id === "modelsModal") closeModels(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modelsModal").hidden) closeModels(); });
+
     $("#importBtn").addEventListener("click", async () => {
       const items = await call("import_files");
       if (items && items.length) {

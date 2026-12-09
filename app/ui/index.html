@@ -122,7 +122,10 @@
           <h2>Biblioteca</h2>
           <small id="libraryCount">0 GIFs</small>
         </div>
-        <button class="btn btn-accent" id="importBtn" type="button"><svg class="icon"><use href="#i-import"/></svg>Importar</button>
+        <div class="library-actions">
+          <button class="btn" id="modelsBtn" type="button" title="Animações prontas para pôr na biblioteca"><svg class="icon"><use href="#i-sparkle"/></svg>Modelos</button>
+          <button class="btn btn-accent" id="importBtn" type="button"><svg class="icon"><use href="#i-import"/></svg>Importar</button>
+        </div>
       </div>
       <label class="search">
         <svg class="icon"><use href="#i-search"/></svg>
@@ -965,6 +968,17 @@
     </div>
   </section>
 </aside>
+
+<!-- models gallery -->
+<div class="modal" id="modelsModal" hidden>
+  <div class="modal-card models-card">
+    <div class="models-head">
+      <div><h3>Modelos</h3><small>Clique para pôr na biblioteca. Dá para editar e mandar para a tela como qualquer GIF.</small></div>
+      <button class="icon-btn" id="modelsClose" type="button" title="Fechar"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="models-body" id="modelsBody"><p class="hint center">Desenhando os modelos...</p></div>
+  </div>
+</div>
 
 <!-- confirm dialog -->
 <div class="modal" id="modal" hidden>

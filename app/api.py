@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, desktop, gamer, live, modes, pet, samples, scheduler, weather
+from . import characters, convert, desktop, gamer, live, models, modes, pet, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -240,6 +240,20 @@ class Api:
         if errors:
             self._emit("toast", {"kind": "error", "text": " · ".join(errors)})
         return imported
+
+    @_friendly
+    def models(self) -> list[dict]:
+        """The Models gallery: every ready-made animation with a little preview."""
+        return [{**m, "preview": models.preview(m["id"])} for m in models.catalog()]
+
+    @_friendly
+    def add_model(self, model_id: str) -> dict:
+        """Puts a ready-made animation in the library, as a GIF named after it."""
+        try:
+            data = models.gif(model_id)
+        except KeyError:
+            raise UserError("Modelo desconhecido") from None
+        return self._item_summary(self._library.import_bytes(f"{models.name_of(model_id)}.gif", data))
 
     @_friendly
     def import_data(self, filename: str, data_base64: str) -> dict:
