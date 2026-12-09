@@ -382,6 +382,7 @@ S = [
     ("Clássico", "Classic", "Clásico"),
     ("Céu", "Sky", "Cielo"),
     ("Espiando", "Peeking", "Asomándose"),
+    ("Completo", "Full", "Completo"),
     ("Data", "Date", "Fecha"),
     ("Nada", "Nothing", "Nada"),
     ("Paisagem", "Landscape", "Paisaje"),

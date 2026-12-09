@@ -519,7 +519,7 @@
 
   // ---------- characters of the fox screens ----------
 
-  const CLOCK_SCENES = [["classic", "Clássico"], ["sky", "Céu"], ["peek", "Espiando"]];
+  const CLOCK_SCENES = [["classic", "Clássico"], ["sky", "Céu"], ["peek", "Espiando"], ["full", "Completo"]];
   const CLOCK_EXTRAS = [["date", "Data"], ["temp", "Temperatura"], ["none", "Nada"]];
   const WEATHER_LAYOUTS = [["scene", "Paisagem"], ["fox", "Raposa"], ["info", "Painel"]];
 

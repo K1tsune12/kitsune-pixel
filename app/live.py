@@ -286,9 +286,10 @@ def _bolt(img, x, y) -> None:
 
 
 def _sky_window(img, x0, y0, size, hour, kind, step, sunrise, sunset) -> None:
-    """A size x size window of sky: the sun or the moon on its arc for the hour, plus the weather if known."""
-    top, bottom = _sky_colors(hour, kind, sunrise, sunset)
-    _gradient(img, x0, y0, x0 + size, y0 + size, top, bottom)
+    """
+    A size x size corner of sky: the sun or the moon on its arc for the hour, plus the weather if known. No background
+    color: on the LEDs a lit sky looked muddy next to the character, so only the sky's things are drawn.
+    """
     day = sunrise <= hour < sunset
     if not day and kind in (None, "clear", "partly"):
         _stars(img, step, x0, x0 + size, y0 + size - 3)
@@ -304,9 +305,9 @@ def _sky_window(img, x0, y0, size, hour, kind, step, sunrise, sunset) -> None:
         else:
             _moon_disk(img, px, py)
     if kind in ("partly", "cloudy", "rain", "storm", "snow", "fog"):
-        light = (200, 205, 220) if day else (90, 95, 115)
+        light = (200, 205, 220) if day else (130, 135, 155)
         if kind == "storm":
-            light = (95, 95, 115)
+            light = (125, 125, 145)
         drift = step % 4
         _puff(img, x0 + 1 + drift, y0 + 3, light, _dim(light, 0.6), wide=False)
         if kind != "partly":
@@ -344,19 +345,95 @@ def _small_temp_width(label: str) -> int:
 
 # ---------- fox clock ----------
 
-CLOCK_SCENES = ("classic", "sky", "peek")
+CLOCK_SCENES = ("classic", "sky", "peek", "full")
 CLOCK_EXTRAS = ("date", "temp", "none")
+
+LETTERS = {  # 3x5, for the day of the week
+    "A": ["010", "101", "111", "101", "101"], "B": ["110", "101", "110", "101", "110"],
+    "D": ["110", "101", "101", "101", "110"], "E": ["111", "100", "110", "100", "111"],
+    "F": ["111", "100", "110", "100", "100"], "G": ["011", "100", "101", "101", "011"],
+    "H": ["101", "101", "111", "101", "101"], "I": ["111", "010", "010", "010", "111"],
+    "J": ["001", "001", "001", "101", "010"], "L": ["100", "100", "100", "100", "111"],
+    "M": ["101", "111", "111", "101", "101"], "N": ["110", "101", "101", "101", "101"],
+    "O": ["010", "101", "101", "101", "010"], "Q": ["010", "101", "101", "111", "011"],
+    "R": ["110", "101", "110", "101", "101"], "S": ["011", "100", "010", "001", "110"],
+    "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"],
+    "V": ["101", "101", "101", "101", "010"], "W": ["101", "101", "111", "111", "101"],
+    "X": ["101", "101", "010", "101", "101"],
+}
+WEEKDAYS = {  # Monday first, like datetime.weekday()
+    "pt": ("SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM"),
+    "en": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+    "es": ("LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"),
+}
+SMALL_PERCENT = ["101", "001", "010", "100", "101"]
+NARROW_SLASH = ["01", "01", "01", "10", "10"]
+SMALL_DROP = ["010", "010", "111", "111", "010"]
+
+
+def _mini_weather(img, kind: str | None, is_day: bool, step: int) -> None:
+    """The weather in the top right corner (x 16-31, rows 0-9), right above the temperature."""
+    kind = kind or "clear"
+    sway = 1 if step % 4 in (1, 2) else 0
+    if kind == "clear":
+        if is_day:
+            _sun_disk(img, 24, 4, step, 2)
+        else:
+            _moon_disk(img, 24, 4)
+            for i, (sx, sy) in enumerate(((18, 1), (29, 7), (19, 8))):
+                _put(img, sx, sy, _dim((210, 210, 255), 1.0 if (i + step) % 3 == 0 else 0.4))
+        return
+    light = (205, 210, 225) if is_day else (130, 135, 155)
+    if kind == "partly":
+        if is_day:
+            _sun_disk(img, 27, 3, step, 2)
+        else:
+            _moon_disk(img, 27, 3)
+        _puff(img, 18 + sway, 4, light, _dim(light, 0.6), wide=False)
+        return
+    if kind == "fog":
+        for row, y in enumerate((2, 5, 8)):
+            for x in range(16, 32):
+                if (x + step + row * 2) % 6 < 4:
+                    _put(img, x, y, (150, 155, 170))
+        return
+    if kind == "storm":
+        light = (125, 125, 145)
+    elif kind in ("rain", "snow"):
+        light = (175, 180, 200) if is_day else (130, 135, 155)
+    _puff(img, 19 + sway, 2, light, _dim(light, 0.6))
+    if kind == "cloudy":
+        return
+    if kind == "snow":
+        for i, x in enumerate((18, 22, 26, 30)):
+            _put(img, x - (step + i) % 2, 7 + (step + i) % 3, (235, 240, 255))
+        return
+    for i, x in enumerate((18, 21, 24, 27, 30)):
+        y = 6 + (step + i * 2) % 4
+        _put(img, x, y, (110, 170, 255))
+    if kind == "storm" and step % 4 in (1, 2):
+        _bolt(img, 22, 5)
+
+
+def _corner_text(img, rows_list, color) -> None:
+    """Glyphs side by side, centered in the right half (x 16-31) on rows 10-14."""
+    width = sum(len(g[0]) for g in rows_list) + len(rows_list) - 1
+    x = 16 + (16 - width) // 2
+    for g in rows_list:
+        _glyph(img, g, x, 10, color)
+        x += len(g[0]) + 1
 
 
 def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
                      month_first: bool = False, character: str = "fox", scene: str = "classic",
                      extra: str | None = None, react: bool = True, weather_data: dict | None = None,
-                     unit: str = "C", mascot=None) -> tuple[list[Image.Image], list[int]]:
+                     unit: str = "C", mascot=None, lang: str = "pt") -> tuple[list[Image.Image], list[int]]:
     """
     The character with the time. Scenes: classic (character over the time), sky (character beside a little window
-    of sky where the sun and the moon cross for the hour, with the weather in it) and peek (the time on top and the
-    character peeking up from the bottom). With react on, it sleeps late at night, throws a party on the full hour
-    and dresses for the weather.
+    of sky where the sun and the moon cross for the hour, with the weather in it), peek (the time on top and the
+    character peeking up from the bottom) and full (character, weather icon and temperature, the time, and the day of
+    the week with the date). With react on, it sleeps late at night, throws a party on the full hour and dresses for
+    the weather.
     """
     hours = now.hour if hour24 else (now.hour % 12 or 12)
     digits = f"{hours:02d}{now.minute:02d}"
@@ -387,7 +464,34 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
         img = _canvas()
         colon = step % 2 == 0
         blink = step == 6
-        if scene == "peek":
+        if scene == "full":
+            characters.draw(img, character, 0, 0, step, flags, mascot, blink=blink)
+            if party:
+                characters.sparkles(img, 0, 1, step)
+            if weather_data:
+                _mini_weather(img, kind, is_day, step)
+                rain = weather_data.get("rain")
+                if step >= 4 and rain is not None and rain >= 30:  # half the loop: the chance of rain
+                    value = str(min(99, int(rain)))
+                    _corner_text(img, [SMALL_DROP] + [SMALL[d] for d in value] + [SMALL_PERCENT], (120, 180, 255))
+                else:
+                    tc = _temp_color(int(weather_data.get("temp", 0)))
+                    w = _small_temp_width(temp)
+                    _small_temp(img, temp, 16 + (16 - w) // 2 + 1, 10, tc)
+            _time_digits(img, digits, 17 if extra != "none" else 21, color, colon)
+            if extra != "none":
+                # "QUA 9/12": no leading zeros and a thin slash, so it fits the 32 columns with a margin
+                day = WEEKDAYS.get(lang, WEEKDAYS["pt"])[now.weekday()]
+                first, second = (now.month, now.day) if month_first else (now.day, now.month)
+                parts = [SMALL[d] for d in str(first)] + [NARROW_SLASH] + [SMALL[d] for d in str(second)]
+                width = 11 + 3 + sum(len(g[0]) for g in parts) + len(parts) - 1
+                x = (BASE - width) // 2 + (1 if width < BASE - 1 else 0)
+                _text(img, day, LETTERS, x, 26, _blend(color, (255, 255, 255), 0.45))
+                x += 14
+                for g in parts:
+                    _glyph(img, g, x, 26, soft)
+                    x += len(g[0]) + 1
+        elif scene == "peek":
             _time_digits(img, digits, 2, color, colon)
             bottom(img, 11)
             characters.draw(img, character, 8, 17, step, flags, mascot, blink=blink)

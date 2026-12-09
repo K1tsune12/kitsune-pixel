@@ -354,6 +354,7 @@ class LiveScheduler:
                 self._today(), modes.parse_hex(clock.get("color"), (255, 122, 26)),
                 bool(clock.get("hour24", True)), bool(clock.get("date", True)),
                 month_first=settings.get("language") == "en", character=name,
+                lang=settings.get("language") if settings.get("language") in ("en", "es") else "pt",
                 scene=clock.get("scene", "classic"), extra=clock.get("extra"), react=bool(clock.get("react", True)),
                 weather_data=self.clock_weather(clock), unit=self._weather_look()["unit"],
                 mascot=self.gamer_mascot() if name == "mascot" else None)
