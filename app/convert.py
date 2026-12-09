@@ -434,14 +434,16 @@ def _led_palette(frames: list[Image.Image], gamma: float) -> list[Image.Image]:
     return out
 
 
-def _encode(frames: list[Image.Image], durations: list[int], colors, gamma: float = 1.0
+def _encode(frames: list[Image.Image], durations: list[int], colors, gamma: float = 1.0, steady: bool = False
             ) -> tuple[bytes, list[Image.Image], int]:
     """
     Palette-reduces and writes the GIF the way the device needs it (equal color tables, no optimization).
     Returns the GIF with the LED correction, and the reduced frames without it (what the panel will look like).
+    steady: one palette for every frame, so what does not move keeps its color (the app's own drawings: with a
+    palette per frame, a dark pixel could turn black on some frames and blink when rain took the colors).
     """
     if colors == "auto":
-        colors, reduced = _auto_colors(frames, max_color_error=4.0)
+        colors, reduced = _auto_colors(frames, max_color_error=4.0, kinds=(True,) if steady else (False, True))
     else:
         reduced = _reduce(frames, colors, True)
     return GifModule._save_gif(_led_palette(reduced, gamma), durations, colors), reduced, colors
@@ -472,7 +474,8 @@ def _lab_difference(a: Image.Image, b: Image.Image) -> float:
     return math.sqrt((lightness * 100 / 255) ** 2 + green_red ** 2 + blue_yellow ** 2)
 
 
-def _auto_colors(frames: list[Image.Image], max_color_error: float) -> tuple[int, list[Image.Image]]:
+def _auto_colors(frames: list[Image.Image], max_color_error: float, kinds=(False, True)
+                 ) -> tuple[int, list[Image.Image]]:
     """
     The same choice as idotmatrix's automatic colors (the smallest GIF whose color error, against 256 colors per
     frame, is within the limit, per frame or shared palette), found with far less work: the 256-color reference is
@@ -503,7 +506,7 @@ def _auto_colors(frames: list[Image.Image], max_color_error: float) -> tuple[int
 
     steps = sorted(AUTO_COLOR_STEPS)  # fewest colors first
     winners = []
-    for shared in (False, True):
+    for shared in kinds:
         lo, hi, found = 0, len(steps) - 1, None
         while lo <= hi:
             mid = (lo + hi) // 2

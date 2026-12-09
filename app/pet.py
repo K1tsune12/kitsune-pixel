@@ -568,18 +568,25 @@ def _st_headband(img, hy) -> None:
         _put(img, x, hy + y, (235, 60, 70))
 
 
+def _st_umbrella_shaft(img) -> None:
+    """The shaft, drawn before the fox: it rises from behind its head, between the ears."""
+    for y in range(3, 16):
+        for x in (8, 9):
+            _put(img, x, y, (170, 170, 185) if x == 8 else (130, 130, 145))
+
+
 def _st_umbrella(img, color=(255, 90, 120)) -> None:
+    """The canopy, centered over the head (columns 0-17, mirrored), and the puddle the fox stands in."""
     light = bigpet._mix(color, (255, 255, 255), 0.35)
-    for y, (a, b) in {0: (5, 13), 1: (2, 16), 2: (0, 18)}.items():
+    for y, (a, b) in {0: (4, 13), 1: (1, 16), 2: (0, 17)}.items():
         for x in range(a, b + 1):
-            _put(img, x, y, light if (x // 4) % 2 else color)
-    for x in range(0, 19):
-        if x % 4 != 1:
+            _put(img, x, y, light if (min(x, 17 - x) // 3) % 2 else color)
+    for x in range(0, 18):
+        if min(x, 17 - x) % 3 != 1:
             _put(img, x, 3, color)
-    for y in range(3, 15):
-        _put(img, 19, y, (170, 170, 185))
-    _put(img, 18, 15, (170, 170, 185))
-    for x in range(1, 27):  # the puddle it stands in
+    _put(img, 8, 0, (230, 230, 240))
+    _put(img, 9, 0, (230, 230, 240))
+    for x in range(1, 27):
         _put(img, x, 31, (70, 110, 190) if x % 5 else (120, 170, 240))
 
 
@@ -731,6 +738,10 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             eyes = "happy"
         if step in BLINK and eyes in ("open", "half", "wide"):
             eyes = "blink"
+        if kind == "storm" and step in (5, 6) and eyes not in ("sleep",):
+            eyes = "blink"  # it shuts its eyes while the lightning shows
+        if stand and umbrella:
+            _st_umbrella_shaft(img)
         if name == characters.MASCOT and mascot is not None:
             _mascot(img, mascot, look, breath)
             hx, hy = 4, (8 if look == "face" else 0) + breath

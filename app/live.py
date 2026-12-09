@@ -747,7 +747,7 @@ def encode(frames: list[Image.Image], durations: list[int], panel: tuple[int, in
            ) -> tuple[bytes, dict]:
     """The GIF for the device and a preview the UI can draw (same shape as Rendered.to_preview)."""
     frames = scale_frames(frames, panel)
-    gif, reduced, colors = convert._encode(frames, durations, "auto", gamma)
+    gif, reduced, colors = convert._encode(frames, durations, "auto", gamma, steady=True)
     preview = {
         "width": frames[0].width,
         "height": frames[0].height,
