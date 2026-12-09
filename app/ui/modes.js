@@ -942,7 +942,7 @@
   // ---------- the routine editor ----------
 
   const toMinutes = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + m; };
-  const TIMES = Array.from({ length: 49 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+  const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
   function moodAt(rules, day, minute) {
     let found = null;
@@ -975,9 +975,9 @@
     box.innerHTML = rules.map((r, i) => `<div class="rule-card" style="--rule:${MOOD_COLORS[r.mood]}" data-i="${i}">
         <div class="rule-days">${dayLetters().map((d, j) => `<button type="button" class="${r.days[j] ? "on" : ""}" data-day="${j}" title="${DAY_NAMES[j]}">${d}</button>`).join("")}</div>
         <div class="rule-line">
-          <select class="rule-from">${TIMES.slice(0, 48).map((t) => `<option ${t === r.from ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select class="rule-from">${TIMES.map((t) => `<option ${t === r.from ? "selected" : ""}>${t}</option>`).join("")}</select>
           <span>até</span>
-          <select class="rule-to">${TIMES.slice(1).map((t) => `<option ${t === r.to ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select class="rule-to">${[...TIMES.slice(1, 48), "00:00"].map((t) => `<option ${t === r.to ? "selected" : ""}>${t}</option>`).join("")}</select>
           <select class="rule-mood">${PET_MOODS.map(([v, e, n]) => `<option value="${v}" ${v === r.mood ? "selected" : ""}>${e} ${n}</option>`).join("")}</select>
           <button type="button" class="rule-del" title="Apagar momento"><svg class="icon"><use href="#i-trash"/></svg></button>
         </div>

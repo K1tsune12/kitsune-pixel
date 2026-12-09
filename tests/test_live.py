@@ -384,7 +384,9 @@ def test_pet_routine_picks_the_mood_by_weekday_and_hour():
         {"days": [0, 0, 0, 0, 0, 0, 0], "from": "00:00", "to": "24:00", "mood": "sad"},  # no day: dropped
         {"days": [1, 1, 1, 1, 1, 1, 1], "from": "99:00", "to": "x", "mood": "nope"},  # cleaned to all day, happy
     ])
-    assert len(rules) == 4 and rules[-1] == {"days": [1] * 7, "from": "00:00", "to": "24:00", "mood": "happy"}
+    assert len(rules) == 4 and rules[-1] == {"days": [1] * 7, "from": "00:00", "to": "00:00", "mood": "happy"}
+    assert rules[1]["to"] == "00:00"  # 24:00 is written as a clock does
+    assert pet.routine_mood(rules[-1:], dt.datetime(2026, 12, 9, 13, 0)) == "happy"  # 00:00 to 00:00: all day
     rules = rules[:3]
     wednesday = dt.datetime(2026, 12, 9, 15, 30)
     assert pet.routine_mood(rules, wednesday) == "work"

@@ -31,7 +31,7 @@ MAX_RULES = 16
 DEFAULT_ROUTINE = [
     {"days": [1, 1, 1, 1, 1, 0, 0], "from": "08:00", "to": "10:00", "mood": "coffee"},
     {"days": [1, 1, 1, 1, 1, 0, 0], "from": "10:00", "to": "22:00", "mood": "work"},
-    {"days": [0, 0, 0, 0, 0, 1, 1], "from": "10:00", "to": "24:00", "mood": "gaming"},
+    {"days": [0, 0, 0, 0, 0, 1, 1], "from": "10:00", "to": "00:00", "mood": "gaming"},
     {"days": [1, 1, 1, 1, 1, 1, 1], "from": "00:00", "to": "07:00", "mood": "sleep"},
 ]
 DEFAULT = {"character": "fox", "look": "body", "source": "auto", "period": "now", "weather": "now", "mood": "happy",
@@ -63,6 +63,7 @@ def _minutes(value, default: int) -> int:
 
 
 def _hhmm(minutes: int) -> str:
+    minutes %= 24 * 60  # the end of the day is written 00:00, like a clock does
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
@@ -127,7 +128,8 @@ WEATHER_MOOD = {"clear": "happy", "partly": "happy", "cloudy": "calm", "fog": "c
 
 def routine_mood(rules: list[dict], now: dt.datetime) -> str | None:
     """The mood of the last rule that covers this moment, or None. A rule that ends before it starts (22:00 to
-    06:00) runs past midnight, into the next day."""
+    06:00, or 10:00 to 00:00) runs up to or past midnight; one that starts and ends at the same time takes the whole
+    day."""
     minute, day = now.hour * 60 + now.minute, now.weekday()
     found = None
     for rule in rules:
