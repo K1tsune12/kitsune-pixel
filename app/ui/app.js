@@ -981,11 +981,12 @@
   }
 
   function addToPlaylist(id) {
-    if (!id) return;
+    if (!id) return false;
     const index = S.playlist.findIndex((entry) => !entry);
-    if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um item para abrir espaço."); return; }
+    if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um item para abrir espaço."); return false; }
     setSlot(index, { item: id, time: 10 });
     toast("ok", `Adicionado ao slot ${index + 1}`);
+    return true;
   }
 
   /** Puts the clock or the weather in a playlist position (the first free one without an index). */
@@ -1559,7 +1560,7 @@
     loadPreviews();
     if (S.items.length) select(S.items[0].id);
     window.KPCore = {
-      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected, refreshRenders, addLive,
+      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected, refreshRenders, addLive, addToPlaylist,
       async addItem() {
         S.items = await call("list_items");
         renderLibrary();

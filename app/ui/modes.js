@@ -561,7 +561,8 @@
     try {
       const item = await core().call("save_animation", name, frames.map(b64), durations, w, h);
       await core().addItem(item);
-      core().toast("ok", `${item.name} está na biblioteca. Arraste para a playlist.`, 6000);
+      // straight into the first free playlist slot; with a full playlist it waits in the library
+      if (!core().addToPlaylist(item.id)) core().toast("info", `${item.name} ficou na biblioteca. Tire um item da playlist para pôr ele.`, 6000);
     } catch (_) { /* toast shown */ }
   }
 
