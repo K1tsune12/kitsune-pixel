@@ -8,7 +8,6 @@ The user's own mascot (made on the gamer page) can stand in too; it has no known
 from __future__ import annotations
 
 import base64
-import colorsys
 import math
 import random
 import re
@@ -168,38 +167,43 @@ def clean(value) -> str:
     return value if value in CHARACTERS or value == MASCOT or GENERATED.match(value) else "fox"
 
 
-# ---------- generated pets: a whole original creature from one number ----------
+# ---------- generated pets: a real animal (species, coat and name) from one number ----------
 
-SYLLABLES = ("mo", "pi", "ku", "ta", "nu", "bo", "li", "zu", "ki", "ro", "fu", "mi", "ya", "po", "chi", "ra", "lu",
-             "pa", "to", "ne", "ko", "be", "ji", "da")
-EARS = ("pointy", "round", "long", "horns", "antenna", "tufts", "none")
-MUZZLES = ("muzzle", "cheeks", "belly", "plain")
-PATTERNS = ("stripes", "spots", "star", "mask", "none")
-MOUTHS = ("nose", "cat", "beak", "fangs", "smile")
-
-
-def _hsv(h, s, v):
-    return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h % 1.0, max(0, min(1, s)), max(0, min(1, v))))
+# the 16x16 look of each species: ears, muzzle, head pattern, mouth
+SMALL = {"fox": ("pointy", "muzzle", "none", "nose"), "fennec": ("pointy", "muzzle", "none", "nose"),
+         "cat": ("pointy", "cheeks", "none", "cat"), "dog": ("round", "muzzle", "none", "nose"),
+         "shiba": ("pointy", "muzzle", "none", "nose"), "husky": ("pointy", "muzzle", "mask", "nose"),
+         "bunny": ("long", "plain", "none", "cat"), "lop": ("round", "plain", "none", "cat"),
+         "bear": ("round", "muzzle", "none", "nose"), "panda": ("round", "muzzle", "mask", "nose"),
+         "redpanda": ("round", "cheeks", "mask", "nose"), "raccoon": ("round", "muzzle", "mask", "nose"),
+         "hamster": ("round", "cheeks", "none", "cat"), "mouse": ("round", "plain", "none", "cat"),
+         "koala": ("round", "plain", "none", "nose"), "pig": ("pointy", "plain", "none", "snout"),
+         "cow": ("horns", "muzzle", "spots", "snout"), "lion": ("round", "muzzle", "none", "nose"),
+         "tiger": ("round", "cheeks", "stripes", "cat"), "monkey": ("round", "muzzle", "none", "nose"),
+         "squirrel": ("tufts", "muzzle", "none", "cat"), "deer": ("horns", "muzzle", "none", "nose"),
+         "sheep": ("round", "plain", "none", "nose"), "owl": ("tufts", "plain", "none", "beak"),
+         "penguin": ("none", "belly", "none", "beak"), "frog": ("none", "belly", "none", "smile")}
 
 
 def generate(seed: int) -> dict:
     """
-    A creature drawn from a seed: head shape, ears, muzzle, pattern, cheeks, mouth and colors are picked by a
-    random generator seeded with it, so the same number always gives the same pet. The eyes sit where the other
-    characters have them (rows 7-8, columns 3-4 and 11-12), so hats, glasses and the moods fit it too.
+    A real animal from a seed: bigpet picks the species, the coat and the name, and this draws its 16x16 face for
+    the clock, the weather and the pickers (the pet screen draws the big one). The same number always gives the
+    same animal. The eyes sit where the other characters have them (rows 7-8, columns 3-4 and 11-12), so hats,
+    glasses and the moods fit it too.
     """
+    from . import bigpet
+    animal = bigpet.animal(seed)
+    pal = animal["palette"]
+    ears, muzzle, pattern, mouth = SMALL.get(animal["species"], SMALL["fox"])
+    if pal.get("marks") in ("stripes", "spots"):
+        pattern = pal["marks"]
+    colors = {"O": pal["O"], "D": pal.get("M1", pal["N"]), "W": pal["L"] if muzzle == "muzzle" else pal["W"],
+              "P": pal["C"] if ears != "horns" else pal["P"], "K": pal["K"], "Y": pal["Y"], "H": (255, 255, 255),
+              "E": pal["E"]}
     rnd = random.Random(int(seed))
-    hue = rnd.random()
-    body = _hsv(hue, rnd.uniform(0.45, 0.85), rnd.uniform(0.78, 0.98))
-    dark = _hsv(hue + rnd.uniform(-0.04, 0.04), 0.75, 0.45)
-    light = _hsv(hue + rnd.uniform(-0.05, 0.05), rnd.uniform(0.05, 0.22), 1.0)
-    accent = _hsv(rnd.choice((0.95, 0.9, hue + 0.5, 0.12)), 0.55, 1.0)
-    colors = {"O": body, "D": dark, "W": light, "P": accent, "K": (22, 14, 28), "Y": (255, 190, 60),
-              "H": (255, 255, 255)}
     grid = [["."] * 16 for _ in range(16)]
-    cy = rnd.choice((9.0, 9.5))
-    rx = rnd.choice((6.6, 7.0, 7.5))
-    ry = rnd.choice((5.2, 5.6, 6.0))
+    cy, rx, ry = 9.0, 7.0, 5.6
     for y in range(16):
         for x in range(16):
             if ((x - 7.5) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
@@ -214,12 +218,11 @@ def generate(seed: int) -> dict:
         if 0 <= x < 16 and 0 <= y < 16:
             grid[y][x] = ch
 
-    ears = rnd.choice(EARS)
     if ears == "pointy":
         for i in range(4):
             for x in range(1, 2 + i):
-                put(x + 1, top - 3 + i, "O")
-                put(14 - x, top - 3 + i, "O")
+                put(x + 1, top - 3 + i, "E")
+                put(14 - x, top - 3 + i, "E")
         for i in (1, 2):
             put(2 + i // 2, top - 3 + i + 1, "P")
             put(13 - i // 2, top - 3 + i + 1, "P")
@@ -228,13 +231,13 @@ def generate(seed: int) -> dict:
             for y in range(top - 3, top + 1):
                 for x in range(cx - 2, cx + 3):
                     if (x - cx) ** 2 + (y - (top - 1)) ** 2 <= 4.5:
-                        put(x, y, "O")
+                        put(x, y, "E")
             put(cx, top - 1, "P")
     elif ears == "long":
         for cx in (4, 11):
             for y in range(max(0, top - 5), top + 1):
-                put(cx, y, "O")
-                put(cx + (1 if cx < 8 else -1), y, "O")
+                put(cx, y, "E")
+                put(cx + (1 if cx < 8 else -1), y, "E")
             for y in range(max(0, top - 4), top):
                 put(cx + (1 if cx < 8 else -1), y, "P")
     elif ears == "horns":
@@ -252,7 +255,6 @@ def generate(seed: int) -> dict:
         for x, y in ((3, top - 1), (2, top - 2), (4, top - 1), (12, top - 1), (13, top - 2), (11, top - 1)):
             put(x, y, "D")
 
-    muzzle = rnd.choice(MUZZLES)
     for y in range(16):
         for x in range(16):
             if grid[y][x] != "O" or y < 9:
@@ -264,7 +266,6 @@ def generate(seed: int) -> dict:
             elif muzzle == "belly" and y >= bottom - 2:
                 grid[y][x] = "W"
 
-    pattern = rnd.choice(PATTERNS)
     if pattern == "stripes":
         for x in (6, 9):
             put(x, top + 1, "D")
@@ -286,10 +287,6 @@ def generate(seed: int) -> dict:
             if grid[9][x] == "O":
                 put(x, 9, "D")
 
-    if rnd.random() < 0.6:  # blush
-        put(2, 10, "P")
-        put(13, 10, "P")
-    mouth = rnd.choice(MOUTHS)
     if mouth == "nose":
         put(7, 10, "K")
         put(8, 10, "K")
@@ -300,6 +297,11 @@ def generate(seed: int) -> dict:
         put(9, 11, "K")
         put(7, 12, "K") if grid[12][7] != "." else None
         put(8, 12, "K") if grid[12][8] != "." else None
+    elif mouth == "snout":
+        for x, y in ((6, 10), (7, 10), (8, 10), (9, 10), (6, 11), (9, 11)):
+            put(x, y, "P")
+        put(7, 11, "K")
+        put(8, 11, "K")
     elif mouth == "beak":
         for x, y in ((7, 10), (8, 10), (7, 11), (8, 11)):
             put(x, y, "Y")
@@ -317,10 +319,9 @@ def generate(seed: int) -> dict:
         for dx in (0, 1):
             for dy in (0, 1):
                 put(x0 + dx, 7 + dy, "K")
-        if rnd.random() < 0.7:
-            put(x0, 7, "H")
-    name = "".join(rnd.choice(SYLLABLES) for _ in range(rnd.choice((2, 2, 3)))).capitalize()
-    return {"name": name, "art": ["".join(row) for row in grid], "colors": colors,
+        put(x0 + 1, 7, "H")
+    return {"name": animal["name"], "species": animal["label"], "art": ["".join(row) for row in grid],
+            "colors": colors,
             "eyes": (7, 3, 11), "skin": "O", "eye": "K", "hat": max(1, top + 1), "neck": min(15, bottom - 1)}
 
 
@@ -406,6 +407,7 @@ def catalog(mascot: Image.Image | None = None, pets: list | None = None) -> list
         art = sprite(name, mascot=mascot)
         picture.paste(art.convert("RGB"), (0, 0), art)
         out.append({"id": name, "name": display_name(name), "generated": bool(GENERATED.match(name)),
+                    "species": spec_of(name).get("species", "") if GENERATED.match(name) else "",
                     "rgb": base64.b64encode(picture.tobytes()).decode("ascii")})
     return out
 

@@ -732,8 +732,15 @@ class Api:
         return characters.catalog(self._live.gamer_mascot(), self._library.settings.get("pets"))
 
     @_friendly
+    def pet_options(self) -> dict:
+        """The pet page's choices as they are (with the default routine when none was saved)."""
+        return pet.clean(self._library.settings.get("pet"))
+
+    @_friendly
     def set_pet(self, options: dict) -> dict:
-        """The pet page's choices: character, what drives it (auto, hour, weather or a mood), background, game."""
+        """The pet page's choices: character, look, what drives the mood (automatic, routine, hour, weather or a
+        mood), the routine's rules, background, and whether it dresses for the weather, plays along with games and
+        has surprises."""
         clean = pet.clean({**pet.clean(self._library.settings.get("pet")), **(options or {})})
         self._remember("pet", clean)
         self._live.sent_key = None

@@ -1,49 +1,114 @@
 """
-The virtual pet screen: only the character, moving and reacting, no text at all.
+The virtual pet screen: only the animal, big and calm, reacting with no text at all.
 
-What it does comes from one of four sources: the time of day (wakes up in the morning, plays in the afternoon, calms
-down in the evening, sleeps late at night), the weather (dresses for it, with the rain or the snow falling around),
-a mood the user picks, or all of them together (automatic). While a game runs it can put on a headset and play
-along, reacting to the FPS and the PC's heat like the gamer screen does.
+It barely moves (a slow breath, a blink, a tail that sways once a loop); what changes is its face and what it holds.
+Its mood comes from one of five sources: the time of day, a weekly routine (days and hours, each with a mood: coffee
+in the morning, work on weekdays, games at the weekend...), the weather, a mood the user picks, or all of it together
+(automatic). On top of any of them it can dress for the real weather, play along while a game runs (a headset and a
+controller, reacting to the FPS and the PC's heat) and have a few surprises (a party on the user's birthday).
 
-Everything is drawn at the real 32x32: the character is 16x16 and moves around the screen.
+The animal is drawn by bigpet on the mold of the approved fox: the whole body sitting, or only the face.
 """
 from __future__ import annotations
 
 import datetime as dt
 import math
 import random
+import re
 
 from PIL import Image
 
-from . import characters, live
+from . import bigpet, characters, live
 
-SOURCES = ("auto", "time", "weather", "mood")
+SOURCES = ("auto", "routine", "time", "weather", "mood")
 PERIODS = ("now", "morning", "afternoon", "evening", "night")
 WEATHERS = ("now", "clear", "hot", "cloudy", "rain", "storm", "snow", "cold")
-MOODS = ("happy", "play", "calm", "sleepy", "sleep", "love", "angry", "sad", "surprised", "party", "gaming")
+MOODS = ("happy", "play", "calm", "sleepy", "sleep", "love", "angry", "sad", "surprised", "party", "gaming", "work",
+         "coffee", "study", "chill", "workout")
+LOOKS = ("body", "face")
 BACKGROUNDS = ("none", "ground", "scene")
-DEFAULT = {"character": "fox", "source": "auto", "period": "now", "weather": "now", "mood": "happy",
-           "background": "none", "game": True}
+MAX_RULES = 16
+DEFAULT_ROUTINE = [
+    {"days": [1, 1, 1, 1, 1, 0, 0], "from": "08:00", "to": "10:00", "mood": "coffee"},
+    {"days": [1, 1, 1, 1, 1, 0, 0], "from": "10:00", "to": "22:00", "mood": "work"},
+    {"days": [0, 0, 0, 0, 0, 1, 1], "from": "10:00", "to": "24:00", "mood": "gaming"},
+    {"days": [1, 1, 1, 1, 1, 1, 1], "from": "00:00", "to": "07:00", "mood": "sleep"},
+]
+DEFAULT = {"character": "fox", "look": "body", "source": "auto", "period": "now", "weather": "now", "mood": "happy",
+           "background": "none", "game": True, "dress": True, "surprises": False, "birthday": "",
+           "routine": DEFAULT_ROUTINE}
 FAKE_WEATHER = {
     "clear": {"temp": 25, "kind": "clear"}, "hot": {"temp": 34, "feels": 37, "kind": "clear"},
     "cloudy": {"temp": 20, "kind": "cloudy"}, "rain": {"temp": 19, "kind": "rain"},
     "storm": {"temp": 21, "kind": "storm"}, "snow": {"temp": -2, "kind": "snow"},
     "cold": {"temp": 5, "kind": "cloudy"},
 }
-FRAMES = 16
+FRAMES, FRAME_MS = 16, 250
+BREATH, BLINK = {6, 7, 8, 9}, {13}
+TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
+
+
+# ---------- options ----------
+
+def _minutes(value, default: int) -> int:
+    m = TIME.match(str(value or ""))
+    if not m:
+        return default
+    hours, minutes = int(m.group(1)), int(m.group(2))
+    if hours == 24 and minutes == 0:
+        return 24 * 60
+    if hours > 23 or minutes > 59:
+        return default
+    return hours * 60 + minutes
+
+
+def _hhmm(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def clean_routine(rules) -> list[dict]:
+    out = []
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict):
+            continue
+        days = [1 if d else 0 for d in (list(rule.get("days") or []) + [0] * 7)[:7]]
+        if not any(days):
+            continue
+        start, end = _minutes(rule.get("from"), 0), _minutes(rule.get("to"), 24 * 60)
+        out.append({"days": days, "from": _hhmm(start), "to": _hhmm(end),
+                    "mood": rule.get("mood") if rule.get("mood") in MOODS else "happy"})
+        if len(out) == MAX_RULES:
+            break
+    return out
+
+
+def _birthday(value) -> str:
+    m = re.match(r"^\s*(\d{1,2})/(\d{1,2})\s*$", str(value or ""))
+    if not m:
+        return ""
+    day, month = int(m.group(1)), int(m.group(2))
+    try:
+        dt.date(2024, month, day)  # a leap year, so 29/02 is fine
+    except ValueError:
+        return ""
+    return f"{day:02d}/{month:02d}"
 
 
 def clean(options: dict | None) -> dict:
     o = {**DEFAULT, **(options or {})}
     return {"character": characters.clean(o.get("character")),
+            "look": o["look"] if o.get("look") in LOOKS else "body",
             "source": o["source"] if o.get("source") in SOURCES else "auto",
             "period": o["period"] if o.get("period") in PERIODS else "now",
             "weather": o["weather"] if o.get("weather") in WEATHERS else "now",
             "mood": o["mood"] if o.get("mood") in MOODS else "happy",
             "background": o["background"] if o.get("background") in BACKGROUNDS else "none",
-            "game": bool(o.get("game", True))}
+            "game": bool(o.get("game", True)), "dress": bool(o.get("dress", True)),
+            "surprises": bool(o.get("surprises")), "birthday": _birthday(o.get("birthday")),
+            "routine": clean_routine(o.get("routine"))}
 
+
+# ---------- what it does now ----------
 
 def period_of(hour: int) -> str:
     if 5 <= hour < 12:
@@ -60,6 +125,32 @@ WEATHER_MOOD = {"clear": "happy", "partly": "happy", "cloudy": "calm", "fog": "c
                 "storm": "surprised", "snow": "happy"}
 
 
+def routine_mood(rules: list[dict], now: dt.datetime) -> str | None:
+    """The mood of the last rule that covers this moment, or None. A rule that ends before it starts (22:00 to
+    06:00) runs past midnight, into the next day."""
+    minute, day = now.hour * 60 + now.minute, now.weekday()
+    found = None
+    for rule in rules:
+        start, end = _minutes(rule["from"], 0), _minutes(rule["to"], 24 * 60)
+        days = rule["days"]
+        if start < end:
+            hit = days[day] and start <= minute < end
+        elif start > end:
+            hit = (days[day] and minute >= start) or (days[(day - 1) % 7] and minute < end)
+        else:
+            hit = bool(days[day])
+        if hit:
+            found = rule["mood"]
+    return found
+
+
+def _auto_mood(now: dt.datetime) -> str:
+    period = period_of(now.hour)
+    if period == "evening" and now.hour >= 21:
+        return "sleepy"
+    return PERIOD_MOOD[period]
+
+
 def resolve(options: dict, now: dt.datetime, real_weather: dict | None, game_mood: str | None) -> dict:
     """
     What the pet does right now: {"mood", "period", "weather" (dict or None), "game" (gamer mood or None)}.
@@ -67,46 +158,50 @@ def resolve(options: dict, now: dt.datetime, real_weather: dict | None, game_moo
     """
     o = clean(options)
     period = period_of(now.hour)
-    weather_data = None
+    weather_data = real_weather if o["dress"] else None
     if o["source"] == "time":
         period = period if o["period"] == "now" else o["period"]
-        mood = PERIOD_MOOD[period]
-        if o["period"] == "now" and period == "evening" and now.hour >= 21:
-            mood = "sleepy"
+        mood = _auto_mood(now) if o["period"] == "now" else PERIOD_MOOD[period]
+    elif o["source"] == "routine":
+        mood = routine_mood(o["routine"], now) or _auto_mood(now)
     elif o["source"] == "weather":
-        if o["weather"] == "now":
-            weather_data = real_weather or FAKE_WEATHER["clear"]
-        else:
-            weather_data = {**FAKE_WEATHER[o["weather"]], "isDay": True}
+        weather_data = (real_weather or FAKE_WEATHER["clear"]) if o["weather"] == "now" \
+            else {**FAKE_WEATHER[o["weather"]], "isDay": True}
         mood = WEATHER_MOOD.get(weather_data.get("kind"), "calm")
         if o["weather"] == "cold" or weather_data.get("temp", 20) <= 8:
             mood = "calm"
     elif o["source"] == "mood":
         mood = o["mood"]
-    else:  # automatic: the hour sets the mood, the real weather dresses it
-        mood = PERIOD_MOOD[period]
-        if period == "evening" and now.hour >= 21:
-            mood = "sleepy"
-        weather_data = real_weather
-        if weather_data and weather_data.get("kind") == "storm" and mood != "sleep":
+    else:
+        mood = _auto_mood(now)
+        if real_weather and real_weather.get("kind") == "storm" and mood != "sleep":
             mood = "surprised"
+    if o["surprises"]:
+        if o["birthday"] == now.strftime("%d/%m"):
+            mood = "party"
+        elif now.weekday() == 4 and 18 <= now.hour < 23 and mood not in ("sleep", "gaming"):
+            mood = "party"  # Friday night
+        elif now.minute == 0 and mood not in ("sleep",):
+            mood = "happy"  # every full hour, a little joy
     game = None
     if game_mood and (o["game"] or mood == "gaming"):
         mood, game = "gaming", game_mood
     elif mood == "gaming":
         game = "play"
     if weather_data and "isDay" not in weather_data:
-        weather_data = {**weather_data, "isDay": period not in ("night",) and not (period == "evening" and now.hour >= 19)}
+        weather_data = {**weather_data, "isDay": not (period == "night" or now.hour >= 19)}
     return {"mood": mood, "period": period, "weather": weather_data, "game": game}
 
 
 def key(options: dict, state: dict) -> str:
     w = state["weather"] or {}
-    return f"{sorted(clean(options).items())}:{state['mood']}:{state['period']}:{state['game']}:" \
+    o = clean(options)
+    o.pop("routine")  # the rules only matter through the mood they give
+    return f"{sorted(o.items())}:{state['mood']}:{state['period']}:{state['game']}:" \
            f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}"
 
 
-# ---------- little drawing helpers ----------
+# ---------- drawing helpers ----------
 
 _put = live._put
 
@@ -118,151 +213,19 @@ def _glyph(img, rows, x, y, color) -> None:
                 _put(img, x + rx, y + ry, color)
 
 
-HEART = ["01010", "11111", "11111", "01110", "00100"]
-SMALL_HEART = ["101", "111", "010"]
-BANG = ["1", "1", "1", "0", "1"]
-ANGER = ["1001", "0110", "0110", "1001"]
+def _fade(color, amount):
+    return tuple(round(c * amount) for c in color)
+
+
+def _pulse(step, phase=0.0):
+    return 0.3 + 0.7 * (0.5 + 0.5 * math.sin(step * math.pi / 8 + phase))
+
+
+ZZ = ["111", "001", "010", "100", "111"]
+HEART4 = ["1001", "1111", "0110"]
 NOTE = ["0011", "0010", "0010", "1110", "1100"]
-
-
-def _eyes(img, name: str, x: int, y: int, mode: str) -> None:
-    """Redraws the character's eyes: open, closed, happy (^ ^), half, angry, heart, wide (with a shine)."""
-    info = characters.info(name)
-    if not info["eyes"] or mode == "open":
-        return
-    spec = characters.spec_of(name)
-    skin = spec["colors"][spec["skin"]]
-    eye = spec["colors"][spec["eye"]]
-    row, left, right = info["eyes"]
-    for side, x0 in ((-1, left), (1, right)):
-        ex, ey = x + x0, y + row
-
-        def skin_at(px, py):
-            if not (0 <= px < 32 and 0 <= py < 32):
-                return False
-            return img.getpixel((px, py))[:3] == tuple(skin)
-
-        if mode == "wide":
-            _put(img, ex, ey, (255, 255, 255))
-            continue
-        if mode == "heart":
-            for dx in (0, 1):
-                for dy in (0, 1):
-                    _put(img, ex + dx, ey + dy, (255, 70, 140))
-            _put(img, ex, ey, (255, 190, 220))
-            continue
-        for dx in (0, 1):
-            for dy in (0, 1):
-                _put(img, ex + dx, ey + dy, skin)
-        if mode == "closed":
-            for dx in (-1, 0, 1, 2):
-                if dx in (0, 1) or skin_at(ex + dx, ey + 1):
-                    _put(img, ex + dx, ey + 1, eye)
-        elif mode == "happy":
-            _put(img, ex, ey, eye)
-            _put(img, ex + 1, ey, eye)
-            for dx in (-1, 2):
-                if skin_at(ex + dx, ey + 1):
-                    _put(img, ex + dx, ey + 1, eye)
-        elif mode == "half":
-            _put(img, ex, ey + 1, eye)
-            _put(img, ex + 1, ey + 1, eye)
-        elif mode == "angry":
-            _put(img, ex, ey + 1, eye)
-            _put(img, ex + 1, ey + 1, eye)
-            inner, outer = (ex + 1, ex) if side < 0 else (ex, ex + 1)
-            _put(img, inner, ey, eye)  # the brow slants down toward the nose
-            if skin_at(outer, ey - 1):
-                _put(img, outer, ey - 1, eye)
-
-
-def _headset(img, name: str, x: int, y: int, step: int) -> None:
-    info = characters.info(name)
-    top = info["hat"]
-    row = info["eyes"][0] if info["eyes"] else 7
-    band, cup, light = (130, 130, 150), (70, 70, 90), (90, 230, 255) if step % 4 < 2 else (60, 160, 255)
-    for bx in range(2, 14):
-        _put(img, x + bx, y + top - 2 + (0 if 4 <= bx <= 11 else 1), band)
-    for cx in (0, 15):
-        for dy in range(-1, 3):
-            _put(img, x + cx, y + row + dy, cup)
-        _put(img, x + cx, y + row, light)
-    for i in range(4):  # the microphone, from the left cup toward the mouth
-        _put(img, x + 1 + i, y + row + 3 + i // 2, band)
-    _put(img, x + 5, y + row + 5, light)
-
-
-def _controller(img, x: int, y: int, step: int) -> None:
-    body = (70, 70, 90)
-    for dx in range(3, 13):
-        _put(img, x + dx, y, body)
-        _put(img, x + dx, y + 1, body)
-    for dx in (2, 13):
-        _put(img, x + dx, y + 1, body)
-        _put(img, x + dx, y + 2, body)
-    _put(img, x + 4, y, (200, 200, 210))  # the d-pad
-    colors = ((255, 80, 80), (80, 200, 255), (120, 255, 120), (255, 220, 80))
-    _put(img, x + 11, y, colors[step % 4])
-    _put(img, x + 10, y + 1, colors[(step + 2) % 4])
-
-
-def _flames(img, x: int, y: int, step: int) -> None:
-    rnd = random.Random(step)
-    for fx in (0, 1, 14, 15, 3, 12):
-        height = rnd.randint(2, 4)
-        for k in range(height):
-            color = (255, 220, 60) if k == 0 else (255, 120, 30) if k == 1 else (220, 40, 30)
-            _put(img, x + fx, y + 9 - k - (1 if fx in (3, 12) else 0) - (3 if fx in (3, 12) else 0), color)
-
-
-def _rising(img, glyph, color, x0: int, y0: int, step: int, span: int = 8, phase: int = 0) -> None:
-    """A little thing that floats up from (x0, y0) and fades, looping every span frames."""
-    t = (step + phase) % span
-    fade = 1.0 - t / (span + 2)
-    sway = round(math.sin((step + phase) * 0.9))
-    _glyph(img, glyph, x0 + sway, y0 - t, tuple(round(c * fade) for c in color))
-
-
-def _confetti(img, step: int) -> None:
-    rnd = random.Random(7)
-    colors = ((255, 90, 120), (255, 220, 70), (90, 220, 255), (150, 255, 120), (200, 120, 255))
-    for i in range(14):
-        x = rnd.randrange(32)
-        y = (rnd.randrange(32) + step * 2) % 32
-        _put(img, x + (1 if (step + i) % 4 < 2 else 0), y, colors[i % len(colors)])
-
-
-def _fireflies(img, step: int) -> None:
-    rnd = random.Random(3)
-    for i in range(6):
-        bx, by = rnd.randrange(2, 30), rnd.randrange(2, 22)
-        x = bx + round(math.sin((step + i * 3) * math.pi / 8) * 2)
-        y = by + round(math.cos((step + i * 5) * math.pi / 8))
-        glow = 1.0 if (step + i * 3) % 8 < 4 else 0.35
-        _put(img, x, y, tuple(round(c * glow) for c in (200, 255, 90)))
-
-
-def _ball(img, left: bool, ground: int, step: int) -> None:
-    """A ball bouncing on the side the pet is not on."""
-    t = (step % 8) / 8
-    bx = (1 if left else 25) + round(t * 5)
-    by = ground - 2 - round(math.sin(t * math.pi) * 9)
-    for dy, row in enumerate(("RWR", "WRW", "RWR")):
-        for dx, ch in enumerate(row):
-            _put(img, bx + dx, by + dy - 1, (255, 80, 80) if ch == "R" else (255, 255, 255))
-
-
-def _rain_cloud(img, x: int, y: int, step: int) -> None:
-    """The sad pet's own tiny cloud, raining just on it."""
-    gray = (120, 125, 145)
-    for dx in range(4, 12):
-        _put(img, x + dx, y, gray)
-    for dx in range(5, 11):
-        _put(img, x + dx, y - 1, gray)
-    for dx in (6, 7, 9):
-        _put(img, x + dx, y - 2, gray)
-    for i, dx in enumerate((5, 8, 10)):
-        _put(img, x + dx, y + 1 + (step + i * 2) % 4, (110, 170, 255))
+BANG = ["11", "11", "11", "00", "11"]
+ANGER = ["1001", "0110", "0110", "1001"]
 
 
 def _background(img, kind: str, period: str, weather_data: dict | None, step: int) -> None:
@@ -278,136 +241,341 @@ def _background(img, kind: str, period: str, weather_data: dict | None, step: in
             for y in range(28, 32):
                 tone = 1.0 if y == 28 else 0.7 if y < 31 else 0.5
                 _put(img, x, y, live._dim(ground, tone if (x + y) % 5 else tone * 0.85))
-    if period == "night" and sky_kind in (None, "clear", "partly"):
-        live._stars(img, step, 0, 32, 12)
-    if kind in ("ground", "scene") and sky_kind in (None, "clear", "partly") and period != "night":
-        if period == "evening":
-            live._moon_disk(img, 27, 5)
-        else:
-            live._sun_disk(img, 27, 5, step, 2)
+        if period == "night" and sky_kind in (None, "clear", "partly"):
+            live._stars(img, step, 0, 32, 12)
+
+
+def _fireflies(img, step: int) -> None:
+    rnd = random.Random(3)
+    for i in range(4):
+        bx, by = rnd.choice((rnd.randrange(0, 4), rnd.randrange(28, 32))), rnd.randrange(6, 26)
+        y = by + round(math.sin((step + i * 4) * math.pi / 8))
+        _put(img, bx, y, _fade((200, 255, 90), _pulse(step, i * 1.7)))
+
+
+def _confetti(img, step: int) -> None:
+    rnd = random.Random(7)
+    colors = ((255, 90, 120), (255, 220, 70), (90, 220, 255), (150, 255, 120), (200, 120, 255))
+    for i in range(8):
+        x = rnd.choice((rnd.randrange(0, 5), rnd.randrange(27, 32)))
+        y = (rnd.randrange(32) + step // 2) % 32
+        _put(img, x, y, colors[i % len(colors)])
+
+
+# --- what floats between the ears (cols 8-15 of the head, rows 0-5) ---
+
+def _between(img, hx, hy, mood, step, game) -> None:
+    cx = hx + 10
+    top = max(0, hy - 2) if hy > 2 else 0
+    if mood == "sleep":
+        _glyph(img, ZZ, cx + 0, top, _fade((150, 175, 255), _pulse(step)))
+    elif mood == "sleepy":
+        _glyph(img, ["11", "01", "10", "11"], cx + 1, top + 1, _fade((150, 175, 255), _pulse(step)))
+    elif mood == "love":
+        t = step % 16
+        _glyph(img, HEART4, cx, top + 2 - t // 5, _fade((255, 80, 140), max(0.0, 1 - t / 15)))
+    elif mood == "happy" and step % 8 in (2, 3):
+        for x, y in ((cx - 2, top + 2), (cx + 5, top + 2), (cx + 1, top), (cx + 2, top)):
+            _put(img, x, y, (255, 225, 110))
+    elif mood == "surprised":
+        _glyph(img, BANG, cx + 1, top, (255, 220, 70))
+    elif mood == "angry":
+        if step % 8 < 6:
+            _glyph(img, ANGER, cx, top + 1, (255, 70, 60))
+    elif mood == "sad":
+        gray = (130, 135, 155)
+        for x in range(cx - 2, cx + 6):
+            _put(img, x, top + 1, gray)
+        for x in range(cx - 1, cx + 5):
+            _put(img, x, top, gray)
+        for i, x in enumerate((cx - 1, cx + 2, cx + 4)):
+            if (step + i * 3) % 6 < 3:
+                _put(img, x, top + 2 + (step + i * 3) % 6, (110, 170, 255))
+    elif mood in ("chill",) or (mood == "gaming" and game == "play"):
+        t = step % 16
+        _glyph(img, NOTE, cx, top + 1 - t // 8, _fade((120, 200, 255), _pulse(step)))
+    elif mood == "party":
+        _party_hat(img, hx, hy)
+    elif mood == "gaming" and game == "party":
+        if step % 8 in (2, 3):
+            for x, y in ((cx - 2, top + 2), (cx + 5, top + 2), (cx + 1, top)):
+                _put(img, x, y, (255, 225, 110))
+
+
+def _party_hat(img, hx, hy) -> None:
+    colors = ((255, 90, 140), (255, 220, 70))
+    base = hy + 6
+    for row in range(6):
+        half = row // 2
+        y = base - 1 - row
+        for x in range(hx + 11 - half - 1, hx + 13 + half):
+            _put(img, x, y, colors[(row // 2) % 2])
+    _put(img, hx + 11, base - 7, (255, 255, 255))
+    _put(img, hx + 12, base - 7, (255, 255, 255))
+
+
+# --- things it wears or holds (head origin hx, hy; body pieces depend on the look) ---
+
+def _sunglasses(img, hx, hy) -> None:
+    lens, shine = (20, 20, 30), (120, 120, 150)
+    for x0 in (4, 15):
+        for dx in range(5):
+            for dy in range(3):
+                if (dx, dy) not in ((0, 2), (4, 2)):
+                    _put(img, hx + x0 + dx, hy + 9 + dy, lens)
+        _put(img, hx + x0 + 1, hy + 9, shine)
+    for x in list(range(9, 15)) + [2, 3, 20, 21]:
+        _put(img, hx + x, hy + 9, lens)
+
+
+def _beanie(img, hx, hy, color=(230, 60, 80)) -> None:
+    cuff = live._dim(color, 0.75)
+    rows = {3: (8, 15), 4: (6, 17), 5: (5, 18), 6: (5, 18)}
+    for y, (a, b) in rows.items():
+        for x in range(a, b + 1):
+            _put(img, hx + x, hy + y, color if (x + y) % 4 else live._dim(color, 0.88))
+    for x in range(4, 20):
+        _put(img, hx + x, hy + 7, cuff)
+    for x, y in ((11, 1), (12, 1), (11, 2), (12, 2)):
+        _put(img, hx + x, hy + y, (255, 255, 255))
+
+
+def _scarf(img, look, hx, hy, dy, color=(60, 150, 255)) -> None:
+    light = bigpet._mix(color, (255, 255, 255), 0.45)
+    if look == "face":
+        for x in range(5, 19):
+            for y in (15, 16):
+                _put(img, hx + x, hy + y, light if x % 3 == 0 else color)
+        return
+    for y in range(16, 19):
+        for x in range(9, 23):
+            _put(img, x, y + dy, light if x % 3 == 0 else color)
+    for y in range(19, 24):
+        for x in (19, 20):
+            _put(img, x, y + dy, light if y % 3 == 0 else color)
+
+
+def _sweat(img, hx, hy, step) -> None:
+    y = hy + 6 + (step // 4) % 4
+    for dx, dy, c in ((0, 0, (160, 215, 255)), (0, 1, (110, 180, 255)), (-1, 1, (160, 215, 255))):
+        _put(img, hx + 22 + dx, y + dy, c)
+
+
+def _umbrella(img, color=(255, 90, 120)) -> None:
+    light = bigpet._mix(color, (255, 255, 255), 0.35)
+    rows = {0: (12, 19), 1: (8, 23), 2: (5, 26), 3: (3, 28)}
+    for y, (a, b) in rows.items():
+        for x in range(a, b + 1):
+            _put(img, x, y, light if (x // 4) % 2 else color)
+    for x in range(3, 29):
+        if x % 4 != 1:
+            _put(img, x, 4, color)
+    for y in range(4, 22):
+        _put(img, 27, y, (170, 170, 185))
+    _put(img, 26, 22, (170, 170, 185))
+    _put(img, 25, 21, (170, 170, 185))
+
+
+def _headphones(img, hx, hy, step, gamer: bool) -> None:
+    band = (130, 130, 150) if gamer else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else (255, 90, 140)
+    for x in range(6, 18):
+        _put(img, hx + x, hy + 4, band)
+    for x, y in ((4, 5), (5, 5), (18, 5), (19, 5), (3, 6), (20, 6), (2, 7), (21, 7)):
+        _put(img, hx + x, hy + y, band)
+    for x0 in (0, 22):
+        for dx in range(2):
+            for y in range(8, 13):
+                _put(img, hx + x0 + dx, hy + y, cup)
+    if gamer:
+        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        _put(img, hx + 0, hy + 10, light)
+        _put(img, hx + 23, hy + 10, light)
+        for i, (x, y) in enumerate(((2, 13), (3, 14), (4, 14), (5, 15), (6, 15))):
+            _put(img, hx + x, hy + y, band)
+        _put(img, hx + 7, hy + 15, light)
+
+
+def _prop_box(look, dy, hy):
+    """Where something held in the paws goes: (top row) for the body, or under the chin for the face."""
+    return 21 + dy if look == "body" else min(31, hy + 17)
+
+
+def _laptop(img, look, hy, dy, step) -> None:
+    top = _prop_box(look, dy, hy)
+    shell, edge = (175, 180, 195), (125, 130, 145)
+    height = 7 if look == "body" else max(2, 31 - top)
+    for y in range(top, min(32, top + height)):
+        for x in range(9, 23):
+            _put(img, x, y, edge if x in (9, 22) or y == top else shell)
+    glow = _fade((110, 210, 255), 0.55 + 0.45 * _pulse(step))
+    mid = top + min(3, height // 2)
+    for x, y in ((15, mid), (16, mid), (15, mid + 1), (16, mid + 1)):
+        if y < 32:
+            _put(img, x, y, glow)
+    for x in range(7, 25):
+        _put(img, x, min(31, top + height), edge)
+
+
+def _book(img, look, hy, dy) -> None:
+    top = _prop_box(look, dy, hy) + (1 if look == "body" else 0)
+    cover, page, line = (200, 80, 80), (250, 245, 230), (190, 185, 175)
+    height = 6 if look == "body" else max(2, 31 - top)
+    for y in range(top, min(32, top + height)):
+        for x in range(8, 24):
+            if x in (8, 23) or y == top + height - 1:
+                _put(img, x, y, cover)
+            elif x in (15, 16):
+                _put(img, x, y, (150, 60, 60))
+            else:
+                _put(img, x, y, line if (y - top) % 2 == 1 and x not in (9, 14, 17, 22) else page)
+
+
+def _mug(img, look, hy, dy, step) -> None:
+    if look == "body":
+        x0, y0 = 19, 21 + dy
+    else:
+        x0, y0 = 23, min(26, hy + 15)
+    white, red, coffee = (240, 240, 245), (230, 80, 80), (110, 60, 35)
+    for y in range(y0, y0 + 5):
+        for x in range(x0, x0 + 5):
+            _put(img, x, y, coffee if y == y0 else red if y == y0 + 2 else white)
+    for y in range(y0 + 1, y0 + 4):
+        _put(img, x0 + 5, y, white)
+    t = step % 8
+    for i, sx in enumerate((x0 + 1, x0 + 3)):
+        sy = y0 - 2 - ((t + i * 4) % 8) // 2
+        _put(img, sx + (1 if (t + i) % 4 < 2 else 0), sy, _fade((200, 200, 210), 1 - ((t + i * 4) % 8) / 9))
+
+
+def _controller(img, look, hy, dy, step) -> None:
+    top = _prop_box(look, dy, hy) + (2 if look == "body" else 0)
+    body = (70, 70, 90)
+    for y in range(top, min(32, top + 3)):
+        for x in range(10, 22):
+            if (x, y - top) not in ((10, 0), (21, 0)):
+                _put(img, x, y, body)
+    _put(img, 12, top + 1, (200, 200, 210))
+    _put(img, 11, top + 1, (200, 200, 210))
+    _put(img, 12, top, (200, 200, 210))
+    colors = ((255, 80, 80), (80, 200, 255), (120, 255, 120), (255, 220, 80))
+    _put(img, 19, top, colors[(step // 2) % 4])
+    _put(img, 20, top + 1, colors[(step // 2 + 2) % 4])
+
+
+def _dumbbell(img, look, hy, dy) -> None:
+    y = _prop_box(look, dy, hy) + (3 if look == "body" else 1)
+    for x in range(10, 22):
+        _put(img, x, y, (170, 170, 185))
+    for x0 in (7, 22):
+        for x in range(x0, x0 + 3):
+            for yy in range(y - 2, y + 3):
+                _put(img, x, yy, (60, 60, 75))
+
+
+def _headband(img, hx, hy) -> None:
+    for x in range(3, 21):
+        _put(img, hx + x, hy + 7, (235, 60, 70))
+    for x, y in ((1, 8), (2, 8), (1, 9), (0, 10)):
+        _put(img, hx + x, hy + y, (235, 60, 70))
+
+
+def _flames(img, step) -> None:
+    rnd = random.Random(step // 2)
+    for x in (0, 1, 2, 29, 30, 31):
+        height = rnd.randint(2, 5)
+        for k in range(height):
+            color = (255, 220, 60) if k == height - 1 else (255, 120, 30) if k > 0 else (220, 40, 30)
+            _put(img, x, 31 - k, color)
+
+
+def _tear(img, hx, hy, step) -> None:
+    _put(img, hx + 6, hy + 12 + (step // 3) % 4, (110, 170, 255))
+
+
+EYES = {"happy": "happy", "play": "happy", "calm": "open", "sleepy": "half", "sleep": "sleep", "love": "heart",
+        "angry": "angry", "sad": "sad", "surprised": "wide", "party": "happy", "gaming": "open", "work": "open",
+        "coffee": "open", "study": "half", "chill": "sleep", "workout": "open"}
+ROSY = {"happy", "play", "love", "party", "sleep", "chill", "coffee"}
+
+
+def _mascot(img, mascot, look, breath) -> None:
+    art = characters.sprite(characters.MASCOT, mascot=mascot).resize((32, 32), Image.Resampling.NEAREST)
+    if look == "face":
+        art = art.resize((24, 24), Image.Resampling.NEAREST)
+        img.paste(art.convert("RGB"), (4, 8 + breath), art)
+    else:
+        img.paste(art.convert("RGB"), (0, breath), art)
 
 
 def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], list[int]]:
     o = clean(options)
-    name = o["character"]
+    name, look = o["character"], o["look"]
     mood, period, weather_data, game = state["mood"], state["period"], state["weather"], state["game"]
-    flags = characters.reaction(weather_data, None, bool((weather_data or {}).get("isDay", True))) if weather_data \
-        else characters.reaction(None, None)
+    flags = characters.reaction(weather_data, None, bool((weather_data or {}).get("isDay", True))) \
+        if weather_data else {}
     kind = (weather_data or {}).get("kind")
-    grounded = o["background"] in ("ground", "scene")
-    base_y = 13 if grounded else 9
-    ground = 28 if grounded else 25
-    out, durations = [], []
-    slow = mood in ("sleep", "sleepy", "calm")
+    holding = mood in ("work", "study", "coffee", "gaming", "workout")
+    umbrella = flags.get("umbrella") and not holding
+    dy = 4 if umbrella and look == "body" else 0
+    out = []
     for step in range(FRAMES):
         img = Image.new("RGB", (32, 32), (0, 0, 0))
         _background(img, o["background"], period, weather_data, step)
         if mood == "calm" and period in ("evening", "night"):
             _fireflies(img, step)
-        x, y, eyes = 8, base_y, "open"
-        blink = step in (11,)
-        if mood == "happy":
-            hop = (0, 0, 1, 2, 3, 2, 1, 0)[step % 8] if step < 8 else 0
-            y -= hop
-            eyes = "happy" if hop or step >= 12 else "open"
-        elif mood == "play":
-            x = 8 + round(math.sin(step * math.pi * 2 / FRAMES) * 5)
-            y -= 1 if step % 2 else 0
-            eyes = "happy" if step % 8 in (3, 4) else "open"
-        elif mood == "calm":
-            y += 1 if step % 8 >= 4 else 0
-            x += (-1, 0, 1, 0)[step // 4 % 4] if step % 4 == 0 else 0
-        elif mood == "sleepy":
-            y += 1
-            x += round(math.sin(step * math.pi / 8))
-            eyes = "closed" if 6 <= step <= 9 else "half"
-        elif mood == "sleep":
-            y += 2 if step % 8 < 4 else 1
-            eyes = "closed"
-            flags = {**flags, "sleep": True, "glasses": False, "sweat": False}
-        elif mood == "love":
-            y -= 1 if step % 4 < 2 else 0
-            eyes = "heart"
-        elif mood == "angry":
-            x += (1, -1)[step % 2] if step % 8 < 4 else 0
-            eyes = "angry"
-        elif mood == "sad":
-            y += 1
-            eyes = "half" if step % 8 < 6 else "closed"
-        elif mood == "surprised":
-            y -= (0, 3, 2, 1)[step] if step < 4 else 0
-            eyes = "wide"
-        elif mood == "party":
-            y -= (0, 2, 3, 2, 0, 0, 1, 0)[step % 8]
-            eyes = "happy"
-        elif mood == "gaming":
-            eyes = {"fire": "half", "sweat": "wide", "party": "happy"}.get(game, "half")
-            y -= 1 if step % 4 == 0 else 0
-            flags = {**flags, "glasses": False, "umbrella": False}
-        if blink and eyes in ("open", "wide", "half"):
-            eyes = "closed"
-        shiver = flags.get("shiver")
-        if shiver and step % 2:
-            x += 1
-        characters.place(img, name, x, y, False, mascot)
-        _eyes(img, name, x, y, eyes)
-        if flags.get("glasses") and mood not in ("sleep",):
-            characters.sunglasses(img, name, x, y)
-        if flags.get("beanie"):
-            characters.beanie(img, name, x, y)
-        if flags.get("scarf"):
-            characters.scarf(img, name, x, y, step)
-        if flags.get("sweat") and mood != "sleep":
-            characters.sweat(img, x, y, step)
-        if flags.get("umbrella"):
-            characters.umbrella(img, x, y)
-        # what floats around it
-        if mood == "sleep" or (mood == "sleepy" and step >= 8):
-            characters.sleeping(img, x, y, step)
-        if mood == "happy" and period == "morning" and o["background"] == "none":
-            live._sun_disk(img, 27, 4, step, 2)
-        if mood == "love":
-            _rising(img, HEART, (255, 80, 140), 24, 12, step, 10)
-            _rising(img, SMALL_HEART, (255, 140, 190), 3, 10, step, 10, phase=5)
-        if mood == "angry":
-            if step % 4 < 2:
-                _glyph(img, ANGER, x + 13, y - 1, (255, 60, 60))
-            for i, px in enumerate((x + 3, x + 12)):
-                _put(img, px, y - 1 - (step + i) % 3, (170, 170, 180))
-        if mood == "sad":
-            _rain_cloud(img, x, y - 3, step)
-            info = characters.info(name)
-            if info["eyes"]:
-                row, left, _ = info["eyes"]
-                _put(img, x + left, y + row + 2 + step % 4, (110, 170, 255))
-        if mood == "surprised":
-            _glyph(img, BANG, x + 15, y - 6, (255, 230, 70))
         if mood == "party":
             _confetti(img, step)
-            characters.sparkles(img, x, y, step)
-        if mood == "play":
-            _ball(img, x >= 8, ground, step)
-        if mood == "happy" and step % 8 in (3, 4):
-            characters.sparkles(img, x, y, step)
-        if mood == "gaming":
-            _headset(img, name, x, y, step)
-            _controller(img, x, y + 15, step)
-            if game == "fire":
-                _flames(img, x, y, step)
-                characters.sweat(img, x, y, step)
-            elif game == "sweat":
-                characters.sweat(img, x, y, step)
-            elif game == "party":
-                characters.sparkles(img, x, y, step)
-            else:
-                _rising(img, NOTE, (120, 200, 255), 26, 10, step, 12)
-        # weather in front of it
         if kind in ("rain", "storm"):
-            live._rain(img, step, kind == "storm", 0, 32, 0, ground)
+            live._rain(img, step, kind == "storm", 0, 32, 0, 32)
         elif kind == "snow":
-            live._snow(img, step, 0, 32, 0, ground)
+            live._snow(img, step, 0, 32, 0, 32)
         if kind == "storm" and step in (5, 6):
-            live._bolt(img, 25, 3)
+            live._bolt(img, 2, 6)
+        breath = 1 if step in BREATH else 0
+        sway = (1 if step % 4 < 2 else 0) if mood == "play" else (1 if step in (2, 3, 4, 5) else 0)
+        eyes = EYES.get(mood, "open")
+        if mood == "gaming":
+            eyes = {"fire": "half", "sweat": "wide", "party": "happy"}.get(game, "open")
+        if mood == "coffee" and step % 16 in (4, 5, 6, 7):
+            eyes = "happy"
+        if step in BLINK and eyes in ("open", "half", "wide"):
+            eyes = "blink"
+        if name == characters.MASCOT and mascot is not None:
+            _mascot(img, mascot, look, breath)
+            hx, hy = 4, (8 if look == "face" else 0) + breath
+        else:
+            hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", look, eyes, breath, sway, dy,
+                                 rosy=mood in ROSY)
+            if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
+                _sunglasses(img, hx, hy)
+            if flags.get("beanie") and mood not in ("gaming", "chill", "party"):
+                _beanie(img, hx, hy)
+            if flags.get("scarf"):
+                _scarf(img, look, hx, hy, dy)
+        if umbrella:
+            _umbrella(img)
+        if mood == "sad":
+            _tear(img, hx, hy, step)
+        if (flags.get("sweat") or mood == "workout" or game in ("sweat", "fire")) and mood != "sleep":
+            _sweat(img, hx, hy, step)
+        if mood == "workout":
+            _headband(img, hx, hy)
+            _dumbbell(img, look, hy, dy)
+        elif mood == "work":
+            _laptop(img, look, hy, dy, step)
+        elif mood == "study":
+            _book(img, look, hy, dy)
+        elif mood == "coffee":
+            _mug(img, look, hy, dy, step)
+        elif mood == "chill":
+            _headphones(img, hx, hy, step, gamer=False)
+        elif mood == "gaming":
+            _headphones(img, hx, hy, step, gamer=True)
+            _controller(img, look, hy, dy, step)
+            if game == "fire":
+                _flames(img, step)
+        if not umbrella:
+            _between(img, hx, hy, mood, step, game)
         out.append(img)
-        durations.append(260 if slow else 160)
-    return out, durations
+    return out, [FRAME_MS] * FRAMES

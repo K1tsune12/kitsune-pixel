@@ -535,7 +535,7 @@
     M.charGrids = M.charGrids || [];
     if (!M.charGrids.some((g) => g.box === box)) M.charGrids.push({ box, get, set, removable });
     const list = await loadCharacters();
-    box.innerHTML = list.map((c) => `<button type="button" data-v="${c.id}" title="${c.name}"><canvas width="16" height="16"></canvas><span data-i18n-skip>${c.name}</span>${removable && c.generated ? `<i class="char-x" data-x="${c.id}" title="Apagar este bichinho">×</i>` : ""}</button>`).join("");
+    box.innerHTML = list.map((c) => `<button type="button" data-v="${c.id}" title="${c.name}${c.species ? ` · ${c.species}` : ""}"><canvas width="16" height="16"></canvas><span data-i18n-skip>${c.name}</span>${removable && c.generated ? `<i class="char-x" data-x="${c.id}" title="Apagar este bichinho">×</i>` : ""}</button>`).join("");
     $$(".char-x", box).forEach((x) => x.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
@@ -913,21 +913,94 @@
 
   // ---------- pet ----------
 
-  const PET_SOURCES = [["auto", "Automático"], ["time", "Hora do dia"], ["weather", "Clima"], ["mood", "Humor"]];
+  const PET_SOURCES = [["auto", "Automático"], ["routine", "Rotina"], ["time", "Hora do dia"], ["weather", "Clima"], ["mood", "Humor"]];
+  const PET_LOOKS = [["body", "Inteira"], ["face", "Só a cara"]];
   const PET_PERIODS = [["now", "Agora"], ["morning", "Manhã"], ["afternoon", "Tarde"], ["evening", "Noite"], ["night", "Madrugada"]];
   const PET_WEATHERS = [["now", "Agora"], ["clear", "Sol"], ["hot", "Calor"], ["cloudy", "Nublado"], ["rain", "Chuva"], ["storm", "Tempestade"], ["snow", "Neve"], ["cold", "Frio"]];
   const PET_MOODS = [["happy", "😊", "Feliz"], ["play", "⚽", "Brincando"], ["calm", "😌", "Tranquilo"], ["sleepy", "🥱", "Com sono"],
     ["sleep", "😴", "Dormindo"], ["love", "😍", "Apaixonado"], ["angry", "😠", "Bravo"], ["sad", "😢", "Triste"],
-    ["surprised", "😮", "Surpreso"], ["party", "🥳", "Festa"], ["gaming", "🎮", "Gamer"]];
+    ["surprised", "😮", "Surpreso"], ["party", "🥳", "Festa"], ["gaming", "🎮", "Gamer"], ["work", "💻", "Trabalhando"],
+    ["coffee", "☕", "Café"], ["study", "📚", "Estudando"], ["chill", "🎧", "Relaxando"], ["workout", "💪", "Exercício"]];
+  const MOOD_COLORS = { happy: "#ffc23d", play: "#ff9d3d", calm: "#3ecf9a", sleepy: "#8f8fb3", sleep: "#5b5f8a", love: "#ff5fa2",
+    angry: "#ff4b4b", sad: "#5b9dff", surprised: "#ffe14d", party: "#ff7a45", gaming: "#c86bff", work: "#3d9bff", coffee: "#c98a4b",
+    study: "#8c7dff", chill: "#2ec4c4", workout: "#7bd13d" };
+  const DAY_LETTERS = { "pt-BR": ["S", "T", "Q", "Q", "S", "S", "D"], en: ["M", "T", "W", "T", "F", "S", "S"], es: ["L", "M", "X", "J", "V", "S", "D"] };
+  const dayLetters = () => DAY_LETTERS[window.KPI18n?.lang] || DAY_LETTERS["pt-BR"];
+  const DAY_NAMES = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
   const PET_BACKGROUNDS = [["none", "Nenhum"], ["ground", "Chão"], ["scene", "Paisagem"]];
   const PET_SOURCE_HINTS = {
-    auto: "Vive sozinho: acorda feliz de manhã, brinca à tarde, fica tranquilo à noite e dorme de madrugada. Com um lugar na página Clima, ainda se veste para o tempo.",
+    auto: "Vive sozinho: acorda feliz de manhã, brinca à tarde, fica tranquilo à noite e dorme de madrugada.",
+    routine: "Você monta a semana: cada momento tem dias, horário e um humor. Café de manhã, trabalho nos dias úteis, jogo no fim de semana...",
     time: "Só a hora do dia. Agora segue o relógio do PC; os outros prendem um momento.",
     weather: "Só o clima: guarda-chuva na chuva, gorro no frio, óculos no sol. Agora usa o tempo do lugar da página Clima.",
     mood: "Você escolhe como ele está.",
   };
 
-  const petOptions = () => ({ character: "fox", source: "auto", period: "now", weather: "now", mood: "happy", background: "none", game: true, ...(core().S.settings.pet || {}) });
+  const petOptions = () => ({ character: "fox", look: "body", source: "auto", period: "now", weather: "now", mood: "happy", background: "none",
+    game: true, dress: true, surprises: false, birthday: "", routine: [], ...(core().S.settings.pet || {}) });
+
+  // ---------- the routine editor ----------
+
+  const toMinutes = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + m; };
+  const TIMES = Array.from({ length: 49 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+
+  function moodAt(rules, day, minute) {
+    let found = null;
+    for (const r of rules) {
+      const a = toMinutes(r.from), b = toMinutes(r.to);
+      const hit = a < b ? r.days[day] && minute >= a && minute < b
+        : a > b ? (r.days[day] && minute >= a) || (r.days[(day + 6) % 7] && minute < b) : r.days[day];
+      if (hit) found = r.mood;
+    }
+    return found;
+  }
+
+  function renderRoutine() {
+    const rules = petOptions().routine || [];
+    const now = new Date(), today = (now.getDay() + 6) % 7, slotNow = now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0);
+    let html = `<span></span>${[0, 6, 12, 18, 24, 30, 36, 42].map((h) => `<span class="hours">${h % 12 === 0 ? `${String(h / 2).padStart(2, "0")}h` : ""}</span>`).join("")}`;
+    DAY_NAMES.forEach((name, day) => {
+      html += `<span>${name}</span>`;
+      for (let slot = 0; slot < 48; slot++) {
+        const mood = moodAt(rules, day, slot * 30);
+        const label = PET_MOODS.find((m) => m[0] === mood);
+        html += `<i class="cell${day === today && slot === slotNow ? " now" : ""}" style="${mood ? `background:${MOOD_COLORS[mood]}` : ""}" title="${name} ${TIMES[slot]}: ${label ? label[2] : "hora do dia"}"></i>`;
+      }
+    });
+    $("#petWeek").innerHTML = html;
+    const used = [...new Set(rules.map((r) => r.mood))];
+    $("#petLegend").innerHTML = used.map((m) => { const l = PET_MOODS.find((x) => x[0] === m); return `<span><i style="background:${MOOD_COLORS[m]}"></i>${l ? l[2] : m}</span>`; }).join("")
+      + `<span><i style="background:var(--raised)"></i>Hora do dia</span>`;
+    const box = $("#petRules");
+    box.innerHTML = rules.map((r, i) => `<div class="rule-card" style="--rule:${MOOD_COLORS[r.mood]}" data-i="${i}">
+        <div class="rule-days">${dayLetters().map((d, j) => `<button type="button" class="${r.days[j] ? "on" : ""}" data-day="${j}" title="${DAY_NAMES[j]}">${d}</button>`).join("")}</div>
+        <div class="rule-line">
+          <select class="rule-from">${TIMES.slice(0, 48).map((t) => `<option ${t === r.from ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <span>até</span>
+          <select class="rule-to">${TIMES.slice(1).map((t) => `<option ${t === r.to ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select class="rule-mood">${PET_MOODS.map(([v, e, n]) => `<option value="${v}" ${v === r.mood ? "selected" : ""}>${e} ${n}</option>`).join("")}</select>
+          <button type="button" class="rule-del" title="Apagar momento"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>`).join("");
+    const update = (i, change) => {
+      const next = (petOptions().routine || []).map((r, j) => (j === i ? { ...r, ...change } : r));
+      setPet({ routine: next });
+    };
+    $$(".rule-card", box).forEach((card) => {
+      const i = Number(card.dataset.i);
+      $$(".rule-days button", card).forEach((b) => b.addEventListener("click", () => {
+        const days = [...rules[i].days];
+        days[Number(b.dataset.day)] = days[Number(b.dataset.day)] ? 0 : 1;
+        if (!days.some(Boolean)) { core().toast("info", "Deixe pelo menos um dia marcado, ou apague o momento"); return; }
+        update(i, { days });
+      }));
+      $(".rule-from", card).addEventListener("change", (e) => update(i, { from: e.target.value }));
+      $(".rule-to", card).addEventListener("change", (e) => update(i, { to: e.target.value }));
+      $(".rule-mood", card).addEventListener("change", (e) => update(i, { mood: e.target.value }));
+      $(".rule-del", card).addEventListener("click", () => setPet({ routine: rules.filter((_, j) => j !== i) }));
+    });
+    $("#petRuleAdd").hidden = rules.length >= 16;
+  }
 
   async function setPet(change) {
     core().S.settings.pet = { ...petOptions(), ...change };
@@ -947,7 +1020,17 @@
 
   function initPet() {
     charGrid($("#petChars"), () => petOptions().character, (v) => setPet({ character: v }), true);
+    chips($("#petLook"), PET_LOOKS, () => petOptions().look, (v) => setPet({ look: v }));
     chips($("#petSource"), PET_SOURCES, () => petOptions().source, (v) => setPet({ source: v }));
+    $("#petRuleAdd").addEventListener("click", () => setPet({ routine: [...(petOptions().routine || []), { days: [1, 1, 1, 1, 1, 1, 1], from: "12:00", to: "13:00", mood: "happy" }] }));
+    $("#petDress").addEventListener("click", () => setPet({ dress: !petOptions().dress }));
+    $("#petSurprises").addEventListener("click", () => setPet({ surprises: !petOptions().surprises }));
+    $("#petBirthday").addEventListener("change", (e) => {
+      const value = e.target.value.trim();
+      if (value && !/^\d{1,2}\/\d{1,2}$/.test(value)) { core().toast("info", "Use dia/mês, como 25/04"); return; }
+      setPet({ birthday: value });
+    });
+    core().call("pet_options").then((o) => { core().S.settings.pet = o; syncPet(); }).catch(() => {});
     chips($("#petPeriod"), PET_PERIODS, () => petOptions().period, (v) => setPet({ period: v }));
     chips($("#petWeather"), PET_WEATHERS, () => petOptions().weather, (v) => setPet({ weather: v }));
     chips($("#petBackground"), PET_BACKGROUNDS, () => petOptions().background, (v) => setPet({ background: v }));
@@ -964,7 +1047,7 @@
         await refreshCharGrids();
         await setPet({ character: made.id });
         $(`#petChars [data-v="${made.id}"]`)?.classList.add("fresh");
-        core().toast("ok", `Nasceu ${made.name}!`);
+        core().toast("ok", made.species ? `Nasceu ${made.name}! (${made.species})` : `Nasceu ${made.name}!`);
       } catch (_) { /* toast */ } finally { button.disabled = false; }
     });
     $("#petAdd").addEventListener("click", () => core().addLive("pet"));
@@ -974,11 +1057,17 @@
 
   function syncPet() {
     const o = petOptions();
-    ["#petChars", "#petSource", "#petPeriod", "#petWeather", "#petBackground"].forEach((id) => $(id)?._sync?.());
+    ["#petChars", "#petLook", "#petSource", "#petPeriod", "#petWeather", "#petBackground"].forEach((id) => $(id)?._sync?.());
     $$("#petMood button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.mood));
     $("#petPeriodField").hidden = o.source !== "time";
     $("#petWeatherField").hidden = o.source !== "weather";
     $("#petMoodField").hidden = o.source !== "mood";
+    $("#petRoutineField").hidden = o.source !== "routine";
+    if (o.source === "routine") renderRoutine();
+    $("#petDress").classList.toggle("on", o.dress !== false);
+    $("#petSurprises").classList.toggle("on", !!o.surprises);
+    $("#petBirthdayRow").hidden = !o.surprises;
+    if (document.activeElement !== $("#petBirthday")) $("#petBirthday").value = o.birthday || "";
     $("#petSourceHint").textContent = PET_SOURCE_HINTS[o.source] || "";
     $("#petGame").classList.toggle("on", o.game !== false);
   }

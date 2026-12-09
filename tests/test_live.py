@@ -373,3 +373,46 @@ def test_pet_api_generates_lists_and_forgets(setup):
     assert preview["width"] >= 32
     after = api.forget_pet(made["id"])
     assert made["id"] not in after["pets"] and after["pet"]["character"] == "fox" and after["clock"]["character"] == "fox"
+
+
+def test_pet_routine_picks_the_mood_by_weekday_and_hour():
+    from app import pet
+    rules = pet.clean_routine([
+        {"days": [1, 1, 1, 1, 1, 0, 0], "from": "10:00", "to": "22:00", "mood": "work"},
+        {"days": [0, 0, 0, 0, 0, 1, 1], "from": "10:00", "to": "24:00", "mood": "gaming"},
+        {"days": [0, 0, 0, 0, 1, 0, 0], "from": "23:00", "to": "02:00", "mood": "party"},  # Friday, past midnight
+        {"days": [0, 0, 0, 0, 0, 0, 0], "from": "00:00", "to": "24:00", "mood": "sad"},  # no day: dropped
+        {"days": [1, 1, 1, 1, 1, 1, 1], "from": "99:00", "to": "x", "mood": "nope"},  # cleaned to all day, happy
+    ])
+    assert len(rules) == 4 and rules[-1] == {"days": [1] * 7, "from": "00:00", "to": "24:00", "mood": "happy"}
+    rules = rules[:3]
+    wednesday = dt.datetime(2026, 12, 9, 15, 30)
+    assert pet.routine_mood(rules, wednesday) == "work"
+    assert pet.routine_mood(rules, wednesday.replace(hour=9)) is None
+    assert pet.routine_mood(rules, dt.datetime(2026, 12, 12, 23, 0)) == "gaming"  # Saturday
+    assert pet.routine_mood(rules, dt.datetime(2026, 12, 11, 23, 30)) == "party"  # Friday night
+    assert pet.routine_mood(rules, dt.datetime(2026, 12, 12, 1, 0)) == "party"  # still Friday's party
+    o = {"source": "routine", "routine": rules}
+    assert pet.resolve(o, wednesday, None, None)["mood"] == "work"
+    assert pet.resolve(o, wednesday.replace(hour=3), None, None)["mood"] == "sleep"  # outside it: automatic
+    assert pet.resolve(o, wednesday, None, "fire")["mood"] == "gaming"  # a game wins
+    bday = {"source": "routine", "routine": rules, "surprises": True, "birthday": "9/12"}
+    assert pet.clean(bday)["birthday"] == "09/12" and pet.resolve(bday, wednesday, None, None)["mood"] == "party"
+    assert pet.clean({"birthday": "31/02"})["birthday"] == ""
+    for look in pet.LOOKS:
+        for mood in pet.MOODS:
+            state = pet.resolve({"source": "mood", "mood": mood}, wednesday, {"kind": "rain", "temp": 5}, None)
+            frames, durations = pet.frames({"look": look, "character": "g42"}, state)
+            assert len(frames) == pet.FRAMES and frames[0].getbbox()
+
+
+def test_generated_pets_are_real_animals():
+    from app import bigpet, characters
+    seen = set()
+    for seed in range(1, 400):
+        a = bigpet.animal(seed)
+        assert a["species"] in bigpet.SPECIES and a["palette"] in bigpet.SPECIES[a["species"]]["coats"]
+        assert characters.spec_of(f"g{seed}")["species"] == a["label"] and a["name"] in bigpet.NAMES
+        seen.add(a["species"])
+    assert len(seen) == len(bigpet.SPECIES)
+    assert bigpet.animal(5) == bigpet.animal(5)

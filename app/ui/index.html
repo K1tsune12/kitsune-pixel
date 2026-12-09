@@ -514,12 +514,24 @@
             <label>Quem</label>
             <div class="char-grid" id="petChars"></div>
             <button type="button" class="btn pet-generate" id="petGenerate"><svg class="icon"><use href="#i-sparkle"/></svg>Gerar um bichinho novo</button>
-            <p class="hint">Cada bichinho gerado é único: cor, orelhas, focinho e jeitinho sorteados. Eles também aparecem no Relógio e no Clima. O × no canto apaga um gerado.</p>
+            <p class="hint">Sorteia um animal de verdade: a espécie, a pelagem e um nome. Ele também aparece no Relógio e no Clima. O × no canto apaga um gerado.</p>
+          </div>
+          <div class="field">
+            <label>Visual</label>
+            <div class="chip-grid two" id="petLook"></div>
           </div>
           <div class="field">
             <label>O que guia o humor</label>
-            <div class="chip-grid four" id="petSource"></div>
+            <div class="chip-grid" id="petSource"></div>
             <p class="hint" id="petSourceHint"></p>
+          </div>
+          <div class="field" id="petRoutineField">
+            <label>Sua semana</label>
+            <div class="routine-week" id="petWeek"></div>
+            <div class="routine-legend" id="petLegend"></div>
+            <div class="routine-rules" id="petRules"></div>
+            <button type="button" class="btn routine-add" id="petRuleAdd"><svg class="icon"><use href="#i-plus"/></svg>Adicionar momento</button>
+            <p class="hint">Fora dos momentos, ele segue a hora do dia. Quando dois momentos se cruzam, vale o de baixo. Um momento que termina antes de começar (22:00 até 06:00) passa da meia-noite.</p>
           </div>
           <div class="field" id="petPeriodField">
             <label>Hora do dia</label>
@@ -538,11 +550,25 @@
             <div class="chip-grid" id="petBackground"></div>
           </div>
           <div class="field toggles">
-            <button class="toggle-row" id="petGame" type="button">
-              <svg class="icon"><use href="#i-gamepad"/></svg>
-              <span><b>Joga junto com você</b><small>Quando um jogo abre, põe o headset e reage ao FPS e ao calor do PC</small></span>
+            <button class="toggle-row" id="petDress" type="button">
+              <svg class="icon"><use href="#i-cloud"/></svg>
+              <span><b>Veste pro clima</b><small>Em cima de qualquer humor: guarda-chuva na chuva, gorro no frio, óculos no sol. Usa o lugar da página Clima</small></span>
               <i class="switch"></i>
             </button>
+            <button class="toggle-row" id="petGame" type="button">
+              <svg class="icon"><use href="#i-gamepad"/></svg>
+              <span><b>Joga junto com você</b><small>Quando um jogo abre, em qualquer horário, põe o headset e reage ao FPS e ao calor do PC</small></span>
+              <i class="switch"></i>
+            </button>
+            <button class="toggle-row" id="petSurprises" type="button">
+              <svg class="icon"><use href="#i-sparkle"/></svg>
+              <span><b>Surpresas</b><small>Festa no seu aniversário e na sexta à noite, e uma alegria na virada de cada hora</small></span>
+              <i class="switch"></i>
+            </button>
+            <div class="birthday-row" id="petBirthdayRow">
+              <label for="petBirthday">Seu aniversário</label>
+              <input class="text-input" id="petBirthday" maxlength="5" placeholder="25/04" inputmode="numeric" spellcheck="false">
+            </div>
           </div>
         </div>
         <div class="page-foot">

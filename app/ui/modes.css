@@ -197,6 +197,25 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .mood-grid button:hover { color: var(--text); border-color: var(--line-2); transform: translateY(-1px); }
 .mood-grid button.active { color: var(--accent-2); border-color: rgba(255, 122, 26, 0.5); background: var(--accent-soft); }
 .sub-label { display: block; margin-top: 10px; }
+.routine-week { display: grid; grid-template-columns: 30px repeat(48, minmax(0, 1fr)); gap: 1px 0; align-items: center; font-size: 10.5px; color: var(--muted); padding: 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.routine-week .hours { font-variant-numeric: tabular-nums; grid-column: span 6; padding-bottom: 3px; }
+.routine-week .cell { height: 12px; background: var(--raised); }
+.routine-week .cell.now { box-shadow: inset 0 0 0 1px #fff; }
+.routine-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 10px; font-size: 11.5px; color: var(--muted); }
+.routine-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.routine-rules { display: flex; flex-direction: column; gap: 8px; }
+.rule-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--rule, var(--accent)); }
+.rule-days { display: flex; gap: 4px; }
+.rule-days button { flex: 1; height: 28px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 11.5px; font-weight: 700; min-width: 0; }
+.rule-days button.on { color: var(--accent-2); border-color: rgba(255, 122, 26, 0.5); background: var(--accent-soft); }
+.rule-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.rule-line select { height: 30px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-2); color: var(--text); padding: 0 6px; font-size: 12.5px; min-width: 0; }
+.rule-line select.rule-mood { flex: 1; }
+.rule-line .rule-del { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); flex: none; }
+.rule-line .rule-del:hover { color: #fff; background: rgba(255, 70, 70, 0.5); }
+.routine-add { width: 100%; justify-content: center; gap: 8px; margin-top: 8px; }
+.birthday-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 0 46px; font-size: 12.5px; color: var(--muted); }
+.birthday-row .text-input { width: 90px; text-align: center; }
 
 /* weather details */
 .weather-stats, .weather-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
