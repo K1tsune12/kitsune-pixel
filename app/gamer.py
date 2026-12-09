@@ -156,9 +156,10 @@ def _headset(img: Image.Image, step: int) -> None:
     glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
     _put(img, 0, 6, glow)
     _put(img, 15, 6, glow)
-    for x, y in ((2, 10), (3, 11), (4, 11)):  # the microphone
+    # the microphone comes down from the left cup along the cheek and ends just under the mouth, its tip blinking
+    for x, y in ((1, 9), (2, 10), (2, 11), (3, 12), (4, 12), (5, 12)):
         _put(img, x, y, HEADSET)
-    _put(img, 5, 11, (255, 60, 50))
+    _put(img, 6, 12, (255, 60, 50) if step % 2 == 0 else (90, 20, 20))
 
 
 def _reaction(img: Image.Image, kind: str, step: int) -> None:
