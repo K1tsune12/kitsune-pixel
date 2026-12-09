@@ -77,6 +77,11 @@ def test_frames_moods_and_options():
     assert gamer.mood({**SNAP, "fps": 20}) == "sweat"
     assert gamer.mood({**SNAP, "fps": 200}) == "party"
     assert gamer.mood({**SNAP, "fps": 20, "gpuTemp": 90}) == "fire"
+    assert gamer.mood({**SNAP, "gpuTemp": 81, "cpuTemp": None}) == "fire"
+    assert gamer.mood({**SNAP, "gpuTemp": 80, "cpuTemp": None, "fps": 100}) == "play"
+    assert gamer.mood({**SNAP, "gpuTemp": 70, "fps": 101}) == "party"
+    assert gamer.mood({**SNAP, "fps": 59}) == "sweat"
+    assert gamer.mood({**SNAP, "fps": 60}) == "play"
     assert gamer.metric({"gpuTemp": None, "cpuTemp": None}, "cputemp") == (None, 0.0)
     assert gamer.metric(SNAP, "gputemp")[0] == 71
     gamer.frames({}, None)  # nothing known still draws

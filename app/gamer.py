@@ -18,6 +18,9 @@ TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
            "mascot": False}
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
+FIRE_ABOVE = 80  # °C, GPU or CPU: laptop GPUs throttle at 83-84, so above 80 is already "on fire"
+PARTY_ABOVE = 100  # FPS
+SWEAT_BELOW = 60  # FPS
 EVERY = (2, 3, 5, 10)
 
 LETTERS = {
@@ -116,11 +119,11 @@ def hottest(snap: dict) -> int | None:
 def mood(snap: dict) -> str:
     temp = hottest(snap)
     fps = snap.get("fps")
-    if temp is not None and temp >= 85:
+    if temp is not None and temp > FIRE_ABOVE:
         return "fire"
-    if fps is not None and fps < 30:
+    if fps is not None and fps < SWEAT_BELOW:
         return "sweat"
-    if fps is not None and fps >= 144:
+    if fps is not None and fps > PARTY_ABOVE:
         return "party"
     return "play"
 
@@ -199,7 +202,7 @@ def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segm
     """Label and number on one line, and a 1 px bar under them like an XP bar (temperatures fill from 30 to 95 C)."""
     value, fill = metric(snap, name)
     if name in TEMPS and value is not None:
-        color = (255, 60, 50) if value >= 85 else (255, 160, 40) if value >= 75 else color
+        color = (255, 60, 50) if value > FIRE_ABOVE else (255, 160, 40) if value >= FIRE_ABOVE - 5 else color
     _text(img, LABELS[name], FONT, 0, y, color)
     text = "--" if value is None else str(value)
     _text(img, text, FONT, BASE - _text_width(text, FONT), y, (235, 235, 245) if value is not None else (90, 90, 110))
