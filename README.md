@@ -57,6 +57,10 @@ models should work too, but they have not been tried.
   husky, bunny, bear, panda, red panda, raccoon, hamster, mouse, koala, pig, cow, lion, tiger, monkey, squirrel,
   deer, sheep, owl, penguin, frog and more) in one of their coats, with a name. The same animal shows up small on
   the fox clock and the weather, and can be deleted again.
+- **Models**: a gallery of ready-made animations, added to the library with one click: the fox's face as emoji
+  (happy, in love, asleep, angry, sad, surprised, party, gamer, coffee, chilling, cold, rain) and little looping
+  scenes (campfire, rain, starry sky, fireworks, sunset at sea, aquarium, equalizer, lava lamp, rainbow, code
+  rain, snow, plasma, heart).
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
@@ -136,6 +140,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/weather.py` | CEP and city lookup, current conditions and the next days |
 | `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
 | `app/pet.py` | The virtual pet screen: moods, routine, time of day, weather and gaming reactions |
+| `app/standfox.py` | The fox standing (whole body) and its diamond face |
+| `app/models.py` | The Models gallery's ready-made animations |
 | `app/bigpet.py` | The big pet drawing (whole body or face) and the real animals the generator draws from |
 | `app/gamer.py` | The gamer fox drawings |
 | `app/desktop.py` | Start with Windows, tray icon, single running copy |
