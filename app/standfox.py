@@ -1,0 +1,167 @@
+"""
+The fox standing, three quarters to the right with the head turned to the viewer: the whole-body look of the fox
+(the other animals sit). A V face with white cheeks that flare out, a white bib, slim legs with dark socks (the far
+ones darker) and a bushy tail curving up to a white tip.
+
+Its head box is 14 wide: ears at rows 1-5, eyes at rows 7-8 (columns 5-6 and 11-12), the nose at row 13. The space
+to the right of the head (columns 18-23, rows 1-8) is free for what floats, and the ground at the bottom right
+(columns 23-31, rows 22-30) for what it has with it.
+"""
+from __future__ import annotations
+
+import math
+
+from PIL import Image
+
+EYE_X = (5, 11)  # left column of each 2x2 eye
+EYE_Y = 7
+
+
+def _mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def palette(pal: dict) -> dict:
+    """The standing fox's colors from a bigpet coat."""
+    main, shade, dark = pal["O"], pal["S"], pal["N"]
+    return {"O": main, "D": shade, "d": _mix(dark, shade, 0.3), "L": pal["C"], "W": pal["W"],
+            "G": _mix(pal["W"], (120, 115, 125), 0.3), "K": pal["K"], "H": (255, 255, 255), "N": pal["K"],
+            "B": _mix(dark, (0, 0, 0), 0.3), "b": _mix(dark, main, 0.25), "R": _mix(shade, dark, 0.45),
+            "P": pal["B"]}
+
+
+def _span(g, y, x0, x1, ch):
+    for x in range(x0, x1 + 1):
+        g[(x, y)] = ch
+
+
+def _head(g, dy: int, eyes: str, rosy: bool) -> None:
+    S = lambda y, a, b, ch: _span(g, y + dy, a, b, ch)
+    P = lambda x, y, ch: g.__setitem__((x, y + dy), ch)
+    for y, (a, b) in {1: (3, 3), 2: (3, 4), 3: (3, 5), 4: (3, 6)}.items():  # ears
+        S(y, a, b, "O")
+        S(y, 17 - b, 17 - a, "O")
+    for x, y in ((3, 1), (14, 1), (3, 2), (14, 2)):
+        P(x, y, "d")
+    for y, (a, b) in {3: (4, 4), 4: (4, 5), 5: (4, 5)}.items():
+        S(y, a, b, "L")
+        S(y, 17 - b, 17 - a, "L")
+    S(4, 7, 10, "O")
+    for y in (5, 6):
+        S(y, 3, 14, "O")
+    S(5, 4, 5, "L")
+    S(5, 12, 13, "L")
+    for y in (7, 8):
+        S(y, 2, 15, "O")
+    for y, (w0, o0) in {9: (1, 4), 10: (1, 5), 11: (2, 6), 12: (3, 7)}.items():  # the V and the cheeks
+        S(y, w0, o0 - 1, "W")
+        S(y, o0, 17 - o0, "O")
+        S(y, 18 - o0, 17 - w0, "W")
+    for x, y in ((1, 10), (16, 10), (2, 11), (15, 11), (5, 13), (12, 13)):
+        P(x, y, "G")
+    S(13, 6, 7, "W")
+    S(13, 8, 9, "N")
+    S(13, 10, 11, "W")
+    S(14, 6, 11, "W")
+    eyes_(g, dy, eyes)
+    if rosy:
+        P(4, 10, "P")
+        P(13, 10, "P")
+
+
+def eyes_(g, dy: int, mode: str) -> None:
+    """The eyes, mirrored. Modes like bigpet's: open, blink, happy, sleep, half, angry, sad, heart, wide."""
+    P = lambda x, y, ch: g.__setitem__((x, y + dy), ch)
+    y = EYE_Y
+    for side, ex in enumerate(EYE_X):
+        outer, inner = (ex, ex + 1) if side == 0 else (ex + 1, ex)
+        if mode in ("open", "wide"):
+            for x in (ex, ex + 1):
+                P(x, y, "K")
+                P(x, y + 1, "K")
+            P(outer, y, "H")
+            if mode == "wide":
+                P(outer, y - 1, "K")
+                P(inner, y - 1, "K")
+        elif mode in ("blink", "sleep"):
+            P(ex, y + 1, "K")
+            P(ex + 1, y + 1, "K")
+            if mode == "sleep":
+                P(outer + (-1 if side == 0 else 1), y + 1, "K")
+        elif mode == "happy":
+            P(ex, y, "K")
+            P(ex + 1, y, "K")
+            P(outer + (-1 if side == 0 else 1), y + 1, "K")
+            P(inner + (1 if side == 0 else -1), y + 1, "K")
+        elif mode == "half":
+            P(ex, y + 1, "K")
+            P(ex + 1, y + 1, "K")
+            P(outer, y, "D")
+            P(inner, y, "D")
+        elif mode == "angry":
+            P(inner, y, "K")
+            P(ex, y + 1, "K")
+            P(ex + 1, y + 1, "K")
+            P(outer, y + 1, "K")
+            P(inner + (1 if side == 0 else -1), y - 1, "D")
+        elif mode == "sad":
+            P(outer, y, "K")
+            P(ex, y + 1, "K")
+            P(ex + 1, y + 1, "K")
+            P(outer + (-1 if side == 0 else 1), y - 1, "D")
+        elif mode == "heart":
+            for x in (ex, ex + 1):
+                P(x, y, "P")
+                P(x, y + 1, "P")
+            P(outer + (-1 if side == 0 else 1), y, "P")
+            P(inner, y + 1, "P")
+
+
+def _tail(g, sway: int) -> None:
+    by, ty, bx, tx = 19, 3, 24, 28
+    for y in range(ty, by + 1):
+        t = (by - y) / (by - ty)  # 0 at the hip, 1 at the tip
+        cx = bx + (tx - bx) * t + sway * t * t
+        w = 1.4 + 2.2 * math.sin(math.pi * min(1.0, t * 0.92 + 0.08))
+        a, b = round(cx - w), round(cx + w)
+        white = t > 0.74
+        _span(g, y, a, b, "W" if white else "O")
+        g[(b, y)] = "G" if white else "D"
+
+
+def _legs(g, specs) -> None:
+    for x0, far, y0 in specs:
+        for y in range(y0, 27):
+            _span(g, y, x0, x0 + 1, "R" if far else "O")
+        if not far:
+            g[(x0 + 1, y0)] = "D"
+        for y in (27, 28, 29):
+            _span(g, y, x0, x0 + 1, "B")
+        _span(g, 30, x0 - 1, x0 + 1, "B" if far else "b")
+
+
+def grid(eyes: str = "open", breath: int = 0, sway: int = 0, rosy: bool = False) -> dict:
+    g: dict = {}
+    _tail(g, sway)
+    _legs(g, ((17, True, 21), (21, False, 22)))
+    _legs(g, ((10, True, 20), (6, False, 20)))
+    for y, (a, b) in {13: (13, 16), 14: (12, 18), 15: (11, 20), 16: (11, 21), 17: (10, 22), 18: (10, 23),
+                      19: (10, 24), 20: (9, 25), 21: (9, 25), 22: (18, 24), 23: (20, 23)}.items():
+        _span(g, y, a, b, "O")
+    _span(g, 21, 11, 17, "D")
+    for x, y in ((24, 19), (25, 20), (25, 21), (24, 22), (23, 23), (18, 22)):
+        g[(x, y)] = "D"
+    for y, (a, b) in {15: (5, 10), 16: (5, 10), 17: (5, 10), 18: (5, 9), 19: (5, 9), 20: (6, 9)}.items():
+        _span(g, y, a, b, "W")
+    _span(g, 21, 6, 8, "G")
+    g[(10, 18)] = "G"
+    _head(g, breath, eyes, rosy)
+    return g
+
+
+def draw(img: Image.Image, pal: dict, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False) -> None:
+    colors = palette(pal)
+    width, height = img.size
+    for (x, y), ch in grid(eyes, breath, sway, rosy).items():
+        if 0 <= x < width and 0 <= y + dy < height:
+            img.putpixel((x, y + dy), colors[ch])

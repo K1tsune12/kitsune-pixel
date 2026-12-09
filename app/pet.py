@@ -266,7 +266,7 @@ def _confetti(img, step: int) -> None:
 
 # --- what floats between the ears (cols 8-15 of the head, rows 0-5) ---
 
-def _between(img, hx, hy, mood, step, game) -> None:
+def _between(img, hx, hy, mood, step, game, hat=True) -> None:
     cx = hx + 10
     top = max(0, hy - 2) if hy > 2 else 0
     if mood == "sleep":
@@ -296,7 +296,7 @@ def _between(img, hx, hy, mood, step, game) -> None:
     elif mood in ("chill",) or (mood == "gaming" and game == "play"):
         t = step % 16
         _glyph(img, NOTE, cx, top + 1 - t // 8, _fade((120, 200, 255), _pulse(step)))
-    elif mood == "party":
+    elif mood == "party" and hat:
         _party_hat(img, hx, hy)
     elif mood == "gaming" and game == "party":
         if step % 8 in (2, 3):
@@ -495,6 +495,193 @@ def _tear(img, hx, hy, step) -> None:
     _put(img, hx + 6, hy + 12 + (step // 3) % 4, (110, 170, 255))
 
 
+# ---------- the standing fox (standfox): head box at x 0..17, eyes at rows hy+7..8, ground on the right ----------
+
+def _st_sunglasses(img, hy) -> None:
+    lens, shine = (20, 20, 30), (120, 120, 150)
+    for x0 in (4, 10):
+        for dx in range(4):
+            for dy in (0, 1):
+                if not (dy == 1 and dx in (0, 3)):
+                    _put(img, x0 + dx, hy + 7 + dy, lens)
+    _put(img, 5, hy + 7, shine)
+    _put(img, 11, hy + 7, shine)
+    for x in (2, 3, 8, 9, 14, 15):
+        _put(img, x, hy + 7, lens)
+
+
+def _st_beanie(img, hy, color=(230, 60, 80)) -> None:
+    cuff = live._dim(color, 0.75)
+    for y, (a, b) in {3: (6, 11), 4: (5, 12), 5: (4, 13)}.items():
+        for x in range(a, b + 1):
+            _put(img, x, hy + y, color if (x + y) % 4 else live._dim(color, 0.88))
+    for x in range(3, 15):
+        _put(img, x, hy + 6, cuff)
+    for x in (8, 9):
+        _put(img, x, hy + 2, (255, 255, 255))
+
+
+def _st_scarf(img, dy, color=(60, 150, 255)) -> None:
+    light = bigpet._mix(color, (255, 255, 255), 0.45)
+    for y in (14, 15):
+        for x in range(4, 14):
+            _put(img, x, y + dy, light if x % 3 == 0 else color)
+    for y in range(16, 20):
+        for x in (11, 12):
+            _put(img, x, y + dy, light if y % 3 == 0 else color)
+
+
+def _st_headphones(img, hy, step, gamer: bool) -> None:
+    band = (130, 130, 150) if gamer else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else (255, 90, 140)
+    for x in range(5, 13):
+        _put(img, x, hy + 3, band)
+    for y in (4, 5, 6):
+        _put(img, 2 if y > 4 else 3, hy + y, band)
+        _put(img, 15 if y > 4 else 14, hy + y, band)
+    for x0 in (0, 16):
+        for x in (x0, x0 + 1):
+            for y in range(7, 11):
+                _put(img, x, hy + y, cup)
+    if gamer:
+        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        _put(img, 0, hy + 8, light)
+        _put(img, 17, hy + 8, light)
+        for x, y in ((2, 11), (3, 12), (4, 13)):
+            _put(img, x, hy + y, band)
+        _put(img, 5, hy + 13, light)
+
+
+def _st_party_hat(img, hy) -> None:
+    colors = ((255, 90, 140), (255, 220, 70))
+    for row, (a, b) in enumerate(((7, 10), (7, 10), (8, 9), (8, 9))):
+        for x in range(a, b + 1):
+            _put(img, x, hy + 4 - row, colors[row // 2])
+    _put(img, 8, hy, (255, 255, 255))
+    _put(img, 9, hy, (255, 255, 255))
+
+
+def _st_headband(img, hy) -> None:
+    for x in range(3, 15):
+        _put(img, x, hy + 6, (235, 60, 70))
+    for x, y in ((15, 6), (16, 7), (16, 8)):
+        _put(img, x, hy + y, (235, 60, 70))
+
+
+def _st_umbrella(img, color=(255, 90, 120)) -> None:
+    light = bigpet._mix(color, (255, 255, 255), 0.35)
+    for y, (a, b) in {0: (5, 13), 1: (2, 16), 2: (0, 18)}.items():
+        for x in range(a, b + 1):
+            _put(img, x, y, light if (x // 4) % 2 else color)
+    for x in range(0, 19):
+        if x % 4 != 1:
+            _put(img, x, 3, color)
+    for y in range(3, 15):
+        _put(img, 19, y, (170, 170, 185))
+    _put(img, 18, 15, (170, 170, 185))
+    for x in range(1, 27):  # the puddle it stands in
+        _put(img, x, 31, (70, 110, 190) if x % 5 else (120, 170, 240))
+
+
+def _st_laptop(img, dy, step) -> None:
+    frame, screen = (90, 95, 110), (25, 40, 70)
+    for y in range(23, 29):
+        for x in range(24, 32):
+            edge = y in (23, 28) or x in (24, 31)
+            _put(img, x, y + dy, frame if edge else screen)
+    for i, y in enumerate((24, 25, 26, 27)):  # lines of text, one typed at a time
+        length = (3, 5, 2, 4)[i] if (step // 4) % 4 >= i else 0
+        for x in range(26, 26 + length):
+            _put(img, x, y + dy, (110, 210, 255) if i % 2 == 0 else (255, 200, 110))
+    for x in range(23, 32):
+        _put(img, x, 29 + dy, (175, 180, 195))
+        _put(img, x, 30 + dy, (125, 130, 145))
+
+
+def _st_mug(img, dy, step) -> None:
+    white, red, coffee = (240, 240, 245), (230, 80, 80), (110, 60, 35)
+    for y in range(26, 31):
+        for x in range(25, 30):
+            _put(img, x, y + dy, coffee if y == 26 else red if y == 28 else white)
+    for y in (27, 28, 29):
+        _put(img, 30, y + dy, white)
+    t = step % 8
+    for i, sx in enumerate((26, 28)):
+        k = (t + i * 4) % 8
+        _put(img, sx + (1 if (t + i) % 4 < 2 else 0), 24 - k // 2 + dy, _fade((200, 200, 210), 1 - k / 9))
+
+
+def _st_book(img, dy) -> None:
+    cover, page, line = (200, 80, 80), (250, 245, 230), (190, 185, 175)
+    for y in range(26, 31):
+        for x in range(22, 32):
+            if y == 30 or x in (22, 31):
+                _put(img, x, y + dy, cover)
+            elif x == 27:
+                _put(img, x, y + dy, (150, 60, 60))
+            else:
+                _put(img, x, y + dy, line if y % 2 == 1 and x not in (23, 26, 28, 30) else page)
+
+
+def _st_controller(img, dy, step) -> None:
+    body = (70, 70, 90)
+    for y in range(28, 31):
+        for x in range(22, 32):
+            if (x, y) not in ((22, 28), (31, 28)):
+                _put(img, x, y + dy, body)
+    for x, y in ((24, 29), (25, 29), (24, 28)):
+        _put(img, x, y + dy, (200, 200, 210))
+    colors = ((255, 80, 80), (80, 200, 255), (120, 255, 120), (255, 220, 80))
+    _put(img, 29, 28 + dy, colors[(step // 2) % 4])
+    _put(img, 30, 29 + dy, colors[(step // 2 + 2) % 4])
+
+
+def _st_dumbbell(img, dy) -> None:
+    for x in range(24, 30):
+        _put(img, x, 29 + dy, (170, 170, 185))
+    for x0 in (22, 29):
+        for x in (x0, x0 + 1):
+            for y in range(27, 32):
+                _put(img, x, y + dy, (60, 60, 75))
+
+
+def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes) -> None:
+    if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
+        _st_sunglasses(img, hy)
+    if flags.get("beanie") and mood not in ("gaming", "chill", "party", "workout"):
+        _st_beanie(img, hy)
+    if flags.get("scarf"):
+        _st_scarf(img, dy)
+    if umbrella:
+        _st_umbrella(img)
+    if mood == "sad":
+        _put(img, 5, hy + 9 + (step // 3) % 4, (110, 170, 255))
+    if (flags.get("sweat") or mood == "workout" or game in ("sweat", "fire")) and mood != "sleep":
+        y = hy + 3 + (step // 4) % 4
+        for ddx, ddy, c in ((0, 0, (160, 215, 255)), (0, 1, (110, 180, 255)), (-1, 1, (160, 215, 255))):
+            _put(img, 18 + ddx, y + ddy, c)
+    if mood == "workout":
+        _st_headband(img, hy)
+        _st_dumbbell(img, dy)
+    elif mood == "work":
+        _st_laptop(img, dy, step)
+    elif mood == "study":
+        _st_book(img, dy)
+    elif mood == "coffee":
+        _st_mug(img, dy, step)
+    elif mood == "chill":
+        _st_headphones(img, hy, step, gamer=False)
+    elif mood == "gaming":
+        _st_headphones(img, hy, step, gamer=True)
+        _st_controller(img, dy, step)
+        if game == "fire":
+            _flames(img, step)
+    elif mood == "party":
+        _st_party_hat(img, hy)
+    if not umbrella:
+        _between(img, 9, 3, mood, step, game, hat=False)  # beside the head, in the free space over the back
+
+
 EYES = {"happy": "happy", "play": "happy", "calm": "open", "sleepy": "half", "sleep": "sleep", "love": "heart",
         "angry": "angry", "sad": "sad", "surprised": "wide", "party": "happy", "gaming": "open", "work": "open",
         "coffee": "open", "study": "half", "chill": "sleep", "workout": "open"}
@@ -519,7 +706,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     kind = (weather_data or {}).get("kind")
     holding = mood in ("work", "study", "coffee", "gaming", "workout")
     umbrella = flags.get("umbrella") and not holding
-    dy = 4 if umbrella and look == "body" else 0
+    stand = name != characters.MASCOT and bigpet.standing(name if bigpet.spec_for(name) else "fox", look)
+    dy = (3 if stand else 4) if umbrella and look == "body" else 0
     out = []
     for step in range(FRAMES):
         img = Image.new("RGB", (32, 32), (0, 0, 0))
@@ -533,7 +721,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         elif kind == "snow":
             live._snow(img, step, 0, 32, 0, 32)
         if kind == "storm" and step in (5, 6):
-            live._bolt(img, 2, 6)
+            live._bolt(img, 20 if stand else 2, 6)
         breath = 1 if step in BREATH else 0
         sway = (1 if step % 4 < 2 else 0) if mood == "play" else (1 if step in (2, 3, 4, 5) else 0)
         eyes = EYES.get(mood, "open")
@@ -549,6 +737,10 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         else:
             hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", look, eyes, breath, sway, dy,
                                  rosy=mood in ROSY)
+            if stand:
+                _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes)
+                out.append(img)
+                continue
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
                 _sunglasses(img, hx, hy)
             if flags.get("beanie") and mood not in ("gaming", "chill", "party"):

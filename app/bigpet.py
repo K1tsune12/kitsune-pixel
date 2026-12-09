@@ -251,10 +251,10 @@ def spec_for(name: str) -> dict | None:
     if name in BUILTIN:
         kind, index = BUILTIN[name]
         pal = VIOLET if index is None else SPECIES[kind]["coats"][index]
-        return {**SPECIES[kind], "palette": pal, "seed": 1}
+        return {**SPECIES[kind], "kind": kind, "palette": pal, "seed": 1}
     if name and name[0] == "g" and name[1:].isdigit():
         a = animal(int(name[1:]))
-        return {**SPECIES[a["species"]], "palette": a["palette"], "seed": a["seed"]}
+        return {**SPECIES[a["species"]], "kind": a["species"], "palette": a["palette"], "seed": a["seed"]}
     return None
 
 
@@ -505,9 +505,20 @@ def blush(img, spec, hx, hy) -> None:
         _put(img, hx + x, hy + 12, spec["palette"]["B"])
 
 
-def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False) -> tuple:
-    """Draws the pet; returns where its head is (hx, hy). look: "body" or "face"."""
+def standing(name: str, look: str) -> bool:
+    """The fox's whole body stands (standfox); every other animal, and the face look, use the big sitting mold."""
     spec = spec_for(name)
+    return look == "body" and bool(spec) and spec.get("kind") == "fox"
+
+
+def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False) -> tuple:
+    """Draws the pet; returns where its head is (hx, hy). look: "body" or "face". The standing fox returns (0, dy),
+    the origin of its own head box (see standfox)."""
+    spec = spec_for(name)
+    if standing(name, look):
+        from . import standfox
+        standfox.draw(img, spec["palette"], eyes, breath, sway, dy, rosy)
+        return 0, dy + breath
     if look == "face":
         hx, hy = 4, 8 + dy + breath
     else:

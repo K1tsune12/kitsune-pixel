@@ -418,3 +418,22 @@ def test_generated_pets_are_real_animals():
         seen.add(a["species"])
     assert len(seen) == len(bigpet.SPECIES)
     assert bigpet.animal(5) == bigpet.animal(5)
+
+
+def test_the_fox_stands_and_the_others_sit():
+    from app import bigpet, pet
+    assert bigpet.standing("fox", "body") and bigpet.standing("arctic", "body") and bigpet.standing("violet", "body")
+    assert not bigpet.standing("fox", "face") and not bigpet.standing("cat", "body")
+    now = dt.datetime(2026, 12, 9, 14, 0)
+    for weather_kind in ("rain", "snow", "hot", "storm"):
+        for mood in pet.MOODS:
+            state = pet.resolve({"source": "mood", "mood": mood}, now, {**pet.FAKE_WEATHER[weather_kind], "isDay": True},
+                                "fire" if mood == "gaming" else None)
+            frames, _ = pet.frames({"character": "fox", "look": "body"}, state)
+            assert len(frames) == pet.FRAMES and frames[0].getbbox()
+    # the eyes are mirrored in every mood
+    from app import standfox
+    for mode in ("open", "blink", "happy", "sleep", "half", "angry", "sad", "heart", "wide"):
+        g = {}
+        standfox.eyes_(g, 0, mode)
+        assert {(17 - x, y) for (x, y) in g} == set(g), mode
