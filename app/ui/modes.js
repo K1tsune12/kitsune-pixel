@@ -21,21 +21,15 @@
     ["Raposinha", "Ao vivo, desenhada pelo app"],
   ];
   const FOX_CLOCK = 8;
-  const LIVE_KINDS = [
-    ["clock", "clock", "Relógio da tela", "O estilo escolhido na página Relógio"],
-    ["foxclock", "fox", "Raposa com relógio", "A raposinha com a hora e a data"],
-    ["weather", "cloud", "Raposa com clima", "O tempo do lugar escolhido na página Clima"],
-  ];
-  const LIVE_EVERY = [1, 2, 3, 5, 10, 15, 30, 60];
-  const LIVE_DURATION = [10, 15, 20, 30, 45, 60, 120, 300];
   const EFFECTS = [
-    ["Arco-íris horizontal", "Faixas deslizando"],
+    ["Arco-íris horizontal", "Degradê deslizando"],
     ["Pontos no escuro", "Brilhos coloridos"],
     ["Neve colorida", "Brancos sobre cor"],
-    ["Arco-íris vertical", "Faixas subindo"],
-    ["Diagonal", "Faixas inclinadas"],
+    ["Arco-íris vertical", "Degradê subindo"],
+    ["Diagonal", "Degradê inclinado"],
     ["Diagonal no escuro", "Faixas finas"],
     ["Confete", "Pixels coloridos piscando"],
+    ["Plasma", "Ondas de cor"],
   ];
   const TEXT_MODES = ["Parado", "Rolar", "Rolar ao contrário", "Subir", "Descer", "Piscar", "Esmaecer", "Tetris", "Preencher"];
   const TEXT_COLORS = ["Branco", "Cor escolhida", "Arco-íris 1", "Arco-íris 2", "Arco-íris 3", "Arco-íris 4"];
@@ -338,6 +332,14 @@
           case 4: c = mix((x + y) / (w + h) + t / 3000); break;
           case 5: if (((x - y + Math.floor(t / 80)) % 8 + 8) % 8 < 2) c = mix((x - y) / (w + h)); break;
           case 6: c = colors[Math.floor(rand(x, y) * n)]; break;
+          case 7: {
+            // the same waves as the plasma sample, painted with the chosen colors; 2880 ms is one seamless loop
+            const ph = (t / 2880) * 2 * Math.PI, u = (x / w) * 6, v = (y / h) * 6;
+            const wave = (Math.sin(u + ph) + Math.sin(v * 0.8 - ph) + Math.sin((u + v) * 0.6 + ph)
+              + Math.sin(Math.hypot(u - 3, v - 3) * 1.4 - 2 * ph)) / 4;
+            c = mix((wave + 1) / 2 + t / 2880);
+            break;
+          }
         }
         put(buf, w, h, x, y, c);
       }
@@ -418,6 +420,12 @@
     $("#clockDate").addEventListener("click", () => { M.clock.date = !M.clock.date; syncClock(); });
     $("#clock24").addEventListener("click", () => { M.clock.hour24 = !M.clock.hour24; syncClock(); });
     swatches($('[data-swatches="clock"]'), () => M.clock.color, (c) => { M.clock.color = c; syncClock(); });
+    $("#clockAdd").addEventListener("click", async () => {
+      try {
+        core().S.settings.clock = await core().call("set_clock", { ...M.clock, fox: M.clock.style === FOX_CLOCK });
+        core().addLive("clock");
+      } catch (_) { /* toast shown */ }
+    });
     $("#clockShow").addEventListener("click", () => {
       if (M.clock.style === FOX_CLOCK) activate("Raposa com relógio", () => core().call("show_live", "foxclock", M.clock));
       else activate("Relógio", () => core().call("show_clock", M.clock));
@@ -517,7 +525,12 @@
       M.effect.colors.push(c);
       syncEffects();
     });
-    $("#effectShow").addEventListener("click", () => activate("Efeito", () => core().call("show_effect", M.effect)));
+    // the animation the page draws goes to the display as a GIF, so the screen shows exactly the preview
+    $("#effectShow").addEventListener("click", () => activate("Efeito", () => {
+      const [frames, durations] = effectAnimation();
+      const [w, h] = panel();
+      return core().call("show_effect", M.effect, frames.map(b64), durations, w, h);
+    }));
     $("#effectSave").addEventListener("click", () => {
       const [frames, durations] = effectAnimation();
       saveFrames(`${tr("Efeito")}: ${tr(EFFECTS[M.effect.style][0])}`, frames, durations);
@@ -580,7 +593,7 @@
   function effectAnimation() {
     const [w, h] = panel();
     const opts = { ...M.effect, colors: [...M.effect.colors] };
-    const plan = { 0: [30, 100], 3: [30, 100], 4: [30, 100], 5: [8, 80], 2: [40, 150] }[opts.style] || [20, 140];
+    const plan = { 0: [30, 100], 3: [30, 100], 4: [30, 100], 5: [8, 80], 2: [40, 150], 7: [36, 80] }[opts.style] || [20, 140];
     const frames = [], durations = [];
     for (let i = 0; i < plan[0]; i++) { frames.push(effectFrame(opts, i * plan[1], w, h).slice()); durations.push(plan[1]); }
     return [frames, durations];
@@ -607,6 +620,10 @@
     $("#weatherQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") search(); });
     $("#weatherRefresh").addEventListener("click", async () => {
       try { showWeather(await core().call("weather_info", true)); loadWeatherPreview(); } catch (_) { /* toast */ }
+    });
+    $("#weatherAdd").addEventListener("click", () => {
+      if (!core().S.settings.weatherPlace) { core().toast("info", "Escolha o lugar primeiro"); $("#weatherQuery").focus(); return; }
+      core().addLive("weather");
     });
     $("#weatherShow").addEventListener("click", () => {
       if (!core().S.settings.weatherPlace) { core().toast("info", "Escolha o lugar primeiro"); $("#weatherQuery").focus(); return; }
@@ -741,58 +758,6 @@
     refreshGamer();
     clearInterval(M.gamerTimer);
     M.gamerTimer = setInterval(refreshGamer, 2000);
-  }
-
-  // ---------- live items in the playlist ----------
-
-  function initLive() {
-    const pop = $("#livePop");
-    $("#liveItems").innerHTML = LIVE_KINDS.map(([kind, iconName, name, sub]) => `
-      <button class="toggle-row" type="button" data-kind="${kind}">
-        <svg class="icon"><use href="#i-${iconName}"/></svg>
-        <span><b>${name}</b><small>${sub}</small></span>
-        <i class="switch"></i>
-      </button>`).join("");
-    $("#liveEvery").innerHTML = LIVE_EVERY.map((m) => `<button type="button" data-v="${m}">${m} min</button>`).join("");
-    $("#liveDuration").innerHTML = LIVE_DURATION.map((s) => `<button type="button" data-v="${s}">${s >= 60 ? `${s / 60} min` : `${s} s`}</button>`).join("");
-    const save = async (next) => {
-      try {
-        core().S.settings.live = await core().call("set_live", next);
-        syncLive();
-      } catch (_) { syncLive(); }
-    };
-    $$("#liveItems [data-kind]").forEach((b) => b.addEventListener("click", () => {
-      const cfg = liveSettings();
-      const kind = b.dataset.kind;
-      const items = cfg.items.includes(kind) ? cfg.items.filter((k) => k !== kind) : [...cfg.items, kind];
-      save({ ...cfg, items });
-    }));
-    $$("#liveEvery button").forEach((b) => b.addEventListener("click", () => save({ ...liveSettings(), every: Number(b.dataset.v) })));
-    $$("#liveDuration button").forEach((b) => b.addEventListener("click", () => save({ ...liveSettings(), duration: Number(b.dataset.v) })));
-    $("#liveBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (!pop.hidden) { pop.hidden = true; return; }
-      syncLive();
-      pop.hidden = false;
-      const r = $("#liveBtn").getBoundingClientRect();
-      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left))}px`;
-      pop.style.top = `${r.top - pop.offsetHeight - 8}px`;
-    });
-    document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#liveBtn")) pop.hidden = true; });
-    syncLive();
-  }
-
-  function liveSettings() {
-    return { items: [], every: 5, duration: 20, ...(core().S.settings.live || {}) };
-  }
-
-  function syncLive() {
-    const cfg = liveSettings();
-    $$("#liveItems [data-kind]").forEach((b) => b.classList.toggle("on", cfg.items.includes(b.dataset.kind)));
-    $$("#liveEvery button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === cfg.every));
-    $$("#liveDuration button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === cfg.duration));
-    $("#liveBtn").classList.toggle("on", cfg.items.length > 0);
-    $("#liveBtnLabel").textContent = cfg.items.length ? `Ao vivo · ${cfg.items.length}` : "Ao vivo";
   }
 
   // ---------- drawing ----------
@@ -1097,7 +1062,6 @@
       initDrawer();
       initWeather();
       initGamer();
-      initLive();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
     },
@@ -1106,7 +1070,7 @@
       $("#ecoSection").hidden = !k.connected();
       $("#ledCorrectionToggle").classList.toggle("on", k.S.settings.ledCorrection !== false);
     },
-    onLive() { syncLive(); },
+    onLive() {},
     onPanel() {
       const [w, h] = panel();
       if (M.draw.w !== w || M.draw.h !== h) {

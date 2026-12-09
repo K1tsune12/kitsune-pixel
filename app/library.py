@@ -19,6 +19,8 @@ from PIL import Image
 from . import convert
 
 SLOT_COUNT = 12
+# live screens a playlist position can hold: the app shows them there while it runs (the device slot stays empty)
+LIVE_ENTRIES = ("clock", "weather")
 DISPLAY_TIMES = (5, 10, 15, 30, 60, 300)
 DEFAULT_DISPLAY_TIME = 10
 SUPPORTED_EXTENSIONS = (".gif", ".webp", ".png", ".apng", ".jpg", ".jpeg", ".bmp")
@@ -90,6 +92,7 @@ class Library:
         self._preview_cache: dict[str, tuple[str, convert.Rendered]] = {}
         self.settings = {**DEFAULT_SETTINGS, **_read_json(self.root / "settings.json", {})}
         self.playlist = self._load_playlist()
+        self._migrate_live()
         # what the app knows is stored on each device: address -> {slot: fingerprint}
         self.device_slots: dict[str, dict[str, str]] = _read_json(self.root / "device_slots.json", {})
         self._load_items()
@@ -109,11 +112,30 @@ class Library:
         slots = []
         for index in range(SLOT_COUNT):
             entry = raw[index] if isinstance(raw, list) and index < len(raw) else None
-            if isinstance(entry, dict) and entry.get("item"):
-                slots.append({"item": str(entry["item"]), "time": _display_time(entry.get("time"))})
-            else:
-                slots.append(None)
+            slots.append(_playlist_entry(entry, lambda item: True))
         return slots
+
+    def _migrate_live(self) -> None:
+        """Live screens used to come in every few minutes ("live" setting); now they are playlist entries."""
+        old = self.settings.pop("live", None)
+        if not isinstance(old, dict):
+            return
+        kinds = []
+        for kind in old.get("items") or []:
+            kind = "clock" if kind in ("clock", "foxclock") else kind
+            if kind in LIVE_ENTRIES and kind not in kinds:
+                kinds.append(kind)
+        seconds = _display_time(old.get("duration", 20))
+        for kind in kinds:
+            if any(entry and entry.get("live") == kind for entry in self.playlist):
+                continue
+            free = next((i for i, entry in enumerate(self.playlist) if entry is None), None)
+            if free is None:
+                break
+            self.playlist[free] = {"live": kind, "time": seconds}
+        if kinds:
+            self.save_playlist()
+        self.save_settings()
 
     def _save_item(self, meta: dict) -> None:
         _write_json(self.items_dir / meta["id"] / "item.json", meta)
@@ -232,7 +254,7 @@ class Library:
             shutil.move(str(self.items_dir / item_id), str(trash / f"{item_id}-{int(time.time())}"))
             changed = False
             for index, entry in enumerate(self.playlist):
-                if entry and entry["item"] == item_id:
+                if entry and entry.get("item") == item_id:
                     self.playlist[index] = None
                     changed = True
             if changed:
@@ -296,14 +318,22 @@ class Library:
         clean = []
         for index in range(SLOT_COUNT):
             entry = slots[index] if index < len(slots) else None
-            if isinstance(entry, dict) and entry.get("item") in self._items:
-                clean.append({"item": entry["item"], "time": _display_time(entry.get("time"))})
-            else:
-                clean.append(None)
+            clean.append(_playlist_entry(entry, lambda item: item in self._items))
         with self._lock:
             self.playlist = clean
             self.save_playlist()
         return clean
+
+
+def _playlist_entry(entry, known) -> dict | None:
+    """A GIF ({"item", "time"}) or a live screen ({"live", "time"}); anything else is an empty position."""
+    if not isinstance(entry, dict):
+        return None
+    if entry.get("item") and known(str(entry["item"])):
+        return {"item": str(entry["item"]), "time": _display_time(entry.get("time"))}
+    if entry.get("live") in LIVE_ENTRIES:
+        return {"live": entry["live"], "time": _display_time(entry.get("time"))}
+    return None
 
 
 def _display_time(value) -> int:

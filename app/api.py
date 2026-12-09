@@ -25,6 +25,21 @@ from .paths import VERSION, downloads_dir
 log = logging.getLogger(__name__)
 
 
+def _frames_source(frames_base64: list, durations: list, width, height) -> convert.Source:
+    """Frames the UI drew (raw RGB, base64) as a Source the converter takes."""
+    width, height = int(width), int(height)
+    count = len(frames_base64 or [])
+    if not count or count != len(durations or []) or count > convert.MAX_SOURCE_FRAMES:
+        raise UserError("Animação inválida")
+    frames = []
+    for data in frames_base64:
+        raw = base64.b64decode(data)
+        if len(raw) != width * height * 3:
+            raise UserError("Animação com tamanho inválido")
+        frames.append(Image.frombytes("RGB", (width, height), raw).convert("RGBA"))
+    return convert.Source(frames=frames, durations=[max(20, int(ms)) for ms in durations], width=width, height=height)
+
+
 class UserError(Exception):
     """Shown to the user as is."""
 
@@ -293,7 +308,9 @@ class Api:
 
     @_friendly
     def set_playlist(self, slots: list) -> list:
-        return self._library.set_playlist(slots)
+        clean = self._library.set_playlist(slots)
+        self._live.playlist_changed()
+        return clean
 
     # ---------- device ----------
 
@@ -388,8 +405,8 @@ class Api:
 
         An empty playlist would erase every slot, so it is refused unless the caller confirmed it (wipe_empty).
         """
-        if not wipe_empty and not any(self._library.playlist):
-            raise UserError("A playlist está vazia. Adicione GIFs antes de enviar.")
+        if not wipe_empty and not any(entry and entry.get("item") for entry in self._library.playlist):
+            raise UserError("A playlist não tem GIFs. Enviar apagaria os GIFs guardados na tela.")
         if not self._busy.acquire(blocking=False):
             raise UserError("Já tem um envio em andamento")
         try:
@@ -440,13 +457,14 @@ class Api:
 
         self._emit("progress", {"label": "", "done": 1, "total": 1, "finished": True})
         self._emit("slots", {"deviceSlots": known})
+        live = sum(1 for entry in library.playlist if entry and entry.get("live"))
         return {"sent": len(to_send), "cleared": len(to_clear), "bytes": sent_bytes, "items": len(wanted),
-                "deviceSlots": known}
+                "live": live, "deviceSlots": known}
 
     def _wanted(self) -> dict[int, tuple[str, bytes, int, str]]:
         wanted = {}
         for slot, entry in enumerate(self._library.playlist):
-            if entry:
+            if entry and entry.get("item"):
                 _, gif = self._library.output(entry["item"])
                 fingerprint = f"{hashlib.sha1(gif).hexdigest()}:{entry['time']}"
                 wanted[slot] = (entry["item"], gif, entry["time"], fingerprint)
@@ -466,8 +484,16 @@ class Api:
         self._resume_memo = (time.monotonic(), target)
         return target
 
-    def _resume_cycle(self) -> bool:
-        target = self._resume_target()
+    def _resume_cycle(self, slot: int | None = None) -> bool:
+        """Writes a slot the device already holds (it skips the transfer), which plays it and resumes the cycle.
+
+        Without a slot it is the first one the device holds as the playlist says."""
+        if slot is None:
+            target = self._resume_target()
+        else:
+            wanted = self._wanted().get(slot)
+            synced = wanted and self._known_slots().get(str(slot)) == wanted[3]
+            target = (slot, wanted[1], wanted[2]) if synced else None
         if target is None or not self._busy.acquire(blocking=False):
             return False
         try:
@@ -476,6 +502,11 @@ class Api:
             return True
         finally:
             self._busy.release()
+
+    def _synced_slots(self) -> set[int]:
+        """Playlist positions whose GIF the device holds as the playlist says."""
+        known = self._known_slots()
+        return {slot for slot, wanted in self._wanted().items() if known.get(str(slot)) == wanted[3]}
 
     # ---------- built-in modes ----------
 
@@ -548,15 +579,26 @@ class Api:
         return True
 
     @_friendly
-    def show_effect(self, options: dict) -> bool:
+    def show_effect(self, options: dict, frames_base64: list, durations: list, width: int, height: int) -> dict:
+        """Shows the effect the page draws, as a GIF: the device's own effects look nothing like the preview."""
         style = min(modes.EFFECT_STYLES - 1, max(0, int(options.get("style", 0))))
         colors = [modes.parse_hex(c) for c in (options.get("colors") or [])][:7]
         if len(colors) < 2:
             raise UserError("Escolha pelo menos 2 cores")
-        gamma = self._gamma()
-        self._run(lambda client: client.effect.show(style=style, colors=[modes.led_color(c, gamma) for c in colors]))
+        source = _frames_source(frames_base64, durations, width, height)
+        rendered = convert.render(source, self._library.panel,
+                                  self._library.effective({"resample": "pixel", "colors": "auto"}))
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        if not self._busy.acquire(blocking=False):
+            raise UserError("Já tem um envio em andamento")
+        try:
+            seconds = self._device.run(self._device.upload(rendered.gif, None), timeout=180)
+            self._live.took_over()
+        finally:
+            self._busy.release()
         self._remember("effect", {"style": style, "colors": [self._hex(c) for c in colors]})
-        return True
+        return {"seconds": round(seconds, 1), "bytes": len(rendered.gif)}
 
     @_friendly
     def show_color(self, color: str) -> bool:
@@ -637,19 +679,11 @@ class Api:
     @_friendly
     def save_animation(self, name: str, frames_base64: list, durations: list, width: int, height: int) -> dict:
         """Stores frames drawn by the UI (text, effect, lamp) as a GIF item, so it can go into the playlist."""
-        width, height = int(width), int(height)
-        count = len(frames_base64 or [])
-        if not count or count != len(durations or []) or count > convert.MAX_SOURCE_FRAMES:
-            raise UserError("Animação inválida")
-        frames = []
-        for data in frames_base64:
-            raw = base64.b64decode(data)
-            if len(raw) != width * height * 3:
-                raise UserError("Animação com tamanho inválido")
-            frames.append(Image.frombytes("RGB", (width, height), raw))
         buffer = io.BytesIO()
+        source = _frames_source(frames_base64, durations, width, height)
+        frames = [frame.convert("RGB") for frame in source.frames]
         frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], loop=0, disposal=2,
-                       optimize=False, duration=[max(20, int(ms)) for ms in durations])
+                       optimize=False, duration=source.durations)
         name = " ".join(str(name or "").split())[:40] or "Animação"
         meta = self._library.import_bytes(f"{name}.gif", buffer.getvalue())
         self._library.rename(meta["id"], name)  # the file name loses dashes and colons on the way in
@@ -659,13 +693,20 @@ class Api:
     # ---------- live screens ----------
 
     @_friendly
-    def set_live(self, options: dict) -> dict:
-        clean = scheduler.clean_live(options)
-        if "weather" in clean["items"] and not self._library.settings.get("weatherPlace"):
-            raise UserError("Escolha o lugar do clima na página Clima primeiro")
-        self._remember("live", clean)
-        self._live.settings_changed()
+    def set_clock(self, options: dict) -> dict:
+        """Saves the clock page's choice, which the clock in the playlist shows."""
+        clean = self._clean_clock(options, fox=bool(options.get("fox")))
+        self._remember("clock", clean)
+        self._live.sent_key = None
         return clean
+
+    def _clean_clock(self, options: dict, fox: bool) -> dict:
+        previous = self._library.settings.get("clock") or {}
+        style = int(options.get("style", 0))
+        if not 0 <= style < modes.CLOCK_STYLES:
+            style = int(previous.get("style", 0))
+        return {"style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
+                "color": self._hex(modes.parse_hex(options.get("color"), (255, 122, 26))), "fox": fox}
 
     @_friendly
     def live_preview(self, kind: str) -> dict:
@@ -681,13 +722,7 @@ class Api:
         if self._device.state != "connected":
             raise UserError("Conecte a tela primeiro")
         if options and kind in ("clock", "foxclock"):
-            previous = self._library.settings.get("clock") or {}
-            style = int(options.get("style", 0))
-            if not 0 <= style < modes.CLOCK_STYLES:
-                style = int(previous.get("style", 0))
-            self._remember("clock", {
-                "style": style, "date": bool(options.get("date", True)), "hour24": bool(options.get("hour24", True)),
-                "color": self._hex(modes.parse_hex(options.get("color"), (255, 122, 26))), "fox": kind == "foxclock"})
+            self._remember("clock", self._clean_clock(options, fox=kind == "foxclock"))
         if not self._busy.acquire(blocking=False):
             raise UserError("Já tem um envio em andamento")
         try:

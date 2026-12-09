@@ -19,7 +19,7 @@ FONT_DIR = Path(idotmatrix.__file__).resolve().parent / "fonts"
 DEFAULT_FONT = "Rain-DRM3.otf"
 
 CLOCK_STYLES = 8
-EFFECT_STYLES = 7
+EFFECT_STYLES = 8  # drawn by the app (the device's own effects look nothing like the preview)
 TEXT_MODES = 9
 TEXT_COLOR_MODES = 6
 MIC_SCENES = 5

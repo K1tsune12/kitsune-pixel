@@ -122,27 +122,6 @@ def uploads(api):
     return api._device.uploads
 
 
-def test_interleaves_and_resumes_the_cycle(setup):
-    api, clock, item = setup
-    api.set_playlist([{"item": item, "time": 10}])
-    api.sync_playlist()
-    api.set_live({"items": ["foxclock"], "every": 5, "duration": 20})
-    sent = len(uploads(api))
-
-    api._live.tick()
-    assert len(uploads(api)) == sent  # the first live screen waits one interval
-    clock.advance(5 * 60)
-    api._live.tick()
-    assert uploads(api)[-1][0] is None and api._live.showing == "foxclock"
-    clock.advance(10)
-    api._live.tick()
-    assert len(uploads(api)) == sent + 1  # same minute, nothing to refresh
-    clock.advance(15)  # 10:05:25 -> past the 20 s, back to the cycle
-    api._live._api._resume_memo = (0.0, None)
-    api._live.tick()
-    assert uploads(api)[-1][0] == 0 and api._live.showing is None
-
-
 def test_fox_clock_refreshes_every_minute_while_pinned(setup):
     api, clock, _ = setup
     api.show_live("foxclock")
@@ -171,9 +150,8 @@ def test_dark_display_gets_nothing_until_it_is_turned_on(setup):
 
 def test_showing_something_else_pauses_until_the_playlist_is_sent(setup):
     api, clock, item = setup
-    api.set_playlist([{"item": item, "time": 10}])
+    api.set_playlist([{"item": item, "time": 10}, {"live": "clock", "time": 10}])
     api.sync_playlist()
-    api.set_live({"items": ["clock"], "every": 1, "duration": 10})
     api.show_color("#ffffff")
     clock.advance(3600)
     count = len(api._device.calls)
@@ -181,15 +159,50 @@ def test_showing_something_else_pauses_until_the_playlist_is_sent(setup):
     assert len(api._device.calls) == count and api._live.paused
     api.sync_playlist()
     assert not api._live.paused
-    clock.advance(61)
+    api._live.tick()  # the GIF first
+    clock.advance(10)
     api._live.tick()
     assert api._device.calls[-1][0] == "clock.show"
 
 
-def test_empty_playlist_takes_turns(setup):
+def test_live_screens_take_their_place_in_the_playlist(setup):
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}, {"item": item, "time": 5}, {"live": "clock", "time": 20}])
+    result = api.sync_playlist()
+    assert result["items"] == 2 and result["live"] == 1
+    assert "2" not in {k for k, v in api._known_slots().items() if v}  # the live position stays empty
+    sent = len(uploads(api))
+    live = api._live
+
+    live.tick()  # the first GIF is written again: the device plays both GIFs by itself
+    assert uploads(api)[-1][0] == 0 and len(uploads(api)) == sent + 1 and live.showing is None
+    clock.advance(13)
+    live.tick()
+    assert live.showing is None  # 15 s of GIFs, the clock goes up a second early
+    clock.advance(1)
+    live.tick()
+    assert live.showing == "clock" and api._device.calls[-1][0] == "clock.show"
+    clock.advance(19)
+    live.tick()
+    assert live.showing == "clock" and len(uploads(api)) == sent + 1
+    clock.advance(1)
+    live.tick()
+    assert live.showing is None and uploads(api)[-1][0] == 0 and len(uploads(api)) == sent + 2
+
+
+def test_the_playlist_clock_follows_the_clock_page(setup):
+    api, clock, item = setup
+    api.set_clock({"style": 2, "color": "#00ff00", "fox": True})
+    api.set_playlist([{"live": "clock", "time": 30}])
+    api._live.tick()
+    assert api._live.showing == "foxclock" and uploads(api)[-1][0] is None
+    assert api._live.state()["label"] == "Raposa com relógio"
+
+
+def test_only_live_screens_take_turns(setup):
     api, clock, _ = setup
     api.set_weather_place("Curitiba")
-    api.set_live({"items": ["clock", "weather"], "every": 5, "duration": 10})
+    api.set_playlist([{"live": "clock", "time": 10}, None, {"live": "weather", "time": 10}])
     api._live.tick()
     assert api._live.showing == "clock"
     clock.advance(11)
@@ -197,10 +210,40 @@ def test_empty_playlist_takes_turns(setup):
     assert api._live.showing == "weather" and uploads(api)[-1][0] is None
 
 
+def test_removing_the_live_screen_gives_the_gifs_back(setup):
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}, {"live": "clock", "time": 60}])
+    api.sync_playlist()
+    api._live.tick()
+    clock.advance(10)
+    api._live.tick()
+    assert api._live.showing == "clock"
+    sent = len(uploads(api))
+    api.set_playlist([{"item": item, "time": 10}])
+    api._live.tick()
+    assert api._live.showing is None and uploads(api)[-1][0] == 0 and len(uploads(api)) == sent + 1
+
+
+def test_old_interleave_setting_becomes_playlist_entries(tmp_path):
+    import json
+    (tmp_path / "settings.json").write_text(json.dumps(
+        {"live": {"items": ["foxclock", "clock", "weather"], "every": 1, "duration": 300}}), encoding="utf-8")
+    (tmp_path / "playlist.json").write_text(json.dumps([{"item": "gone", "time": 10}]), encoding="utf-8")
+    library = Library(tmp_path)
+    assert library.playlist[:3] == [{"item": "gone", "time": 10}, {"live": "clock", "time": 300},
+                                    {"live": "weather", "time": 300}]
+    assert "live" not in library.settings
+    assert "live" not in json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+
+
 def test_weather_needs_a_place(setup):
-    api, _, _ = setup
-    with pytest.raises(Exception, match="lugar do clima"):
-        api.set_live({"items": ["weather"]})
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}, {"live": "weather", "time": 10}])
+    api.sync_playlist()
+    api._live.tick()
+    clock.advance(30)
+    api._live.tick()
+    assert api._live.showing is None  # skipped without a place
     with pytest.raises(Exception, match="lugar do clima"):
         api.live_preview("weather")
     info = api.set_weather_place("Curitiba")
@@ -210,7 +253,7 @@ def test_weather_needs_a_place(setup):
 
 def test_disconnected_does_nothing(setup):
     api, clock, _ = setup
-    api.set_live({"items": ["foxclock"]})
+    api.set_playlist([{"live": "clock", "time": 10}])
     api._device.state = "disconnected"
     api._live.tick()
     assert not uploads(api)

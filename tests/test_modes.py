@@ -65,7 +65,6 @@ def test_every_mode_call_matches_the_library(api):
     api.show_clock({"style": 3, "date": False, "hour24": False, "color": "#ff0000"})
     api.show_text({"text": "  oi   raposa ", "font": "Rain-DRM3.otf", "mode": 2, "speed": 50, "colorMode": 1,
                    "color": "#00ff00", "background": "#000080"})
-    api.show_effect({"style": 4, "colors": ["#ff0000", "#00ff00", "#0000ff"]})
     api.show_color("#ffffff")
     api.timer("start", 5, 30)
     api.timer("pause")
@@ -115,11 +114,19 @@ def test_text_is_cleaned_and_remembered(api):
         api.show_text({"text": "   "})
 
 
-def test_effect_needs_two_colors(api):
+def effect_frames(count=4, size=32):
+    frames = [base64.b64encode(bytes([i * 40, 80, 200 - i * 40]) * size * size).decode() for i in range(count)]
+    return frames, [100] * count, size, size
+
+
+def test_effect_is_sent_as_the_gif_the_page_draws(api):
     with pytest.raises(Exception, match="2 cores"):
-        api.show_effect({"style": 0, "colors": ["#ff0000"]})
-    api.show_effect({"style": 1, "colors": ["#ff0000"] * 9})
-    assert len(calls(api)[-1][2]["colors"]) == 7
+        api.show_effect({"style": 0, "colors": ["#ff0000"]}, *effect_frames())
+    result = api.show_effect({"style": 7, "colors": ["#ff0000"] * 9}, *effect_frames())
+    slot, _, size = api._device.uploads[-1]
+    assert slot is None and size == result["bytes"]  # shown now, not the device's own effect
+    assert not [c for c in calls(api) if c[0].startswith("effect.")]
+    assert api._library.settings["effect"] == {"style": 7, "colors": ["#ff0000"] * 7}
 
 
 def test_tool_arguments_are_clamped(api):

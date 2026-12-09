@@ -282,6 +282,16 @@ small { color: var(--muted); font-size: 11.5px; }
 .slot-time { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-size: 10.5px; color: var(--muted); align-self: flex-start; }
 .slot-time:hover { color: var(--text); border-color: var(--line-2); }
 .slot-time .icon { width: 11px; height: 11px; }
+.slot-live { width: 100%; aspect-ratio: 1; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: grab; color: var(--accent-2); background: radial-gradient(circle at 50% 40%, var(--accent-soft), #050407 75%); border: 1px solid rgba(255, 122, 26, 0.25); }
+.slot-live .icon { width: 26px; height: 26px; }
+.slot-live small { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.popover.add-menu { grid-template-columns: 1fr; width: 250px; }
+.popover.add-menu button { display: flex; align-items: center; gap: 10px; }
+.popover.add-menu button .icon { width: 18px; height: 18px; flex: none; color: var(--accent-2); }
+.popover.add-menu button span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.popover.add-menu button small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.popover.add-menu button:disabled { opacity: 0.45; cursor: default; background: none; }
+.popover .all { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; padding: 6px 6px 3px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
 .slot-remove { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: rgba(12, 10, 16, 0.9); color: var(--muted); opacity: 0; transition: opacity 0.15s; }
 .slot:hover .slot-remove { opacity: 1; }
 .slot-remove:hover { color: var(--err); }

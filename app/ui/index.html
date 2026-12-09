@@ -342,6 +342,7 @@
           </div>
         </div>
         <div class="page-foot">
+          <button class="btn btn-big" id="clockAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Entra na vez dele, com o app aberto</small></span></button>
           <button class="btn btn-big btn-accent" id="clockShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar relógio</b><small>Pausa a playlist</small></span></button>
         </div>
       </div>
@@ -397,10 +398,10 @@
     <section class="page" data-page="effects">
       <div class="page-stage">
         <div class="device-bezel mini"><canvas class="page-led" data-led="effects"></canvas><div class="device-glare"></div></div>
-        <p class="hint center">Prévia aproximada. A tela anima o efeito sozinha, sem o PC.</p>
+        <p class="hint center">É exatamente o que vai para a tela. Depois de enviado, ela anima sozinha, sem o PC.</p>
       </div>
       <div class="panel page-panel">
-        <div class="panel-head"><div><h2>Efeitos</h2><small>Animações que a própria tela desenha</small></div></div>
+        <div class="panel-head"><div><h2>Efeitos</h2><small>Animações em degradê, enviadas como GIF</small></div></div>
         <div class="page-body">
           <div class="field">
             <label>Efeito</label>
@@ -447,10 +448,11 @@
           </div>
           <div class="callout">
             <svg class="icon"><use href="#i-info"/></svg>
-            <p>Para o clima aparecer de tempos em tempos entre os GIFs, ligue-o em <b>Ao vivo</b>, na playlist.</p>
+            <p>Para o clima entrar entre os GIFs, use <b>Pôr na playlist</b>: ele fica numa posição da playlist, com o tempo que você escolher.</p>
           </div>
         </div>
         <div class="page-foot">
+          <button class="btn btn-big" id="weatherAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Entra na vez dele, com o app aberto</small></span></button>
           <button class="btn btn-big btn-accent" id="weatherShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar clima</b><small>Fica na tela e se atualiza sozinho</small></span></button>
         </div>
       </div>
@@ -629,11 +631,10 @@
     <div class="playlist-head">
       <div>
         <h2>Playlist da tela</h2>
-        <small>Até 12 GIFs. A tela troca sozinha e guarda tudo, mesmo desligada.</small>
+        <small>Até 12 itens, cada um com seu tempo. Os GIFs ficam guardados na tela; relógio e clima entram com o app aberto.</small>
       </div>
       <div class="playlist-actions">
         <span class="sync-state" id="syncState"></span>
-        <button class="btn btn-ghost live-btn" id="liveBtn" type="button" title="Relógio e clima ao vivo entre os GIFs, com o app aberto"><svg class="icon"><use href="#i-live"/></svg><span id="liveBtnLabel">Ao vivo</span></button>
         <button class="btn btn-ghost" id="clearPlaylistBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg>Esvaziar</button>
         <button class="btn btn-ghost" id="resyncBtn" type="button" title="Reenvia todos os slots, útil se você mexeu na tela pelo app do celular"><svg class="icon"><use href="#i-refresh"/></svg>Reenviar tudo</button>
         <button class="btn btn-accent" id="syncBtn" type="button"><svg class="icon"><use href="#i-send"/></svg>Enviar playlist</button>
@@ -821,14 +822,7 @@
 
 <!-- time picker popover -->
 <div class="popover" id="timePopover" hidden></div>
-<div class="live-pop" id="livePop" hidden>
-  <div class="live-pop-head"><b>Ao vivo entre os GIFs</b><small>Precisa do app aberto. Com ele fechado, a tela roda só os GIFs.</small></div>
-  <div class="live-items" id="liveItems"></div>
-  <label>A cada</label>
-  <div class="chip-grid four" id="liveEvery"></div>
-  <label>Fica na tela por</label>
-  <div class="chip-grid four" id="liveDuration"></div>
-</div>
+<div class="popover add-menu" id="addPopover" hidden></div>
 
 <div class="drop-overlay" id="dropOverlay" hidden>
   <div><svg class="icon"><use href="#i-import"/></svg><b>Solte para importar</b><span>GIF, WebP, PNG, JPG</span></div>

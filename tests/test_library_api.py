@@ -144,7 +144,7 @@ def test_show_now_uses_index_none(api):
 
 def test_empty_playlist_needs_an_explicit_wipe(api):
     device = api._device
-    with pytest.raises(Exception, match="vazia"):
+    with pytest.raises(Exception, match="não tem GIFs"):
         api.sync_playlist(False)
     assert device.clears == [] and device.uploads == []
     result = api.sync_playlist(False, True)

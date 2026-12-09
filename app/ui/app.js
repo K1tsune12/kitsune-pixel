@@ -835,11 +835,14 @@
 
   // ---------- playlist ----------
 
+  const LIVE_ENTRIES = { clock: ["clock", "Relógio"], weather: ["cloud", "Clima"] };
+
   function slotStatus(index) {
     const entry = S.playlist[index];
     const known = S.deviceSlots[String(index)];
     if (!connected()) return null;
     if (!entry) return known ? "pending" : null;
+    if (entry.live) return known ? "pending" : "synced";  // its device slot has to be empty
     const p = S.previews[entry.item];
     if (!p) return "pending";
     return known === `${p.fingerprint}:${entry.time}` ? "synced" : "pending";
@@ -860,22 +863,40 @@
     $$(".slot", box).forEach((slot) => {
       const i = Number(slot.dataset.slot);
       const entry = S.playlist[i];
-      const item = entry && itemById(entry.item);
+      const live = entry && LIVE_ENTRIES[entry.live];
+      const item = entry && entry.item && itemById(entry.item);
       const status = slotStatus(i);
       if (status === "pending") pending++;
-      if (item) filled++;
-      const key = item ? `${item.id}|${item.name}|${entry.time}|${status}` : `empty|${status}`;
+      if (item || live) filled++;
+      const key = live ? `live|${entry.live}|${entry.time}|${status}` : item ? `${item.id}|${item.name}|${entry.time}|${status}` : `empty|${status}`;
       if (slot._key === key) return;
       slot._key = key;
-      slot.classList.toggle("filled", !!item);
+      slot.classList.toggle("filled", !!(item || live));
+      slot.classList.toggle("live", !!live);
       const num = String(i + 1).padStart(2, "0");
       const dot = status ? `<span class="slot-state ${status}" title="${status === "synced" ? "Já está na tela" : "Falta enviar"}"></span>` : "";
-      if (!item) {
-        slot.innerHTML = `<div class="slot-num">${num}${dot}</div><button type="button" class="slot-empty" title="Pôr o GIF selecionado aqui">${icon("plus")}</button>`;
-        $(".slot-empty", slot).addEventListener("click", () => {
-          if (!S.selected) { toast("info", "Selecione um GIF na biblioteca, ou arraste um para cá"); return; }
-          setSlot(i, { item: S.selected, time: 10 });
+      if (live) {
+        slot.innerHTML = `
+          <div class="slot-num">${num}${dot}</div>
+          <div class="slot-live" draggable="true" title="Mostrado pelo app na vez dele. Com o app fechado, a tela pula esta posição.">${icon(live[0])}<small>Ao vivo</small></div>
+          <div class="slot-name">${live[1]}</div>
+          <button type="button" class="slot-time">${icon("clock")}${secondsLabel(entry.time)}</button>
+          <button type="button" class="slot-remove" title="Tirar da playlist">${icon("x")}</button>`;
+        slot._canvas = null;
+        const handle = $(".slot-live", slot);
+        handle.addEventListener("dragstart", (e) => {
+          e.dataTransfer.setData("application/x-kp-slot", String(i));
+          e.dataTransfer.effectAllowed = "move";
+          slot.classList.add("dragging");
         });
+        handle.addEventListener("dragend", () => slot.classList.remove("dragging"));
+        $(".slot-time", slot).addEventListener("click", (e) => openTimePicker(e.currentTarget, i));
+        $(".slot-remove", slot).addEventListener("click", () => setSlot(i, null));
+        return;
+      }
+      if (!item) {
+        slot.innerHTML = `<div class="slot-num">${num}${dot}</div><button type="button" class="slot-empty" title="Pôr um GIF, o relógio ou o clima aqui">${icon("plus")}</button>`;
+        $(".slot-empty", slot).addEventListener("click", (e) => openAddMenu(e.currentTarget, i));
         slot._canvas = null;
         return;
       }
@@ -962,9 +983,44 @@
   function addToPlaylist(id) {
     if (!id) return;
     const index = S.playlist.findIndex((entry) => !entry);
-    if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um GIF para abrir espaço."); return; }
+    if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um item para abrir espaço."); return; }
     setSlot(index, { item: id, time: 10 });
     toast("ok", `Adicionado ao slot ${index + 1}`);
+  }
+
+  /** Puts the clock or the weather in a playlist position (the first free one without an index). */
+  function addLive(kind, index) {
+    if (kind === "weather" && !S.settings.weatherPlace) { toast("info", "Escolha o lugar na página Clima primeiro"); return false; }
+    if (index === undefined) index = S.playlist.findIndex((entry) => !entry);
+    if (index < 0) { toast("info", "A playlist está cheia (12 slots). Tire um item para abrir espaço."); return false; }
+    setSlot(index, { live: kind, time: 30 });
+    toast("ok", `${LIVE_ENTRIES[kind][1]} no slot ${index + 1}. Ajuste o tempo no relógio do slot.`);
+    return true;
+  }
+
+  function openAddMenu(anchor, index) {
+    const pop = $("#addPopover");
+    const selected = S.selected && itemById(S.selected);
+    const place = S.settings.weatherPlace;
+    const rows = [
+      ["gif", "film", "GIF selecionado", selected ? selected.name : "Selecione um na biblioteca, ou arraste um para cá", !selected],
+      ["clock", "clock", "Relógio ao vivo", "O escolhido na página Relógio", false],
+      ["weather", "cloud", "Clima ao vivo", place ? (place.name || place.query) : "Escolha o lugar na página Clima", !place],
+    ];
+    pop.innerHTML = rows.map(([kind, ic, name, sub, off]) =>
+      `<button type="button" data-kind="${kind}" ${off ? "disabled" : ""}>${icon(ic)}<span><b>${name}</b><small${kind === "gif" && selected ? " data-i18n-skip" : ""}>${esc(sub)}</small></span></button>`).join("");
+    pop.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, rect.left))}px`;
+    pop.style.top = `${rect.top - pop.offsetHeight - 6}px`;
+    $$("button[data-kind]", pop).forEach((b) => b.addEventListener("click", () => {
+      pop.hidden = true;
+      if (b.dataset.kind === "gif") setSlot(index, { item: S.selected, time: S.playlist[index]?.time || 10 });
+      else addLive(b.dataset.kind, index);
+    }));
+    setTimeout(() => document.addEventListener("pointerdown", function close(e) {
+      if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener("pointerdown", close); }
+    }), 0);
   }
 
   async function savePlaylist(next) {
@@ -981,7 +1037,8 @@
     const pop = $("#timePopover");
     const current = S.playlist[index]?.time;
     pop.innerHTML = TIMES.map(([s, label]) => `<button type="button" data-s="${s}" class="${s === current ? "active" : ""}">${label}</button>`).join("") +
-      `<div class="custom"><input type="number" min="1" max="3600" placeholder="segundos" value="${TIMES.some(([s]) => s === current) ? "" : current}"><button type="button">OK</button></div>`;
+      `<div class="custom"><input type="number" min="1" max="3600" placeholder="segundos" value="${TIMES.some(([s]) => s === current) ? "" : current}"><button type="button">OK</button></div>` +
+      `<label class="all"><input type="checkbox"> Usar em todos os slots</label>`;
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
     pop.style.left = `${Math.min(window.innerWidth - 190, rect.left)}px`;
@@ -989,7 +1046,9 @@
     const apply = (seconds) => {
       pop.hidden = true;
       if (!seconds || seconds < 1) return;
-      setSlot(index, { ...S.playlist[index], time: Math.min(3600, Math.round(seconds)) });
+      const time = Math.min(3600, Math.round(seconds));
+      if ($(".all input", pop).checked) savePlaylist(S.playlist.map((entry) => (entry ? { ...entry, time } : entry)));
+      else setSlot(index, { ...S.playlist[index], time });
     };
     $$("button[data-s]", pop).forEach((b) => b.addEventListener("click", () => apply(Number(b.dataset.s))));
     const input = $("input", pop);
@@ -1004,9 +1063,9 @@
     if (S.busy) return;
     if (!connected()) { openDrawer(); toast("info", "Conecte a tela primeiro"); return; }
     await flushSave();
-    const empty = !S.playlist.some(Boolean);
+    const empty = !S.playlist.some((entry) => entry && entry.item);
     if (empty) {
-      const ok = await confirmDialog("Apagar a playlist da tela?", "A playlist está vazia. Enviar vai apagar os GIFs guardados na tela, e eles não voltam.", "Apagar da tela", true);
+      const ok = await confirmDialog("Apagar a playlist da tela?", "A playlist não tem GIFs. Enviar vai apagar os GIFs guardados na tela, e eles não voltam.", "Apagar da tela", true);
       if (!ok) return;
     }
     setBusy(true);
@@ -1016,7 +1075,7 @@
       S.paused = false;
       const kept = r.items - r.sent;
       let text;
-      if (!r.items) text = "A tela ficou sem playlist";
+      if (!r.items) text = r.live ? "Sem GIFs na tela: só o relógio e o clima, com o app aberto" : "A tela ficou sem playlist";
       else if (!r.sent) text = "Tudo já estava na tela. A playlist voltou a tocar.";
       else text = `Playlist na tela: ${r.sent} enviado${r.sent > 1 ? "s" : ""}${kept ? `, ${kept} já estava${kept > 1 ? "m" : ""} lá` : ""}`;
       toast("ok", text);
@@ -1500,7 +1559,7 @@
     loadPreviews();
     if (S.items.length) select(S.items[0].id);
     window.KPCore = {
-      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected, refreshRenders,
+      S, LED, call, toast, confirmDialog, openDrawer, paintSlider, setPaused, setProgress, connected, refreshRenders, addLive,
       async addItem() {
         S.items = await call("list_items");
         renderLibrary();

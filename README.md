@@ -14,13 +14,15 @@ models should work too, but they have not been tried.
   reverse or play it back and forth. The preview is drawn as real LEDs.
 - **LED color correction**: the display shows raw palette values, which look washed out. Kitsune Pixel applies a 2.2
   gamma to what it sends, so oranges stay orange. The preview and exports keep the original colors.
-- **Playlist**: 12 slots with their own display time. They live on the display and survive a power cycle. Only the
-  slots that changed are sent again. Sending an empty playlist erases the display, so it always asks first.
+- **Playlist**: 12 slots with their own display time (or one time for all). GIFs live on the display and survive a
+  power cycle. Only the slots that changed are sent again. Sending a playlist without GIFs erases the display, so it
+  always asks first.
 - **Modes as playlist items**: scrolling text, effects and the lamp can be saved as GIFs and placed in the playlist
   like any other item.
-- **Live screens**: a native clock, a fox clock drawn by the app and a fox that shows the weather. Pin one, or let the
-  app slip it between the GIFs every few minutes for a few seconds and then bring the cycle back. They need the app
-  open; with it closed the display keeps playing the GIFs.
+- **Live screens**: the clock (the fox clock or one of the display's own styles, whichever the clock page has) and a
+  fox that shows the weather. Pin one, or give it a place in the playlist with its own time: the GIFs before it play
+  on the display by themselves, the app shows the live screen on its turn and then resumes the cycle at the next GIF.
+  They need the app open; with it closed the display skips their places and plays only the GIFs.
 - **Weather**: type a Brazilian CEP or a city name. The fox shows the temperature and the sky, refreshed every 15
   minutes.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
@@ -33,8 +35,8 @@ models should work too, but they have not been tried.
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
-  and rainbow color modes, 7 effects with your own colors, a lamp, timer, stopwatch, scoreboard and music rhythm
-  through the display's microphone.
+  and rainbow color modes, 8 gradient effects with your own colors (sent as GIFs, so the display shows the preview),
+  a lamp, timer, stopwatch, scoreboard and music rhythm through the display's microphone.
 - **Pixel drawing** at the panel's size, with pencil, eraser, fill, color picker, mirror and undo. Drawings can be
   shown at once or saved to the library.
 - **Device controls**: brightness and a power button in the top bar, 180 degree flip, clock sync and a night mode
@@ -102,7 +104,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/device.py` | The Bluetooth LE side, on its own asyncio loop |
 | `app/modes.py` | Helpers for the built-in modes and drawings |
 | `app/live.py` | Fox clock, weather and timer drawings |
-| `app/scheduler.py` | Pins or interleaves the live screens |
+| `app/scheduler.py` | Pins live screens and plays them in their playlist places |
 | `app/weather.py` | CEP and city lookup, current conditions |
 | `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
 | `app/gamer.py` | The gamer fox drawings |
