@@ -590,6 +590,25 @@ def _st_umbrella(img, color=(255, 90, 120)) -> None:
         _put(img, x, 31, (70, 110, 190) if x % 5 else (120, 170, 240))
 
 
+def _face_umbrella_shaft(img) -> None:
+    for y in range(3, 20):  # hidden behind the fox's face, showing between its ears
+        _put(img, 15, y, (170, 170, 185))
+        _put(img, 16, y, (130, 130, 145))
+
+
+def _face_umbrella(img, color=(255, 90, 120)) -> None:
+    """A canopy centered over the fox's face (mirrored around the middle of the screen)."""
+    light = bigpet._mix(color, (255, 255, 255), 0.35)
+    for y, (a, b) in {0: (10, 21), 1: (5, 26), 2: (2, 29)}.items():
+        for x in range(a, b + 1):
+            _put(img, x, y, light if (min(x, 31 - x) // 4) % 2 else color)
+    for x in range(1, 31):
+        if min(x, 31 - x) % 4 != 1:
+            _put(img, x, 3, color)
+    _put(img, 15, 0, (230, 230, 240))
+    _put(img, 16, 0, (230, 230, 240))
+
+
 def _st_laptop(img, dy, step) -> None:
     frame, screen = (90, 95, 110), (25, 40, 70)
     for y in range(23, 29):
@@ -714,6 +733,11 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     holding = mood in ("work", "study", "coffee", "gaming", "workout")
     umbrella = flags.get("umbrella") and not holding
     stand = name != characters.MASCOT and bigpet.standing(name if bigpet.spec_for(name) else "fox", look)
+    # the fox's diamond face: things float higher (between its tall ears) and props sit under its pointed chin
+    foxface = name != characters.MASCOT and look == "face" and         (bigpet.spec_for(name) or bigpet.spec_for("fox")).get("kind") == "fox"
+    low = 3 if foxface else 0
+    if foxface and umbrella:
+        dy = 4  # its ears would poke into the umbrella
     dy = (3 if stand else 4) if umbrella and look == "body" else 0
     out = []
     for step in range(FRAMES):
@@ -742,6 +766,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             eyes = "blink"  # it shuts its eyes while the lightning shows
         if stand and umbrella:
             _st_umbrella_shaft(img)
+        if foxface and umbrella:
+            _face_umbrella_shaft(img)
         if name == characters.MASCOT and mascot is not None:
             _mascot(img, mascot, look, breath)
             hx, hy = 4, (8 if look == "face" else 0) + breath
@@ -755,32 +781,32 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
                 _sunglasses(img, hx, hy)
             if flags.get("beanie") and mood not in ("gaming", "chill", "party"):
-                _beanie(img, hx, hy)
+                _beanie(img, hx, hy - (3 if foxface else 0))  # on top of the fox's head, between its ears
             if flags.get("scarf"):
-                _scarf(img, look, hx, hy, dy)
+                _scarf(img, look, hx, hy + (5 if foxface else 0), dy)
         if umbrella:
-            _umbrella(img)
+            _face_umbrella(img) if foxface else _umbrella(img)
         if mood == "sad":
             _tear(img, hx, hy, step)
         if (flags.get("sweat") or mood == "workout" or game in ("sweat", "fire")) and mood != "sleep":
             _sweat(img, hx, hy, step)
         if mood == "workout":
             _headband(img, hx, hy)
-            _dumbbell(img, look, hy, dy)
+            _dumbbell(img, look, hy + low, dy)
         elif mood == "work":
-            _laptop(img, look, hy, dy, step)
+            _laptop(img, look, hy + low, dy, step)
         elif mood == "study":
-            _book(img, look, hy, dy)
+            _book(img, look, hy + low, dy)
         elif mood == "coffee":
-            _mug(img, look, hy, dy, step)
+            _mug(img, look, hy + low, dy, step)
         elif mood == "chill":
             _headphones(img, hx, hy, step, gamer=False)
         elif mood == "gaming":
             _headphones(img, hx, hy, step, gamer=True)
-            _controller(img, look, hy, dy, step)
+            _controller(img, look, hy + low, dy, step)
             if game == "fire":
                 _flames(img, step)
         if not umbrella:
-            _between(img, hx, hy, mood, step, game)
+            _between(img, hx, 2 if foxface else hy, mood, step, game)
         out.append(img)
     return out, [FRAME_MS] * FRAMES

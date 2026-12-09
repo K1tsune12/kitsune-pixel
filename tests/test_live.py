@@ -437,3 +437,15 @@ def test_the_fox_stands_and_the_others_sit():
         g = {}
         standfox.eyes_(g, 0, mode)
         assert {(17 - x, y) for (x, y) in g} == set(g), mode
+
+
+def test_the_fox_face_takes_every_mood_and_weather():
+    from app import pet
+    now = dt.datetime(2026, 12, 9, 14, 0)
+    for weather_kind in ("rain", "snow", "hot", "storm"):
+        for mood in pet.MOODS:
+            state = pet.resolve({"source": "mood", "mood": mood}, now, {**pet.FAKE_WEATHER[weather_kind], "isDay": True},
+                                "fire" if mood == "gaming" else None)
+            for name in ("fox", "arctic", "violet"):
+                frames, _ = pet.frames({"character": name, "look": "face"}, state)
+                assert len(frames) == pet.FRAMES and frames[0].getbbox()

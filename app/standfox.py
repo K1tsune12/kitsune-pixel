@@ -165,3 +165,62 @@ def draw(img: Image.Image, pal: dict, eyes: str, breath: int, sway: int, dy: int
     for (x, y), ch in grid(eyes, breath, sway, rosy).items():
         if 0 <= x < width and 0 <= y + dy < height:
             img.putpixel((x, y + dy), colors[ch])
+
+
+# ---------- the face look: a diamond head narrowing to a pointed chin, the nose at its tip ----------
+
+FACE_EYE_ROW = 16  # at head row 0: matches bigpet's eyes (head row 9 with the head at y 7)
+
+
+def _face_spans() -> dict:
+    """The left half (x < 16) of the face at rest, {row: [(x0, x1, key)]}; the right half mirrors it."""
+    s: dict = {}
+
+    def add(y, a, b, ch):
+        s.setdefault(y, []).append((a, b, ch))
+
+    for i, (a, b) in enumerate(((5, 5), (5, 6), (5, 7), (5, 8), (4, 9), (4, 10), (4, 11), (4, 12))):  # ears
+        add(1 + i, a, b, "O")
+    for i, (a, b) in enumerate(((6, 6), (6, 7), (6, 8), (6, 9), (6, 9), (7, 10))):
+        add(3 + i, a, b, "L")
+    add(1, 5, 5, "d")
+    add(2, 5, 6, "d")
+    add(7, 13, 15, "O")
+    for y in range(8, 15):
+        add(y, 3 if y < 11 else 2, 15, "O")
+    for y, (a, b) in {14: (2, 3), 15: (1, 4), 16: (0, 5), 17: (1, 6), 18: (1, 7), 19: (2, 8), 20: (3, 9),
+                      21: (4, 10), 22: (6, 11), 23: (8, 12), 24: (10, 13), 25: (12, 13)}.items():
+        add(y, a, 15, "O")
+        add(y, a, b, "W")
+    add(16, 0, 0, "G")
+    add(18, 1, 1, "G")
+    add(22, 6, 6, "G")
+    add(24, 14, 15, "K")
+    add(25, 14, 15, "K")
+    add(26, 13, 15, "W")
+    return s
+
+
+_FACE = _face_spans()
+
+
+def draw_face(img: Image.Image, pal: dict, dy: int = 0) -> None:
+    """The fox's face with its eyes open (bigpet.draw_eyes paints the other moods over them). dy moves it down."""
+    colors = palette(pal)
+    width, height = img.size
+
+    def put(x, y, ch):
+        if 0 <= x < width and 0 <= y + dy < height:
+            img.putpixel((x, y + dy), colors[ch])
+
+    for y, items in _FACE.items():
+        for x0, x1, ch in items:
+            for x in range(x0, x1 + 1):
+                put(x, y, ch)
+                put(31 - x, y, ch)
+    for x in (10, 11):
+        for y in range(FACE_EYE_ROW, FACE_EYE_ROW + 3):
+            put(x, y, "K")
+            put(31 - x, y, "K")
+    put(10, FACE_EYE_ROW, "H")
+    put(21, FACE_EYE_ROW, "H")

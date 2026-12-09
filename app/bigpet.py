@@ -519,6 +519,14 @@ def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int =
         from . import standfox
         standfox.draw(img, spec["palette"], eyes, breath, sway, dy, rosy)
         return 0, dy + breath
+    if look == "face" and spec.get("kind") == "fox":  # the fox has its own diamond face (standfox)
+        from . import standfox
+        standfox.draw_face(img, spec["palette"], dy + breath)
+        hx, hy = 4, 7 + dy + breath
+        draw_eyes(img, spec, hx, hy, eyes)
+        if rosy:
+            blush(img, spec, hx, hy)
+        return hx, hy
     if look == "face":
         hx, hy = 4, 8 + dy + breath
     else:
