@@ -609,6 +609,32 @@ def _face_umbrella(img, color=(255, 90, 120)) -> None:
     _put(img, 16, 0, (230, 230, 240))
 
 
+def _face_headphones(img, hy, step, gamer: bool) -> None:
+    """Headphones on the fox's diamond face: a band over the top of its head, behind the ears' bases, down the
+    sides to cups beside the head (hy is the head's origin: the eyes are at hy + 9)."""
+    band = (130, 130, 150) if gamer else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else (255, 90, 140)
+    y0 = hy - 7  # the face's row 0
+    for x in range(12, 20):  # over the top of the head, between the ears (it runs behind them)
+        _put(img, x, y0 + 6, band)
+    for x, y in ((3, 8), (28, 8)):  # out from behind the ears, down to the cups
+        _put(img, x, y0 + y, band)
+    for x0 in (0, 29):  # big cups, 3 wide and 7 tall, with a darker rim
+        for x in range(x0, x0 + 3):
+            for y in range(9, 16):
+                rim = y in (9, 15) or x == (x0 if x0 == 0 else x0 + 2)
+                _put(img, x, y0 + y, live._dim(cup, 0.7) if rim else cup)
+    if gamer:
+        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        _put(img, 1, y0 + 12, light)
+        _put(img, 30, y0 + 12, light)
+        # the mic: from the bottom of the left cup down to beside the mouth
+        for x, y in ((2, 16), (3, 17), (4, 18), (5, 19), (6, 20), (7, 21), (8, 22), (9, 23), (10, 24)):
+            _put(img, x, y0 + y, band)
+        _put(img, 11, y0 + 24, light)
+        _put(img, 12, y0 + 24, light)
+
+
 def _st_laptop(img, dy, step) -> None:
     frame, screen = (90, 95, 110), (25, 40, 70)
     for y in range(23, 29):
@@ -800,9 +826,9 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         elif mood == "coffee":
             _mug(img, look, hy + low, dy, step)
         elif mood == "chill":
-            _headphones(img, hx, hy, step, gamer=False)
+            (_face_headphones(img, hy, step, gamer=False) if foxface else _headphones(img, hx, hy, step, gamer=False))
         elif mood == "gaming":
-            _headphones(img, hx, hy, step, gamer=True)
+            (_face_headphones(img, hy, step, gamer=True) if foxface else _headphones(img, hx, hy, step, gamer=True))
             _controller(img, look, hy + low, dy, step)
             if game == "fire":
                 _flames(img, step)
