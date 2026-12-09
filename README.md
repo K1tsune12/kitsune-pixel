@@ -44,7 +44,7 @@ models should work too, but they have not been tried.
   watches that game. The CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
 - **Virtual pet**: just the animal on the display, big and calm, with no text. It barely moves (a slow breath, a
   blink, a tail that sways once a loop), so it does not pull your eye; its face and what it holds tell the mood. The
-  whole body sitting or only the face. The mood follows the time of day, a weekly routine you build (moments with
+  whole body (the fox stands, the other animals sit) or only the face. The mood follows the time of day, a weekly routine you build (moments with
   days, hours and a mood, such as coffee from 8 to 10 and work from 10 to 22 on weekdays, games at the weekend,
   with a 7x24 view of the week), the weather, a mood you pick (happy, playing, calm, sleepy, asleep, in love, angry,
   sad, surprised, party, gamer, working, coffee, studying, chilling, workout) or all of them together. On top of
@@ -60,7 +60,7 @@ models should work too, but they have not been tried.
 - **Models**: a gallery of ready-made animations, added to the library with one click: the fox's face as emoji
   (happy, in love, asleep, angry, sad, surprised, party, gamer, coffee, chilling, cold, rain) and little looping
   scenes (campfire, rain, starry sky, fireworks, sunset at sea, aquarium, equalizer, lava lamp, rainbow, code
-  rain, snow, plasma, heart).
+  rain, snow, plasma, heart, the little fox).
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations

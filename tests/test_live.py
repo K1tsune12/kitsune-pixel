@@ -463,3 +463,10 @@ def test_models_gallery_builds_every_model():
         assert len(preview["frames"]) == len(preview["durations"])
         gif = Image.open(io.BytesIO(models.gif(m["id"])))
         assert gif.n_frames >= 1
+
+
+def test_routine_rules_from_a_hand_edited_file_are_not_trusted():
+    from app import pet
+    rules = pet.clean_routine([{"days": 5}, {"days": "0000011"}, "x",
+                               {"days": [0, 0, 0, 0, 0, 1, 1], "from": "22:00", "to": "06:00", "mood": "sleep"}])
+    assert rules == [{"days": [0, 0, 0, 0, 0, 1, 1], "from": "22:00", "to": "06:00", "mood": "sleep"}]

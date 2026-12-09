@@ -1141,12 +1141,12 @@
       if (body.dataset.loading) return;  // opened again while it loads: the first call fills it
       if (!body.dataset.ready) {
         body.dataset.loading = "1";
-        const list = await call("models");
-        delete body.dataset.loading;
+        let list = null;
+        try { list = await call("models"); } catch (_) { /* the toast says why */ } finally { delete body.dataset.loading; }
         if (!list) { $("#modelsModal").hidden = true; return; }
         const groups = [["fox", "Raposinha"], ["scene", "Cenas"]];
         body.innerHTML = groups.map(([g, title]) => `<h4>${title}</h4><div class="models-grid">${
-          list.filter((m) => m.group === g).map((m) => `<button type="button" class="model-card" data-id="${m.id}" title="${m.name}"><canvas width="32" height="32"></canvas><span>${m.name}</span></button>`).join("")
+          list.filter((m) => m.group === g).map((m) => `<button type="button" class="model-card" data-id="${m.id}" data-name="${m.name}" title="${m.name}"><canvas width="32" height="32"></canvas><span>${m.name}</span></button>`).join("")
         }</div>`).join("");
         body._models = list.map((m) => {
           const card = body.querySelector(`[data-id="${m.id}"]`);
@@ -1171,7 +1171,11 @@
           }
         });
         body.dataset.ready = "1";
+        if ($("#modelsModal").hidden) return;  // closed while it loaded
       }
+      // the check mark follows the library: a model counts as added while an item with its name is there
+      const names = new Set(S.items.map((i) => i.name));
+      body.querySelectorAll(".model-card").forEach((card) => card.classList.toggle("added", names.has(card.dataset.name)));
       const tick = () => {
         const now = performance.now();
         for (const m of body._models || []) {
@@ -1310,6 +1314,7 @@
       try { S.settings = await call("set_setting", "language", b.dataset.value); } catch (_) { return; }
       window.KPI18n?.use(b.dataset.value);
       renderSettings();
+      window.KPModes?.onLang?.();
     }));
     $("#openDataBtn").addEventListener("click", () => call("open_data_folder").catch(() => {}));
     $("#quitBtn").addEventListener("click", async () => {

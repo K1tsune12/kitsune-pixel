@@ -964,7 +964,7 @@
       for (let slot = 0; slot < 48; slot++) {
         const mood = moodAt(rules, day, slot * 30);
         const label = PET_MOODS.find((m) => m[0] === mood);
-        html += `<i class="cell${day === today && slot === slotNow ? " now" : ""}" style="${mood ? `background:${MOOD_COLORS[mood]}` : ""}" title="${name} ${TIMES[slot]}: ${label ? label[2] : "hora do dia"}"></i>`;
+        html += `<i class="cell${day === today && slot === slotNow ? " now" : ""}" style="${mood ? `background:${MOOD_COLORS[mood]}` : ""}" title="${tr(name)} ${TIMES[slot]}: ${tr(label ? label[2] : "Hora do dia")}"></i>`;
       }
     });
     $("#petWeek").innerHTML = html;
@@ -972,6 +972,11 @@
     $("#petLegend").innerHTML = used.map((m) => { const l = PET_MOODS.find((x) => x[0] === m); return `<span><i style="background:${MOOD_COLORS[m]}"></i>${l ? l[2] : m}</span>`; }).join("")
       + `<span><i style="background:var(--raised)"></i>Hora do dia</span>`;
     const box = $("#petRules");
+    if (box.contains(document.activeElement) && box.children.length === rules.length) {
+      $$(".rule-card", box).forEach((card, i) => card.style.setProperty("--rule", MOOD_COLORS[rules[i].mood]));
+      $$(".rule-card", box).forEach((card, i) => $$(".rule-days button", card).forEach((b, j) => b.classList.toggle("on", !!rules[i].days[j])));
+      return;
+    }
     box.innerHTML = rules.map((r, i) => `<div class="rule-card" style="--rule:${MOOD_COLORS[r.mood]}" data-i="${i}">
         <div class="rule-days">${dayLetters().map((d, j) => `<button type="button" class="${r.days[j] ? "on" : ""}" data-day="${j}" title="${DAY_NAMES[j]}">${d}</button>`).join("")}</div>
         <div class="rule-line">
@@ -989,7 +994,7 @@
     $$(".rule-card", box).forEach((card) => {
       const i = Number(card.dataset.i);
       $$(".rule-days button", card).forEach((b) => b.addEventListener("click", () => {
-        const days = [...rules[i].days];
+        const days = [...(petOptions().routine || [])[i].days];  // the live list: this card may outlive a render
         days[Number(b.dataset.day)] = days[Number(b.dataset.day)] ? 0 : 1;
         if (!days.some(Boolean)) { core().toast("info", "Deixe pelo menos um dia marcado, ou apague o momento"); return; }
         update(i, { days });
@@ -997,15 +1002,20 @@
       $(".rule-from", card).addEventListener("change", (e) => update(i, { from: e.target.value }));
       $(".rule-to", card).addEventListener("change", (e) => update(i, { to: e.target.value }));
       $(".rule-mood", card).addEventListener("change", (e) => update(i, { mood: e.target.value }));
-      $(".rule-del", card).addEventListener("click", () => setPet({ routine: rules.filter((_, j) => j !== i) }));
+      $(".rule-del", card).addEventListener("click", () => setPet({ routine: (petOptions().routine || []).filter((_, j) => j !== i) }));
     });
     $("#petRuleAdd").hidden = rules.length >= 16;
   }
 
+  let petSeq = 0;
   async function setPet(change) {
+    const seq = ++petSeq;
     core().S.settings.pet = { ...petOptions(), ...change };
     syncPet();
-    try { core().S.settings.pet = await core().call("set_pet", change); } catch (_) { /* toast */ }
+    let saved = null;
+    try { saved = await core().call("set_pet", change); } catch (_) { /* toast */ }
+    if (seq !== petSeq) return;  // a newer edit went out meanwhile: its answer wins
+    if (saved) core().S.settings.pet = saved;
     syncPet();
     loadPetPreview();
   }
@@ -1027,7 +1037,9 @@
     $("#petSurprises").addEventListener("click", () => setPet({ surprises: !petOptions().surprises }));
     $("#petBirthday").addEventListener("change", (e) => {
       const value = e.target.value.trim();
-      if (value && !/^\d{1,2}\/\d{1,2}$/.test(value)) { core().toast("info", "Use dia/mês, como 25/04"); return; }
+      const m = value.match(/^(\d{1,2})\/(\d{1,2})$/);
+      const real = m && new Date(2024, Number(m[2]) - 1, Number(m[1])).getDate() === Number(m[1]) && Number(m[2]) >= 1 && Number(m[2]) <= 12;
+      if (value && !real) { core().toast("info", "Use dia/mês, como 25/04"); return; }
       setPet({ birthday: value });
     });
     core().call("pet_options").then((o) => { core().S.settings.pet = o; syncPet(); }).catch(() => {});
@@ -1772,6 +1784,11 @@
       $("#ledCorrectionToggle").classList.toggle("on", k.S.settings.ledCorrection !== false);
     },
     onLive() {},
+    onLang() {
+      // pieces drawn by code in the language of the moment: weekday names and the routine's day letters
+      if (M.lastWeather) showWeather(M.lastWeather);
+      if (petOptions().source === "routine") renderRoutine();
+    },
     onPanel() {
       const [w, h] = panel();
       if (M.draw.w !== w || M.draw.h !== h) {

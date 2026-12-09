@@ -72,7 +72,9 @@ def clean_routine(rules) -> list[dict]:
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
-        days = [1 if d else 0 for d in (list(rule.get("days") or []) + [0] * 7)[:7]]
+        raw = rule.get("days")
+        raw = raw if isinstance(raw, list) else []
+        days = [1 if d in (1, True, "1") else 0 for d in (raw + [0] * 7)[:7]]
         if not any(days):
             continue
         start, end = _minutes(rule.get("from"), 0), _minutes(rule.get("to"), 24 * 60)
@@ -758,13 +760,15 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     kind = (weather_data or {}).get("kind")
     holding = mood in ("work", "study", "coffee", "gaming", "workout")
     umbrella = flags.get("umbrella") and not holding
-    stand = name != characters.MASCOT and bigpet.standing(name if bigpet.spec_for(name) else "fox", look)
+    own_picture = name == characters.MASCOT and mascot is not None
+    stand = not own_picture and bigpet.standing(name if bigpet.spec_for(name) else "fox", look)
     # the fox's diamond face: things float higher (between its tall ears) and props sit under its pointed chin
-    foxface = name != characters.MASCOT and look == "face" and         (bigpet.spec_for(name) or bigpet.spec_for("fox")).get("kind") == "fox"
+    foxface = not own_picture and look == "face" and         (bigpet.spec_for(name) or bigpet.spec_for("fox")).get("kind") == "fox"
     low = 3 if foxface else 0
     if foxface and umbrella:
         dy = 4  # its ears would poke into the umbrella
-    dy = (3 if stand else 4) if umbrella and look == "body" else 0
+    else:
+        dy = (3 if stand else 4) if umbrella and look == "body" else 0
     out = []
     for step in range(FRAMES):
         img = Image.new("RGB", (32, 32), (0, 0, 0))

@@ -377,6 +377,9 @@ S = [
     ("Dorme de madrugada, comemora a hora cheia e se veste para o tempo", "Sleeps late at night, celebrates the full hour and dresses for the weather", "Duerme de madrugada, celebra la hora en punto y se viste para el clima"),
     ("Visual", "Look", "Estilo"),
     ("Modelos", "Models", "Modelos"),
+    ("Espaço", "Space", "Espacio"),
+    ("Coração", "Heart", "Corazón"),
+    ("Modelo desconhecido", "Unknown model", "Modelo desconocido"),
     ("Animações prontas para pôr na biblioteca", "Ready-made animations to put in the library", "Animaciones listas para poner en la biblioteca"),
     ("Clique para pôr na biblioteca. Dá para editar e mandar para a tela como qualquer GIF.", "Click to put it in the library. You can edit it and send it to the display like any GIF.", "Haz clic para ponerla en la biblioteca. Puedes editarla y mandarla a la pantalla como cualquier GIF."),
     ("Desenhando os modelos...", "Drawing the models...", "Dibujando los modelos..."),
@@ -726,8 +729,6 @@ S = [
 P = [
     (r"^Nasceu (.+)!$", "$1 was born!", "¡Nació $1!"),
     (r"^Nasceu (.+)! \((.+)\)$", "$1 was born! ($2)", "¡Nació $1! ($2)"),
-    (r"^([\u2600-\u27BF]|[\uD800-\uDBFF][\uDC00-\uDFFF])\uFE0F? (.+)$", "$1 $2", "$1 $2"),
-    (r"^(.+) · (.+)$", "$1 · $2", "$1 · $2"),
     (r"^Quadro (\d+) de (\d+) · ([\d,]+) s$", "Frame $1 of $2 · $3 s", "Cuadro $1 de $2 · $3 s"),
     (r"^No máximo (\d+) quadros$", "At most $1 frames", "Como máximo $1 cuadros"),
     (r"^(\d+) · muito alto$", "$1 · very high", "$1 · muy alto"),
@@ -811,6 +812,10 @@ P = [
     (r"^(\d+),(\d+)x$", "$1.$2x", None),
     (r"^(\d+),(\d+)$", "$1.$2", None),
     (r"^(\d+),(\d+) (min|s)$", "$1.$2 $3", None),
+    # catch-alls, last so they never shadow a specific pattern above: an emoji before a label, and two labels
+    # joined by a middle dot
+    (r"^([\u2600-\u27BF]|[\uD800-\uDBFF][\uDC00-\uDFFF])\uFE0F? (.+)$", "$1 $2", "$1 $2"),
+    (r"^(.+) · (.+)$", "$1 · $2", "$1 · $2"),
 ]
 
 

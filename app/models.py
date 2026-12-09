@@ -367,8 +367,10 @@ def catalog() -> list[dict]:
 @functools.lru_cache(maxsize=64)
 def build(model_id: str) -> tuple[tuple[Image.Image, ...], tuple[int, ...]]:
     if model_id.startswith("fox-"):
-        _, mood, weather = model_id.split("-", 2)
-        frames, durations = _fox(mood, None if weather == "none" else weather)
+        parts = model_id.split("-", 2)
+        if len(parts) != 3 or not any(m == parts[1] and (w or "none") == parts[2] for m, w, _ in EMOJI):
+            raise KeyError(model_id)
+        frames, durations = _fox(parts[1], None if parts[2] == "none" else parts[2])
     else:
         found = next((fn for key, _, fn in SCENES if key == model_id), None)
         if found is None:
