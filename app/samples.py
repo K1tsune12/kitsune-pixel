@@ -28,16 +28,49 @@ FOX_COLORS = {"O": (255, 120, 30), "S": (215, 85, 15), "P": (255, 205, 170), "W"
               "K": (24, 12, 12), "Y": (255, 190, 40)}
 
 
-def fox_frame(blink: bool = False, transparent: bool = False) -> Image.Image:
-    rows = list(FOX)
-    if blink:
+# the first, simpler fox: the gamer screen keeps it, its headset was drawn for this head
+FOX_CLASSIC = [
+    "................",
+    ".O............O.",
+    ".OO..........OO.",
+    ".OPO........OPO.",
+    ".OPPOOOOOOOOPPO.",
+    ".OOOOOOOOOOOOOO.",
+    "OOOOOOOOOOOOOOOO",
+    "OOOKKOOOOOOKKOOO",
+    "OOOKKOOOOOOKKOOO",
+    "WOOOOOOOOOOOOOOW",
+    "WWOOOOOOOOOOOOWW",
+    ".WWWOOOOOOOOWWW.",
+    "..WWWWWKKWWWWW..",
+    "...WWWWWWWWWW...",
+    ".....WWWWWW.....",
+    "................",
+]
+FOX_CLASSIC_COLORS = {"O": (255, 120, 30), "P": (255, 110, 160), "W": (255, 240, 225), "K": (24, 12, 12)}
+
+
+def blink_rows(rows: list[str], classic: bool = False) -> list[str]:
+    """The fox's rows with its eyes closed into a line."""
+    rows = list(rows)
+    if classic:
+        rows[7] = "OOOOOOOOOOOOOOOO"
+        rows[8] = "OOKKKOOOOOOKKKOO"
+    else:
         rows[7] = ".OOOOOOOOOOOOOO."
         rows[8] = "WOKKKOOOOOOKKKOW"
+    return rows
+
+
+def fox_frame(blink: bool = False, transparent: bool = False, classic: bool = False) -> Image.Image:
+    rows, colors = (FOX_CLASSIC, FOX_CLASSIC_COLORS) if classic else (FOX, FOX_COLORS)
+    if blink:
+        rows = blink_rows(rows, classic)
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0 if transparent else 255))
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
-            if ch in FOX_COLORS:
-                img.putpixel((x, y), FOX_COLORS[ch] + (255,))
+            if ch in colors:
+                img.putpixel((x, y), colors[ch] + (255,))
     return img
 
 

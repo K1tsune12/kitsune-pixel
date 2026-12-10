@@ -76,8 +76,8 @@ def _text(img: Image.Image, text: str, font: dict, x: int, y: int, color, gap: i
         x += len(font[ch][0]) + gap
 
 
-def _fox(img: Image.Image, x: int, y: int, blink: bool = False) -> None:
-    sprite = samples.fox_frame(blink=blink, transparent=True)
+def _fox(img: Image.Image, x: int, y: int, blink: bool = False, classic: bool = False) -> None:
+    sprite = samples.fox_frame(blink=blink, transparent=True, classic=classic)
     img.paste(sprite.convert("RGB"), (x, y), sprite)
 
 

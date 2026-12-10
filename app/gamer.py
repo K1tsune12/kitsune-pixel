@@ -11,7 +11,7 @@ from PIL import Image
 
 from . import devices
 from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
-from .samples import FOX
+from .samples import FOX_CLASSIC, blink_rows
 
 THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple", "deck", "ps5", "laptop", "desktop")
 METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp", "bat")
@@ -282,10 +282,7 @@ def _ghost(img: Image.Image, step: int) -> None:
 
 
 def _purple_fox(img: Image.Image, blink: bool) -> None:
-    rows = list(FOX)
-    if blink:
-        rows[7] = ".OOOOOOOOOOOOOO."
-        rows[8] = "WOKKKOOOOOOKKKOW"
+    rows = blink_rows(FOX_CLASSIC, True) if blink else FOX_CLASSIC
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
             if ch in PURPLE_FOX:
@@ -406,7 +403,7 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
             _purple_fox(img, blink=step == 3)
             _headset(img, step)
         else:
-            _fox(img, 0, -1, blink=step == 3)
+            _fox(img, 0, -1, blink=step == 3, classic=True)  # the first fox: its headset was drawn for it
             _headset(img, step)
         if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
