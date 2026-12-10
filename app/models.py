@@ -53,12 +53,45 @@ EMOJI = (
 )
 
 
-def _fox(mood: str, weather_kind: str | None):
+def _fox(mood: str, weather_kind: str | None, character: str = "fox", look: str = "face"):
     from . import pet
     weather = {**pet.FAKE_WEATHER[weather_kind], "isDay": True} if weather_kind else None
     state = pet.resolve({"source": "mood", "mood": mood, "dress": True}, dt.datetime(2026, 1, 1, 14), weather,
                         "play" if mood == "gaming" else None)
-    return pet.frames({"character": "fox", "look": "face"}, state)
+    return pet.frames({"character": character, "look": look}, state)
+
+
+# ---------- the gray wolf standing, and with the fox ----------
+
+WOLF = (
+    ("happy", None, "Lobo feliz"), ("love", None, "Lobo apaixonado"), ("party", None, "Lobo em festa"),
+    ("gaming", None, "Lobo gamer"), ("coffee", None, "Lobo com café"), ("work", None, "Lobo trabalhando"),
+    ("sleep", None, "Lobo dormindo"), ("calm", "snow", "Lobo no frio"), ("calm", "rain", "Lobo na chuva"),
+)
+
+
+def _wolf_head():
+    """The 16x16 head in the middle, blinking now and then."""
+    from . import characters
+    frames = []
+    for blink in (False, False, False, True):
+        img = _canvas()
+        characters.place(img, "wolf", 8, 8, blink=blink)
+        frames.append(img)
+    return frames, [700, 700, 700, 160]
+
+
+def _wolf_dance(scene: str):
+    from . import dance
+    options = {"scene": scene, "character": "fox" if scene == "band" else "wolf", "friend": "wolf",
+               "theme": "neon" if scene == "band" else "ice"}
+    return dance.rhythm_frames(options, 120, 3)
+
+
+WOLF_EXTRAS = (
+    ("wolf-head", "Lobinho", _wolf_head), ("wolf-duo", "Lobo e raposa dançando", lambda: _wolf_dance("band")),
+    ("wolf-dj", "Lobo DJ", lambda: _wolf_dance("dj")),
+)
 
 
 # ---------- scenes ----------
@@ -362,8 +395,10 @@ SCENES = (
 
 
 def catalog() -> list[dict]:
-    """Every model: {"id", "name", "group"}; groups "fox" (the fox as emoji) and "scene"."""
+    """Every model: {"id", "name", "group"}; groups "fox" (the fox as emoji), "wolf" and "scene"."""
     out = [{"id": f"fox-{mood}-{weather or 'none'}", "name": name, "group": "fox"} for mood, weather, name in EMOJI]
+    out += [{"id": f"wolf-{mood}-{weather or 'none'}", "name": name, "group": "wolf"} for mood, weather, name in WOLF]
+    out += [{"id": key, "name": name, "group": "wolf"} for key, name, _ in WOLF_EXTRAS]
     out += [{"id": key, "name": name, "group": "scene"} for key, name, _ in SCENES]
     return out
 
@@ -375,8 +410,13 @@ def build(model_id: str) -> tuple[tuple[Image.Image, ...], tuple[int, ...]]:
         if len(parts) != 3 or not any(m == parts[1] and (w or "none") == parts[2] for m, w, _ in EMOJI):
             raise KeyError(model_id)
         frames, durations = _fox(parts[1], None if parts[2] == "none" else parts[2])
+    elif model_id.startswith("wolf-") and model_id.count("-") == 2:
+        parts = model_id.split("-", 2)
+        if not any(m == parts[1] and (w or "none") == parts[2] for m, w, _ in WOLF):
+            raise KeyError(model_id)
+        frames, durations = _fox(parts[1], None if parts[2] == "none" else parts[2], "wolf", "body")
     else:
-        found = next((fn for key, _, fn in SCENES if key == model_id), None)
+        found = next((fn for key, _, fn in SCENES + WOLF_EXTRAS if key == model_id), None)
         if found is None:
             raise KeyError(model_id)
         frames, durations = found()

@@ -1167,7 +1167,7 @@
         let list = null;
         try { list = await call("models"); } catch (_) { /* the toast says why */ } finally { delete body.dataset.loading; }
         if (!list) { $("#modelsModal").hidden = true; return; }
-        const groups = [["fox", "Raposinha"], ["scene", "Cenas"]];
+        const groups = [["fox", "Raposinha"], ["wolf", "Lobinho"], ["scene", "Cenas"]];
         body.innerHTML = groups.map(([g, title]) => `<h4>${title}</h4><div class="models-grid">${
           list.filter((m) => m.group === g).map((m) => `<button type="button" class="model-card" data-id="${m.id}" data-name="${m.name}" title="${m.name}"><canvas width="32" height="32"></canvas><span>${m.name}</span></button>`).join("")
         }</div>`).join("");
