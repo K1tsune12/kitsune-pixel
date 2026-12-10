@@ -28,17 +28,18 @@ FOX_COLORS = {"O": (255, 120, 30), "S": (215, 85, 15), "P": (255, 205, 170), "W"
               "K": (24, 12, 12), "Y": (255, 190, 40)}
 
 
-# the first, simpler fox: the gamer screen keeps it, its headset was drawn for this head
+# the first, simpler fox shape: the gamer screen keeps it, its headset was drawn for this head. Same details as
+# the others: the darker mark on the forehead, amber eyes, cream ear insides.
 FOX_CLASSIC = [
     "................",
     ".O............O.",
     ".OO..........OO.",
     ".OPO........OPO.",
-    ".OPPOOOOOOOOPPO.",
-    ".OOOOOOOOOOOOOO.",
+    ".OPPOOOSSOOOPPO.",
+    ".OOOOOOSSOOOOOO.",
     "OOOOOOOOOOOOOOOO",
-    "OOOKKOOOOOOKKOOO",
-    "OOOKKOOOOOOKKOOO",
+    "OOOYKOOOOOOKYOOO",
+    "OOOYKOOOOOOKYOOO",
     "WOOOOOOOOOOOOOOW",
     "WWOOOOOOOOOOOOWW",
     ".WWWOOOOOOOOWWW.",
@@ -47,7 +48,7 @@ FOX_CLASSIC = [
     ".....WWWWWW.....",
     "................",
 ]
-FOX_CLASSIC_COLORS = {"O": (255, 120, 30), "P": (255, 110, 160), "W": (255, 240, 225), "K": (24, 12, 12)}
+FOX_CLASSIC_COLORS = FOX_COLORS
 
 
 def blink_rows(rows: list[str], classic: bool = False) -> list[str]:

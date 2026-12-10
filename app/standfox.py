@@ -51,6 +51,8 @@ def _head(g, dy: int, eyes: str, rosy: bool) -> None:
         S(y, 3, 14, "O")
     S(5, 4, 5, "L")
     S(5, 12, 13, "L")
+    S(4, 8, 9, "D")  # the darker mark on the forehead, like every fox
+    S(5, 8, 9, "D")
     for y in (7, 8):
         S(y, 2, 15, "O")
     for y, (w0, o0) in {9: (1, 4), 10: (1, 5), 11: (2, 6), 12: (3, 7)}.items():  # the V and the cheeks
@@ -198,6 +200,8 @@ def _face_spans() -> dict:
     add(24, 14, 15, "K")
     add(25, 14, 15, "K")
     add(26, 13, 15, "W")
+    for y in (9, 10, 11):  # the darker mark on the forehead, like every fox
+        add(y, 15, 15, "D")
     return s
 
 
