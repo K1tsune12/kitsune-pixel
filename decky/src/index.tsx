@@ -5,6 +5,7 @@ import {
   PanelSection,
   PanelSectionRow,
   SliderField,
+  TextField,
   ToggleField,
   staticClasses,
 } from "@decky/ui";
@@ -34,7 +35,7 @@ interface Quick {
   device: { state: string; address: string | null; name: string | null; info: { screenOn?: boolean } | null };
   saved: { address: string | null; name: string | null };
   brightness: number | null;
-  weatherPlace: boolean;
+  weatherPlace: string | null;
   language: string;
   gamer: Record<string, unknown> & { auto: boolean };
   live: { paused: boolean; pinned: string | null; showing: string | null; label: string; game: string | null };
@@ -76,6 +77,7 @@ function Content() {
   const [found, setFound] = useState<Found[] | null>(null);
   const [working, setWorking] = useState("");
   const [brightness, setBrightness] = useState<number | null>(null);
+  const [city, setCity] = useState("");
   const brightTimer = useRef<number | undefined>(undefined);
   const t = words(quick?.language);
 
@@ -144,6 +146,12 @@ function Content() {
   };
 
   const showLive = (kind: string) => run(kind, () => api("show_live", kind));
+
+  // typed here because Steam's keyboard opens for the quick access menu's own fields, not always in its browser
+  const saveCity = () => run("city", async () => {
+    await api("set_weather_place", city.trim());
+    setCity("");
+  });
 
   const openFull = async () => {
     const url = await fullLink();
@@ -257,6 +265,24 @@ function Content() {
           <PanelSectionRow>
             <ToggleField label={t.gamerAuto} description={t.gamerAutoHelp} checked={!!quick.gamer?.auto}
               onChange={(on) => run("gamerAuto", () => api("set_gamer", { ...quick.gamer, auto: on }))} />
+          </PanelSectionRow>
+        </PanelSection>
+      )}
+
+      {quick && (
+        <PanelSection title={t.weather}>
+          <PanelSectionRow>
+            <Field label={t.place} description={quick.weatherPlace ? undefined : t.placeHelp}>
+              {quick.weatherPlace || "–"}
+            </Field>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <TextField label={t.cityField} value={city} onChange={(e) => setCity(e.target.value)} />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={!!working || !city.trim()} onClick={saveCity}>
+              {working === "city" ? "…" : t.saveCity}
+            </ButtonItem>
           </PanelSectionRow>
         </PanelSection>
       )}

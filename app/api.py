@@ -231,7 +231,7 @@ class Api:
             "device": self._device.snapshot(),
             "saved": {"address": settings.get("deviceAddress"), "name": settings.get("deviceName")},
             "brightness": settings.get("brightness"),  # the last one chosen: the display does not tell
-            "weatherPlace": bool(settings.get("weatherPlace")),
+            "weatherPlace": (settings.get("weatherPlace") or {}).get("name"),
             "language": settings.get("language", "pt-BR"),
             "gamer": self._live.gamer_options(),
             "live": self._live.state(),

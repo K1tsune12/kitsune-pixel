@@ -463,6 +463,6 @@ def test_quick_state_is_small(tmp_path):
     state = api.quick_state()
     assert set(state) >= {"device", "saved", "brightness", "weatherPlace", "language", "gamer", "live", "playlist",
                           "remote"}
-    assert state["weatherPlace"] is False and state["brightness"] is None
+    assert state["weatherPlace"] is None and state["brightness"] is None
     assert state["remote"] is None and "items" not in state
     json.dumps(state)
