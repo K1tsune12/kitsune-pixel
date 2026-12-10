@@ -141,6 +141,14 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .brand-text strong, .brand-text span, .device-chip-text b, .device-chip-text small { white-space: nowrap; }
 .device-chip-text { max-width: 190px; }
 .device-chip-text small { overflow: hidden; text-overflow: ellipsis; }
+/* the last resort when the bar is still too wide: the brand gives way, never the pages under it */
+.topbar .brand { flex: 0 1 auto; min-width: 0; }
+.brand-text { min-width: 0; overflow: hidden; }
+.brand-text span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1800px) {
+  .topbar { gap: 14px; }
+  .nav button { padding: 0 10px; }
+}
 @media (max-width: 1560px) {
   .brand-text span { display: none; }
   .nav { margin-left: 0; }
@@ -150,6 +158,21 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   .brand-text { display: none; }
   .nav button { padding: 0 10px; }
   .device-chip-text small { display: none; }
+}
+/* measured: the brand's subtitle needs 1700 px of window, its name 1660 */
+@media (max-width: 1700px) {
+  .brand-text span { display: none; }
+}
+@media (max-width: 1660px) {
+  .brand-text { display: none; }
+}
+@media (max-width: 1340px) {
+  .topbar { gap: 12px; }
+  .nav button { padding: 0 8px; }
+}
+@media (max-width: 1280px) {
+  .top-bright output { display: none; }
+  .top-bright .slider { width: 76px; }
 }
 @media (max-width: 1220px) {
   .topbar { gap: 12px; padding: 0 12px; }
