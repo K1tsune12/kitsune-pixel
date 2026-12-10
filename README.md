@@ -126,6 +126,34 @@ One click puts an animation in the library: the fox's face as emoji for every mo
 - **Tray and start at login**: start with Windows (or with your Linux desktop) straight to the tray, minimize or
   close to the tray so the live screens keep running, and quit from the tray menu. Starting the app again brings the
   running window forward.
+- **Control from a phone**: turn on "Use from a phone" in the settings and open the app from any browser on the same
+  network (scan the QR code, or type the address and the 6-digit code). The phone gets the whole interface in a
+  layout made for small screens, and changes show up on both sides as they happen. See
+  [Browser remote](#browser-remote).
+
+## Browser remote
+
+The app can serve its own interface to other devices on the local network, so a phone, a tablet or another computer
+can drive the display while the app runs (in the tray is fine). It works the same on Windows and Linux.
+
+1. Open **Settings** in the app and turn on **Use from a phone**. A QR code, the address and a 6-digit code appear.
+2. On the phone, scan the QR code (it carries the code, so it signs in at once), or open the address and type the
+   code. The browser stays signed in after that.
+3. **New code** signs every browser out at once. Turning the option off closes every open connection.
+
+What to know:
+
+- It listens on port 47390 on every network interface, and only while the option is on. The first time, Windows asks
+  whether to let Kitsune Pixel through the firewall: allow it on private networks. On Linux, a firewall (if there is
+  one) needs that port open.
+- Plain HTTP, meant for a home network: anyone who sees the code on the screen can sign in, and the traffic is not
+  encrypted. Do not forward the port to the internet.
+- Wrong codes are limited to a few per minute, and the sign-in cookie only goes to the app's own page. Calls need a
+  header other web pages cannot send, so a site open on the phone cannot drive the app.
+- On the phone, importing, exporting and the gamer mascot use the phone's own files instead of a dialog on the
+  computer. Settings that only matter on the computer (start at login, the tray, the data folder, quitting, the
+  remote itself) stay in the app.
+- The code and the signed-in browsers (hashed) are kept in `remote.json` in the data folder.
 
 ## Install
 
@@ -245,6 +273,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |
+| `app/remote.py` | The browser remote: HTTP server, code sign-in, calls and pushed events |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |
 | `build_linux.sh`, `packaging/linux/` | The Linux AppImage |

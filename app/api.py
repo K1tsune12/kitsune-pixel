@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, desktop, gamer, live, models, modes, pet, samples, scheduler, weather
+from . import characters, convert, desktop, gamer, live, models, modes, pet, remote, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -60,6 +60,20 @@ def _friendly(func):
     return wrapper
 
 
+def _shares(func):
+    """Marks a call that changes the library or the playlist: the other windows (the app and remote browsers) are
+    told, so they show the change without a reload."""
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        result = func(self, *args, **kwargs)
+        self._share_changes()
+        return result
+    return wrapper
+
+
+SHARE_DELAY = 0.4  # seconds; a slider drag saves many times, the others hear once
+
+
 class Api:
     def __init__(self, library: Library, device_factory=DeviceService):
         self._library = library
@@ -72,13 +86,38 @@ class Api:
         self._desktop = None  # (WindowKeeper, Tray) when running as the real app
         self._dark_by_monitor = False  # the app turned the display off because the system turned the monitor off
         self._monitor_lock = threading.Lock()
+        self._events = remote.EventHub()  # browsers of the remote listen here
+        self._remote: remote.RemoteServer | None = None  # set by main when running as the real app
+        self._share_lock = threading.Lock()
+        self._share_timer: threading.Timer | None = None
+        self._share_origins: set[str] = set()
 
     # ---------- infrastructure (not exposed: underscore) ----------
 
     def _attach(self, window) -> None:
         self._window = window
 
+    def _share_changes(self) -> None:
+        origin = remote.caller() or "app"
+        with self._share_lock:
+            self._share_origins.add(origin)
+            if self._share_timer is None:
+                self._share_timer = threading.Timer(SHARE_DELAY, self._send_shared)
+                self._share_timer.daemon = True
+                self._share_timer.start()
+
+    def _send_shared(self) -> None:
+        with self._share_lock:
+            origins, self._share_origins, self._share_timer = self._share_origins, set(), None
+        try:
+            # one origin: that window already shows the change and skips it; several: everyone refreshes
+            origin = next(iter(origins)) if len(origins) == 1 else None
+            self._emit("shared", {"origin": origin, "items": self.list_items(), "playlist": self._library.playlist})
+        except Exception:
+            log.exception("could not share the library change")
+
     def _emit(self, kind: str, payload: dict) -> None:
+        self._events.publish(kind, payload)
         window = self._window
         if window is None:
             return
@@ -110,6 +149,8 @@ class Api:
             log.info("auto connect failed: %s", error)
 
     def _shutdown(self) -> None:
+        if self._remote is not None:
+            self._remote.stop()
         self._live.stop()
         self._device.shutdown()
 
@@ -216,6 +257,38 @@ class Api:
     def open_data_folder(self) -> None:
         desktop.open_folder(self._library.root)
 
+    # ---------- browser remote (managed from the app window only) ----------
+
+    def _remote_server(self) -> remote.RemoteServer:
+        if self._remote is None:
+            raise UserError("O controle pelo navegador só funciona no app")
+        return self._remote
+
+    @_friendly
+    def remote_info(self) -> dict:
+        return self._remote_server().info()
+
+    @_friendly
+    def set_remote(self, enabled: bool) -> dict:
+        server = self._remote_server()
+        server.config.enabled = bool(enabled)
+        server.config.save()
+        if enabled:
+            if not server.start():
+                server.config.enabled = False
+                server.config.save()
+                raise UserError(f"Não consegui abrir a porta {server.config.port} ({server.error})")
+        else:
+            server.stop()
+        return server.info()
+
+    @_friendly
+    def new_remote_code(self) -> dict:
+        server = self._remote_server()
+        server.config.renew_code()
+        server.drop_clients()
+        return server.info()
+
     def quit_app(self) -> None:
         if self._desktop:
             self._desktop[0].quit()
@@ -224,6 +297,7 @@ class Api:
 
     # ---------- library ----------
 
+    @_shares
     @_friendly
     def import_files(self) -> list[dict]:
         import webview
@@ -249,6 +323,7 @@ class Api:
         """The Models gallery: every ready-made animation with a little preview."""
         return [{**m, "preview": models.preview(m["id"])} for m in models.catalog()]
 
+    @_shares
     @_friendly
     def add_model(self, model_id: str) -> dict:
         """Puts a ready-made animation in the library, as a GIF named after it."""
@@ -258,6 +333,7 @@ class Api:
             raise UserError("Modelo desconhecido") from None
         return self._item_summary(self._library.import_bytes(f"{models.name_of(model_id)}.gif", data))
 
+    @_shares
     @_friendly
     def import_data(self, filename: str, data_base64: str) -> dict:
         data = base64.b64decode(data_base64.split(",", 1)[-1])
@@ -281,27 +357,29 @@ class Api:
         """Zoom and pan that frame the drawing, or None when there is nothing to frame."""
         return self._library.subject_frame(item_id)
 
+    @_shares
     @_friendly
     def save_params(self, item_id: str, params: dict) -> dict:
         meta = self._library.set_params(item_id, params)
         return self._item_summary(meta)
 
+    @_shares
     @_friendly
     def rename_item(self, item_id: str, name: str) -> dict:
         return self._item_summary(self._library.rename(item_id, name))
 
+    @_shares
     @_friendly
     def duplicate_item(self, item_id: str) -> dict:
         return self._item_summary(self._library.duplicate(item_id))
 
+    @_shares
     @_friendly
     def delete_item(self, item_id: str) -> dict:
         self._library.delete(item_id)
         return {"playlist": self._library.playlist}
 
-    @_friendly
-    def export_item(self, item_id: str, scale: int = 1) -> str | None:
-        import webview
+    def _export_gif(self, item_id: str, scale) -> tuple[str, bytes]:
         scale = 1 if int(scale) < 2 else min(32, int(scale))
         meta = self._library.get(item_id)
         rendered = self._library.render(item_id)
@@ -309,7 +387,18 @@ class Api:
         data = convert.upscale_gif(rendered, scale)
         suffix = "" if scale == 1 else f" x{scale}"
         name = f"{meta['name']} {rendered.width}x{rendered.height}{suffix}.gif"
-        name = "".join(ch for ch in name if ch not in '<>:"/\\|?*')
+        return "".join(ch for ch in name if ch not in '<>:"/\\|?*'), data
+
+    @_friendly
+    def export_data(self, item_id: str, scale: int = 1) -> dict:
+        """The exported GIF itself, for the browser remote to download."""
+        name, data = self._export_gif(item_id, scale)
+        return {"name": name, "data": base64.b64encode(data).decode()}
+
+    @_friendly
+    def export_item(self, item_id: str, scale: int = 1) -> str | None:
+        import webview
+        name, data = self._export_gif(item_id, scale)
         target = self._window.create_file_dialog(
             webview.FileDialog.SAVE, directory=str(downloads_dir()), save_filename=name,
             file_types=("GIF (*.gif)",))
@@ -323,6 +412,7 @@ class Api:
 
     # ---------- playlist ----------
 
+    @_shares
     @_friendly
     def set_playlist(self, slots: list) -> list:
         clean = self._library.set_playlist(slots)
@@ -695,6 +785,7 @@ class Api:
         finally:
             self._busy.release()
 
+    @_shares
     @_friendly
     def save_drawing(self, name: str, rgb_base64: str, width: int, height: int) -> dict:
         png = modes.drawing_png(base64.b64decode(rgb_base64), int(width), int(height))
@@ -703,6 +794,7 @@ class Api:
         meta = self._library.set_params(meta["id"], {**meta["params"], "resample": "pixel"})
         return self._item_summary(meta)
 
+    @_shares
     @_friendly
     def save_animation(self, name: str, frames_base64: list, durations: list, width: int, height: int) -> dict:
         """Stores frames drawn by the UI (text, effect, lamp) as a GIF item, so it can go into the playlist."""
@@ -841,8 +933,21 @@ class Api:
         if not paths:
             return None
         with Image.open(paths[0]) as picture:
-            picture.seek(0)
-            sprite = gamer.make_mascot(picture)
+            return self._set_mascot(picture)
+
+    @_friendly
+    def set_mascot_data(self, data_base64: str) -> dict:
+        """The mascot from a picture the browser remote uploaded."""
+        data = base64.b64decode(data_base64.split(",", 1)[-1])
+        try:
+            with Image.open(io.BytesIO(data)) as picture:
+                return self._set_mascot(picture)
+        except OSError:
+            raise UserError("Não consegui abrir essa imagem") from None
+
+    def _set_mascot(self, picture) -> dict:
+        picture.seek(0)
+        sprite = gamer.make_mascot(picture)
         sprite.save(self._library.root / "mascot.png")
         return self.set_gamer({**self._live.gamer_options(), "mascot": True})
 

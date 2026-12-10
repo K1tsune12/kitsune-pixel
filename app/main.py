@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 
 import webview
 
-from . import desktop, samples
+from . import desktop, remote, samples
 from .api import Api
 from .library import Library
 from .paths import APP_ID, APP_NAME, LINUX, VERSION, data_dir, resource_dir
@@ -83,6 +83,13 @@ def _window_icon(folder) -> str | None:
         return None
 
 
+def _http_port() -> int | None:
+    """pywebview serves the UI on a fixed port (42001) so the page keeps its storage. A copy with its own data folder
+    (tests, development) gets a port of its own, or its window could load the other copy's UI."""
+    override = os.environ.get("KITSUNE_PIXEL_DATA")
+    return 42100 + int(hashlib.sha1(override.encode()).hexdigest(), 16) % 800 if override else None
+
+
 def main() -> None:
     # two copies would fight over the Bluetooth link: a second start brings the first one forward
     if not desktop.claim_single_instance():
@@ -125,6 +132,11 @@ def main() -> None:
                         settings.get("language", "pt-BR"))
     api._attach(window)
     api._desktop = (keeper, tray)
+    server = remote.RemoteServer(api, resource_dir() / "ui", remote.RemoteConfig(folder), api._events,
+                                 language=lambda: settings.get("language", "pt-BR"))
+    api._remote = server
+    if server.config.enabled:
+        server.start()
     window.events.loaded += api._on_loaded
     window.events.closing += keeper.on_closing
     window.events.minimized += keeper.on_minimized
@@ -134,7 +146,7 @@ def main() -> None:
     desktop.watch_display(api._monitor_changed)
     tray.start()
     keeper.tray_ok = tray.running
-    webview.start(debug=bool(os.environ.get("KITSUNE_PIXEL_DEBUG")), private_mode=False,
+    webview.start(debug=bool(os.environ.get("KITSUNE_PIXEL_DEBUG")), private_mode=False, http_port=_http_port(),
                   storage_path=str(folder / "webview"), icon=_window_icon(folder))
 
 

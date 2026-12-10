@@ -6,6 +6,7 @@
 <title>Kitsune Pixel</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="modes.css">
+<link rel="stylesheet" href="phone.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -67,6 +68,7 @@
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
     <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3 15h5l1.5 2.5h5L16 15h5"/><path d="M5.5 6h13L21 15v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4z"/></symbol>
     <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M5 17h14"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.6 7l-1 2.3a2.5 2.5 0 0 1-4.2.6L15 15H9l-1.4 1.9a2.5 2.5 0 0 1-4.2-.6l-1-2.3A5 5 0 0 1 7 7z"/><path d="M7.5 10v3M6 11.5h3M15.5 11h.01M17.5 12.5h.01"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
@@ -915,7 +917,31 @@
     </div>
   </section>
 
-  <section class="drawer-section">
+  <section class="drawer-section" data-desktop-only>
+    <h3>Controle pelo navegador</h3>
+    <button class="toggle-row" id="remoteToggle" type="button">
+      <svg class="icon"><use href="#i-phone"/></svg>
+      <span><b>Usar pelo celular</b><small>Abre o app no navegador de outro aparelho na mesma rede</small></span>
+      <i class="switch"></i>
+    </button>
+    <div class="remote-card" id="remoteCard" hidden>
+      <div class="remote-qr" id="remoteQr"></div>
+      <div class="remote-info">
+        <small>Endereço</small>
+        <b id="remoteUrl" data-i18n-skip></b>
+        <small>Código</small>
+        <b class="remote-code" id="remoteCode" data-i18n-skip></b>
+        <small id="remoteBrowsers"></small>
+      </div>
+    </div>
+    <div class="btn-grid" id="remoteActions" hidden>
+      <button class="btn" id="remoteCopy" type="button"><svg class="icon"><use href="#i-copy"/></svg>Copiar link</button>
+      <button class="btn" id="remoteNewCode" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Novo código</button>
+    </div>
+    <p class="hint" id="remoteHint">Aponte a câmera do celular para o QR, ou abra o endereço e digite o código. Um código novo desconecta todos os navegadores.</p>
+  </section>
+
+  <section class="drawer-section" data-desktop-only>
     <h3>Janela</h3>
     <button class="toggle-row" id="autostartToggle" type="button">
       <svg class="icon"><use href="#i-power"/></svg>
@@ -962,7 +988,7 @@
       <span>Kitsune Pixel <b id="appVersion"></b></span>
       <small>Projeto independente, não é do iDotMatrix</small>
     </div>
-    <div class="btn-grid">
+    <div class="btn-grid" data-desktop-only>
       <button class="btn" id="openDataBtn" type="button"><svg class="icon"><use href="#i-folder"/></svg>Pasta dos dados</button>
       <button class="btn" id="quitBtn" type="button"><svg class="icon"><use href="#i-power"/></svg>Sair do app</button>
     </div>

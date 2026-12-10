@@ -1,0 +1,70 @@
+/* Browser remote card in the settings drawer, and the layout for narrow
+   screens (a phone opening the app through the browser remote). */
+
+.remote-card { display: grid; grid-template-columns: 132px 1fr; gap: 14px; align-items: center; padding: 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+.remote-qr { width: 132px; height: 132px; padding: 6px; border-radius: 10px; background: #fff; }
+.remote-qr svg { display: block; width: 100%; height: 100%; }
+.remote-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.remote-info small { color: var(--muted); font-size: 11px; }
+.remote-info small + b { margin-bottom: 6px; }
+.remote-info b { font-size: 12.5px; word-break: break-all; user-select: text; }
+.remote-code { font: 700 20px/1.1 var(--font-display); letter-spacing: 4px; color: var(--accent-2); }
+
+/* things that only make sense on the computer running the app */
+.remote [data-desktop-only] { display: none !important; }
+.remote .library-hint { display: none; }
+
+@media (hover: none) {
+  .card-tools, .slot-remove { opacity: 1; }
+}
+
+@media (max-width: 760px) {
+  html, body { height: auto; min-height: 100%; overflow: auto; }
+  #app { display: block; height: auto; min-height: 100vh; }
+
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+  .brand-text { display: none; }
+  .nav { order: 10; flex: 1 1 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { flex: none; }
+  .top-bright { flex: 1 1 0; min-width: 0; margin-left: auto; padding: 0 10px; }
+  .top-bright .slider { width: auto; flex: 1; min-width: 40px; }
+  .top-bright output { display: none; }
+  .top-bright + .top-power, .top-power + .device-chip, .top-gear { margin-left: 0; }
+  .device-chip-text { display: none; }
+  .device-chip { margin-left: 0; padding: 9px 12px; }
+  .topbar .top-progress { position: fixed; top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; transform: none; }
+
+  .layout { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 0; }
+  .stage { order: -1; }
+  .library { max-height: 62vh; }
+  .inspector .tab-body { overflow: visible; }
+  .item-name { width: 100%; font-size: 17px; }
+  .device-bezel { width: min(100%, 360px); }
+  .device-foot { width: min(100%, 360px); }
+  .stage-actions { flex-wrap: wrap; justify-content: center; }
+
+  .playlist { margin: 10px; padding: 10px; }
+  .playlist-head { flex-wrap: wrap; }
+  .playlist-actions { flex-wrap: wrap; width: 100%; }
+  .sync-state { flex: 1 1 100%; margin: 0 0 4px; }
+  .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .slot { min-height: 96px; }
+
+  .pages { padding: 10px; }
+  .page { display: flex; flex-direction: column; gap: 10px; height: auto; }
+  .page-body { overflow: visible; }
+  .device-bezel.mini { width: min(100%, 360px); }
+  .draw-wrap { width: min(100%, 420px); }
+  .timeline-bar { flex-wrap: wrap; row-gap: 6px; }
+  .timeline-bar .tl-grow { display: none; }
+  .anim-timeline { width: 100%; }
+  .tools-page { height: auto; overflow: visible; }
+  .tool-cards { grid-template-columns: 1fr; }
+
+  .drawer { width: 100%; }
+  .modal-card { width: calc(100vw - 32px); }
+  .toasts { left: 10px; right: 10px; bottom: 10px; align-items: stretch; }
+  .toast { max-width: none; }
+  .remote-card { grid-template-columns: 1fr; justify-items: center; }
+}

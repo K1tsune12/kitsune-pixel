@@ -4,6 +4,7 @@ Qt's tray icon (the window is Qt there too)."""
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import io
 import logging
 import os
@@ -182,18 +183,25 @@ def open_folder(path) -> None:
 _instance_socket: socket.socket | None = None
 
 
+def _instance_suffix() -> str:
+    """One running copy per data folder: a copy started with its own KITSUNE_PIXEL_DATA (tests, development) runs
+    beside the everyday one."""
+    override = os.environ.get("KITSUNE_PIXEL_DATA")
+    return "-" + hashlib.sha1(override.encode()).hexdigest()[:10] if override else ""
+
+
 def _socket_name() -> str:
-    return f"\0{APP_ID}-{os.getuid()}"  # abstract: it goes away with the process, no file to clean up
+    return f"\0{APP_ID}-{os.getuid()}{_instance_suffix()}"  # abstract: it goes away with the process
 
 
 def claim_single_instance() -> bool:
     """True for the first copy. A second copy asks the first to show its window and quits."""
     if WINDOWS:
         kernel32 = ctypes.windll.kernel32
-        kernel32.CreateMutexW(None, False, "KitsunePixelSingleInstance")
+        kernel32.CreateMutexW(None, False, "KitsunePixelSingleInstance" + _instance_suffix())
         if kernel32.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
             return True
-        event = kernel32.OpenEventW(0x0002, False, SHOW_EVENT)  # EVENT_MODIFY_STATE
+        event = kernel32.OpenEventW(0x0002, False, SHOW_EVENT + _instance_suffix())  # EVENT_MODIFY_STATE
         if event:
             kernel32.SetEvent(event)
             kernel32.CloseHandle(event)
@@ -224,7 +232,7 @@ def listen_for_show(callback) -> None:
     if WINDOWS:
         kernel32 = ctypes.windll.kernel32
         kernel32.CreateEventW.restype = ctypes.c_void_p
-        event = kernel32.CreateEventW(None, False, False, SHOW_EVENT)  # auto reset
+        event = kernel32.CreateEventW(None, False, False, SHOW_EVENT + _instance_suffix())  # auto reset
         if not event:
             return
 

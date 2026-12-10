@@ -86,6 +86,29 @@
           loadPreviews();
           if (!S.selected && S.items.length) select(S.items[0].id);
           break;
+        case "shared": {
+          if (payload.origin === (window.KP_CLIENT || "app")) break; // our own change, already on screen
+          const panel = S.panel.join("x");
+          for (const item of payload.items) {
+            const p = S.previews[item.id];
+            if (p && p._key !== stableKey(item.params) + panel) delete S.previews[item.id];
+          }
+          const before = itemById(S.selected);
+          S.items = payload.items;
+          S.playlist = payload.playlist;
+          renderLibrary();
+          renderPlaylist();
+          loadPreviews();
+          const now = itemById(S.selected);
+          if (!now) {
+            S.selected = null;
+            if (S.items.length) select(S.items[0].id);
+          } else if (before && (before.name !== now.name || stableKey(before.params) !== stableKey(now.params))) {
+            S.selected = null; // select() again so the inspector and the stage take the new values
+            select(now.id);
+          }
+          break;
+        }
         case "panel":
           S.panel = payload.panel;
           S.previews = {};
@@ -1272,11 +1295,55 @@
 
   // ---------- settings drawer ----------
 
+  // ---------- browser remote ----------
+
+  async function refreshRemote() {
+    if (document.documentElement.classList.contains("remote")) return;
+    let info;
+    try { info = await window.pywebview.api.remote_info(); } catch (_) { return; }
+    renderRemote(info);
+  }
+
+  function renderRemote(info) {
+    S.remote = info;
+    const on = !!(info && info.enabled && info.running);
+    $("#remoteToggle").classList.toggle("on", on);
+    $("#remoteCard").hidden = !on;
+    $("#remoteActions").hidden = !on;
+    if (!on) return;
+    $("#remoteQr").innerHTML = info.qr || ""; // drawn by the app itself (segno), not user content
+    $("#remoteUrl").textContent = (info.urls && info.urls[0]) || "";
+    $("#remoteCode").textContent = `${info.code.slice(0, 3)} ${info.code.slice(3)}`;
+    $("#remoteBrowsers").textContent = info.browsers ? `Navegadores conectados: ${info.browsers}` : "Nenhum navegador conectado";
+  }
+
+  function bindRemote() {
+    $("#remoteToggle").addEventListener("click", async () => {
+      const on = !$("#remoteToggle").classList.contains("on");
+      try { renderRemote(await call("set_remote", on)); } catch (_) { /* toast */ }
+    });
+    $("#remoteNewCode").addEventListener("click", async () => {
+      const ok = await confirmDialog("Gerar um código novo?", "Todos os navegadores conectados saem e precisam do código novo.", "Gerar");
+      if (!ok) return;
+      try { renderRemote(await call("new_remote_code")); } catch (_) { /* toast */ }
+    });
+    $("#remoteCopy").addEventListener("click", async () => {
+      if (!S.remote || !S.remote.link) return;
+      try {
+        await navigator.clipboard.writeText(S.remote.link);
+        toast("ok", "Link copiado. Ele já leva o código.");
+      } catch (_) {
+        toast("error", "Não consegui copiar o link");
+      }
+    });
+  }
+
   function openSettings() {
     $("#drawer").classList.remove("open");
     $("#settingsDrawer").classList.add("open");
     $("#scrim").hidden = false;
     renderSettings();
+    refreshRemote();
   }
 
   /** Linux has no Windows to name: the settings and hints that mention it say "the system" there. */
@@ -1314,6 +1381,7 @@
   }
 
   function bindSettings() {
+    bindRemote();
     $("#settingsBtn").addEventListener("click", openSettings);
     $("#settingsClose").addEventListener("click", closeDrawer);
     $("#autostartToggle").addEventListener("click", async () => {
