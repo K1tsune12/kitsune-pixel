@@ -309,3 +309,41 @@ def test_steam_game_is_off_while_auto_is_off(game):
     api.set_steam_game({"appid": 10, "name": "Game"})
     live.tick()
     assert live.game is None and live.pinned is None
+
+
+def test_a_change_merges_so_an_old_page_cannot_undo_another(game):
+    api, clock, state = game
+    api.set_gamer({"auto": True, "theme": "rpg"})
+    api.set_gamer({"auto": False})  # the Decky panel
+    assert api.set_gamer({"badge": True}) ["auto"] is False  # a page that only sends its own change
+    assert api._library.settings["gamer"]["theme"] == "rpg"
+
+
+def test_the_users_own_programs_count_while_steam_runs_nothing(game):
+    api, clock, state = game
+    live = api._live
+    found = {"hit": None}
+    live._listed = lambda names: found["hit"]
+    api.set_gamer({"auto": True, "intro": False, "games": ["retroarch"]})
+    api.set_steam_game(None)
+    live.tick()
+    assert live.game is None
+    found["hit"] = (77, "/usr/bin/retroarch")
+    clock.advance(2)
+    live.tick()
+    assert live.game and live.game["pid"] == 77 and live.pinned == "gamer"
+    api.set_steam_game(None)  # the plugin keeps talking: the program still ends only with its process
+    clock.advance(2)
+    live.tick()
+    assert live.game
+    state["alive"] = False
+    api._resume_memo = (0.0, None)
+    clock.advance(2)
+    live.tick()
+    assert live.game is None
+
+
+def test_in_list_matches_with_or_without_exe():
+    assert telemetry.in_list("/usr/bin/retroarch", ["RetroArch.exe"])
+    assert telemetry.in_list(r"C:\Games\x\retroarch.exe", ["retroarch"])
+    assert not telemetry.in_list("/usr/bin/steam", ["retroarch"])

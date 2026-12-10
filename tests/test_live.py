@@ -486,3 +486,24 @@ def test_the_portable_copy_keeps_its_data_beside_the_exe(tmp_path, monkeypatch):
     assert paths.data_dir() == tmp_path / "appdata" / "Kitsune Pixel"
     (tmp_path / "portable.txt").write_text("portable")
     assert paths.data_dir() == tmp_path / "data"
+
+
+def test_a_12_hour_fox_clock_says_am_or_pm():
+    morning, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=False)
+    evening, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 21, 5), hour24=False)
+    assert morning[0].tobytes() != evening[0].tobytes()  # 09:05 A and 09:05 P
+    day, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=True)
+    night, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 21, 5), hour24=True)
+    assert day[0].tobytes() != night[0].tobytes()
+
+
+@pytest.mark.parametrize("scene", live.CLOCK_SCENES)
+def test_the_temperature_line_stays_the_temperature(scene):
+    when = dt.datetime(2026, 12, 8, 9, 5)
+    weather_data = {"temp": 23, "kind": "clear", "isDay": True}
+    with_temp, _ = live.fox_clock_frames(when, scene=scene, extra="temp", weather_data=weather_data)
+    with_date, _ = live.fox_clock_frames(when, scene=scene, extra="date", weather_data=weather_data)
+    assert with_temp[0].tobytes() != with_date[0].tobytes()
+    no_place, _ = live.fox_clock_frames(when, scene=scene, extra="temp")  # "--": not the date in its place
+    date_no_place, _ = live.fox_clock_frames(when, scene=scene, extra="date")
+    assert no_place[0].tobytes() != date_no_place[0].tobytes()

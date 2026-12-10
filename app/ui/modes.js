@@ -1208,6 +1208,10 @@
     M.gamerBusy = true;
     try {
       const info = await window.pywebview.api.gamer_info();
+      if (info.options && JSON.stringify(info.options) !== JSON.stringify(core().S.settings.gamer)) {
+        core().S.settings.gamer = info.options;  // changed elsewhere (the Decky panel, a phone): show it
+        syncGamer();
+      }
       M.gamerPreview = core().LED.decodePreview(info.preview);
       renderGamerStatus(info);
       const img = $("#gamerMascotImg");

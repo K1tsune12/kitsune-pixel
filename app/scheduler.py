@@ -56,6 +56,7 @@ class LiveScheduler:
         self.telemetry = telemetry.Telemetry()
         self._foreground = telemetry.foreground  # swapped in tests
         self._alive = telemetry.process_alive
+        self._listed = telemetry.listed_process if telemetry.LINUX else self._front_listed
         self.snap: dict = {}
         self.game: dict | None = None  # {"pid", "name"} of the game being played
         self.game_pinned = False  # the gamer screen is up because of the game, so its end restores the screen
@@ -296,6 +297,10 @@ class LiveScheduler:
                 return None
         return self._mascot
 
+    def _front_listed(self, names: list[str]) -> tuple[int, str] | None:
+        pid, path, _ = self._foreground()
+        return (pid, path) if pid and telemetry.in_list(path, names) else None
+
     def steam_says(self, game: dict | None) -> None:
         """The Decky plugin's word on what Steam runs (None: nothing). From then on only this counts as a game."""
         self._steam_heard = self._clock()
@@ -309,11 +314,21 @@ class LiveScheduler:
             self.steam_game = None
         running = self.steam_game
         if self.game:
-            if not running or running["appid"] != self.game.get("appid"):
+            if self.game.get("appid") is None:  # one of the user's own programs: it ends with its process
+                if not self._alive(self.game["pid"]):
+                    self._game_ended(now)
+            elif not running or running["appid"] != self.game.get("appid"):
                 self._game_ended(now)
             return
-        if running and self.gamer_options()["auto"]:
+        options = self.gamer_options()
+        if not options["auto"]:
+            return
+        if running:
             self._game_started(None, running["name"] or f"App {running['appid']}", appid=running["appid"])
+        elif options["games"]:  # Steam runs nothing: the user's own list still counts, by program name
+            found = self._listed(options["games"])
+            if found:
+                self._game_started(found[0], telemetry.game_name(found[1]))
 
     def _watch_game(self, now: float) -> None:
         if now - self._game_checked < GAME_CHECK_SECONDS:

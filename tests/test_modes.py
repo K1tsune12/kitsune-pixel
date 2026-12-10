@@ -235,3 +235,18 @@ def test_drawn_animation_is_shown_and_saved_as_a_gif(api):
     assert item["name"] == "Animação teste"
     with pytest.raises(Exception, match="inválid"):
         api.show_animation([], [], 32, 32)
+
+
+def test_the_device_clock_keeps_the_fox_clocks_look(api):
+    api._remember("clock", {"fox": True, "character": "cat", "scene": "sky", "extra": "temp", "react": False})
+    api.show_clock({"style": 2, "date": True, "hour24": False, "color": "#ffffff"})
+    clock = api._library.settings["clock"]
+    assert clock["fox"] is False and clock["style"] == 2
+    assert (clock["character"], clock["scene"], clock["extra"], clock["react"]) == ("cat", "sky", "temp", False)
+
+
+def test_show_live_clock_is_the_clock_chosen_on_the_clock_page(api):
+    api._remember("clock", {"fox": True})
+    assert api.show_live("clock")["pinned"] == "foxclock"
+    api._remember("clock", {"fox": False})
+    assert api.show_live("clock")["pinned"] == "clock"

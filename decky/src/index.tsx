@@ -57,7 +57,6 @@ const rawCall = callable<[name: string, args: unknown[]], { result?: unknown; er
 const fullLink = callable<[], string | null>("full_link");
 
 const TITLE = "🦊 Kitsune Pixel";
-const MACHINES: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: "Notebook", desktop: "Desktop" };
 const STEAM_EVERY = 15000;  // the core forgets the game if it hears nothing for 45 s
 
 declare const SteamClient: {
@@ -174,7 +173,13 @@ function Content() {
   const connected = device?.state === "connected";
   const connecting = device?.state === "connecting" || working === "connect";
   const live = quick?.live;
-  const now = live?.label || (live?.paused ? "" : t.playlist);
+  // the core's labels are in Portuguese: name the screen in the panel's own language
+  const kind = live?.pinned || live?.showing || "";
+  const screens: Record<string, string> = {
+    clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro,
+  };
+  const now = screens[kind] || live?.label || (live?.paused ? "" : t.playlist);
+  const machines: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: t.laptop, desktop: t.desktop };
   const saved = quick?.saved;
 
   return (
@@ -272,7 +277,7 @@ function Content() {
           )}
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={!!working} onClick={() => run("intro", () => api("play_intro"))}
-              description={`${t.machine}: ${MACHINES[quick.machine] || quick.machine}`}>
+              description={`${t.machine}: ${machines[quick.machine] || quick.machine}`}>
               {working === "intro" ? "…" : t.introTest}
             </ButtonItem>
           </PanelSectionRow>

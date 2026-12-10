@@ -673,7 +673,7 @@ class Api:
                                     color=modes.led_color(color, gamma))
 
         self._run(action)
-        self._remember("clock", clean)
+        self._remember("clock", {**(self._library.settings.get("clock") or {}), **clean})  # keeps the fox clock's look
         return True
 
     @_friendly
@@ -917,6 +917,8 @@ class Api:
 
     @_friendly
     def show_live(self, kind: str, options: dict | None = None) -> dict:
+        if kind == "clock" and not options:
+            kind = self._live.live_kind("clock")  # the fox clock when that is the one chosen on the clock page
         if kind not in scheduler.KINDS:
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         if self._device.state != "connected":
@@ -950,7 +952,8 @@ class Api:
 
     @_friendly
     def set_gamer(self, options: dict) -> dict:
-        clean = gamer.clean(options)
+        """Merges a change into the saved options, so a page with an old copy cannot undo another's change."""
+        clean = gamer.clean({**gamer.clean(self._library.settings.get("gamer")), **(options or {})})
         self._remember("gamer", clean)
         self._live.sent_key = None  # the gamer screen, if up, is drawn again with the new options
         return clean

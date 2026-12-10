@@ -281,6 +281,15 @@ def looks_like_game(path: str | None, fullscreen: bool, rtss_counts_it: bool, ex
     return fullscreen and rtss_counts_it
 
 
+def in_list(path: str | None, names: list[str]) -> bool:
+    """The program is one the user named (with or without .exe)."""
+    if not path:
+        return False
+    exe = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    wanted = {n.strip().lower() for n in names if n.strip()}
+    return exe in wanted or exe.removesuffix(".exe") in {n.removesuffix(".exe") for n in wanted}
+
+
 # ---------- PresentMon, when RTSS is not running ----------
 
 class FrameWindow:
@@ -790,6 +799,26 @@ def steam_game_process(proc: Path = Path("/proc"), uid: int | None = None) -> tu
         path = linux_process_path(pid, proc)
         if path and looks_like_game(path, False, False, []) and (best is None or pid > best[0]):
             best = (pid, path)
+    return best
+
+
+def listed_process(names: list[str], proc: Path = Path("/proc"), uid: int | None = None) -> tuple[int, str] | None:
+    """The newest of this user's processes whose program the user named (Linux: there may be no window to ask)."""
+    uid = os.getuid() if uid is None and hasattr(os, "getuid") else uid
+    best: tuple[int, str] | None = None
+    try:
+        entries = [e for e in os.scandir(proc) if e.name.isdigit()]
+    except OSError:
+        return None
+    for entry in entries:
+        try:
+            if uid is not None and entry.stat().st_uid != uid:
+                continue
+        except OSError:
+            continue
+        path = linux_process_path(int(entry.name), proc)
+        if in_list(path, names) and (best is None or int(entry.name) > best[0]):
+            best = (int(entry.name), path)
     return best
 
 

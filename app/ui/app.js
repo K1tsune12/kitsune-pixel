@@ -1352,7 +1352,10 @@
     "#startHiddenHint": "Ao iniciar com o sistema, fica só o ícone na bandeja",
     "#followMonitorHint": "Quando o sistema desliga o monitor, a tela apaga também e volta quando ele acende",
     "#pairingNote": "A tela usa Bluetooth LE, então não precisa parear no sistema. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.",
+    "#gamerRowsHint": "Escolha até 3. No PS5, a bateria é a do controle.",
+    "#gamerGamesHint": "Os jogos da Steam são reconhecidos sozinhos. Aqui entram outros programas, pelo nome.",
   };
+  const LINUX_PLACEHOLDERS = { "#gamerGames": "Nome do programa, separados por vírgula, ex.: retroarch" };
 
   function platformTexts(app) {
     if (app.platform !== "linux") return;
@@ -1361,6 +1364,13 @@
       if (el && el.dataset.platformText !== text) {
         el.dataset.platformText = text;
         el.textContent = text;
+      }
+    }
+    for (const [sel, text] of Object.entries(LINUX_PLACEHOLDERS)) {
+      const el = $(sel);
+      if (el && el.dataset.platformText !== text) {
+        el.dataset.platformText = text;
+        el.placeholder = text;
       }
     }
   }

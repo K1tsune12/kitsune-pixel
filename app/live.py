@@ -85,14 +85,17 @@ def _dim(color, factor: float):
     return tuple(round(c * factor) for c in color)
 
 
-def _time_digits(img: Image.Image, digits: str, y: int, color, colon: bool) -> None:
-    """Four big digits with a colon in the middle, centered (25 px wide)."""
-    x0 = (BASE - 25) // 2 + 1
+def _time_digits(img: Image.Image, digits: str, y: int, color, colon: bool, suffix: str | None = None) -> None:
+    """Four big digits with a colon in the middle, centered (25 px wide). suffix: "A" or "P" for a 12 hour clock,
+    a small letter after the minutes (the digits move 2 columns left to make room)."""
+    x0 = (BASE - 25) // 2 + 1 - (2 if suffix else 0)
     for i, d in enumerate(digits):
         _glyph(img, BIG[d], x0 + i * 6 + (2 if i >= 2 else 0), y, color)
     if colon:
         _put(img, x0 + 12, y + 2, color)
         _put(img, x0 + 12, y + 4, color)
+    if suffix:
+        _glyph(img, LETTERS[suffix], x0 + 26, y + 2, _blend(color, (255, 255, 255), 0.35))
 
 
 # ---------- fox weather ----------
@@ -343,6 +346,21 @@ def _small_temp_width(label: str) -> int:
     return (3 if label.startswith("-") else 0) + _text_width(label.lstrip("-"), SMALL) + 3
 
 
+def _bottom_temp(img, label: str, x: int, y: int, color) -> None:
+    """The temperature line under the clock; "--" when there is no weather to read."""
+    if label != "--":
+        _small_temp(img, label, x, y, color)
+        return
+    for dx in (0, 1, 3, 4):
+        _put(img, x + dx, y + 2, color)
+    for dx, dy in ((6, 0), (7, 0), (6, 1), (7, 1)):
+        _put(img, x + dx, y + dy, color)
+
+
+def _bottom_temp_width(label: str) -> int:
+    return 8 if label == "--" else _small_temp_width(label)
+
+
 # ---------- fox clock ----------
 
 CLOCK_SCENES = ("classic", "sky", "peek", "full")
@@ -355,7 +373,8 @@ LETTERS = {  # 3x5, for the day of the week
     "H": ["101", "101", "111", "101", "101"], "I": ["111", "010", "010", "010", "111"],
     "J": ["001", "001", "001", "101", "010"], "L": ["100", "100", "100", "100", "111"],
     "M": ["101", "111", "111", "101", "101"], "N": ["110", "101", "101", "101", "101"],
-    "O": ["010", "101", "101", "101", "010"], "Q": ["010", "101", "101", "111", "011"],
+    "O": ["010", "101", "101", "101", "010"], "P": ["110", "101", "110", "100", "100"],
+    "Q": ["010", "101", "101", "111", "011"],
     "R": ["110", "101", "110", "101", "101"], "S": ["011", "100", "010", "001", "110"],
     "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"],
     "V": ["101", "101", "101", "101", "010"], "W": ["101", "101", "111", "111", "101"],
@@ -437,12 +456,12 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
     """
     hours = now.hour if hour24 else (now.hour % 12 or 12)
     digits = f"{hours:02d}{now.minute:02d}"
+    suffix = None if hour24 else ("A" if now.hour < 12 else "P")  # AM or PM
     scene = scene if scene in CLOCK_SCENES else "classic"
     extra = extra if extra in CLOCK_EXTRAS else ("date" if date else "none")
     label = f"{now.month:02d}/{now.day:02d}" if month_first else f"{now.day:02d}/{now.month:02d}"
-    temp = _temp_label(weather_data.get("temp"), unit) if weather_data else ""
-    if extra == "temp" and not temp:
-        extra = "date"
+    # without a weather place (or offline) the temperature line says "--" instead of turning into the date
+    temp = _temp_label(weather_data.get("temp"), unit) if weather_data else "--"
     is_day = bool((weather_data or {}).get("isDay", 6 <= now.hour < 18))
     flags = characters.reaction(weather_data if react else None, now.hour if react else None, is_day)
     flags["umbrella"] = False  # no room over the head on the clock
@@ -457,7 +476,7 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
         if extra == "date":
             _text(img, label, SMALL, (BASE - _text_width(label, SMALL)) // 2 + 1, y, soft)
         elif extra == "temp":
-            _small_temp(img, temp, (BASE - _small_temp_width(temp)) // 2 + 1, y, soft)
+            _bottom_temp(img, temp, (BASE - _bottom_temp_width(temp)) // 2 + 1, y, soft)
 
     frames, durations = [], []
     for step in range(8):
@@ -474,25 +493,31 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
                 if step >= 4 and rain is not None and rain >= 30:  # half the loop: the chance of rain
                     value = str(min(99, int(rain)))
                     _corner_text(img, [SMALL_DROP] + [SMALL[d] for d in value] + [SMALL_PERCENT], (120, 180, 255))
-                else:
+                elif extra != "temp":  # with the temperature line at the bottom, the corner shows only the icon
                     tc = _temp_color(int(weather_data.get("temp", 0)))
                     w = _small_temp_width(temp)
                     _small_temp(img, temp, 16 + (16 - w) // 2 + 1, 10, tc)
-            _time_digits(img, digits, 17 if extra != "none" else 21, color, colon)
+            _time_digits(img, digits, 17 if extra != "none" else 21, color, colon, suffix)
             if extra != "none":
-                # "QUA 9/12": no leading zeros and a thin slash, so it fits the 32 columns with a margin
+                # "QUA 9/12" or "QUA 23°": no leading zeros and a thin slash, so it fits the 32 columns with a margin
                 day = WEEKDAYS.get(lang, WEEKDAYS["pt"])[now.weekday()]
-                first, second = (now.month, now.day) if month_first else (now.day, now.month)
-                parts = [SMALL[d] for d in str(first)] + [NARROW_SLASH] + [SMALL[d] for d in str(second)]
-                width = 11 + 3 + sum(len(g[0]) for g in parts) + len(parts) - 1
+                if extra == "temp":
+                    width = 11 + 3 + _bottom_temp_width(temp)
+                else:
+                    first, second = (now.month, now.day) if month_first else (now.day, now.month)
+                    parts = [SMALL[d] for d in str(first)] + [NARROW_SLASH] + [SMALL[d] for d in str(second)]
+                    width = 11 + 3 + sum(len(g[0]) for g in parts) + len(parts) - 1
                 x = (BASE - width) // 2 + (1 if width < BASE - 1 else 0)
                 _text(img, day, LETTERS, x, 26, _blend(color, (255, 255, 255), 0.45))
                 x += 14
-                for g in parts:
-                    _glyph(img, g, x, 26, soft)
-                    x += len(g[0]) + 1
+                if extra == "temp":
+                    _bottom_temp(img, temp, x, 26, soft)
+                else:
+                    for g in parts:
+                        _glyph(img, g, x, 26, soft)
+                        x += len(g[0]) + 1
         elif scene == "peek":
-            _time_digits(img, digits, 2, color, colon)
+            _time_digits(img, digits, 2, color, colon, suffix)
             bottom(img, 11)
             characters.draw(img, character, 8, 17, step, flags, mascot, blink=blink)
             if party:
@@ -507,7 +532,7 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
                 characters.draw(img, character, 8, 0, step, flags, mascot, blink=blink)
                 if party:
                     characters.sparkles(img, 8, 1, step)
-            _time_digits(img, digits, 17 if extra != "none" else 20, color, colon)
+            _time_digits(img, digits, 17 if extra != "none" else 20, color, colon, suffix)
             bottom(img, 26)
         frames.append(img)
         durations.append(500)
