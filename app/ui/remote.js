@@ -5,6 +5,26 @@
   "use strict";
   if (!window.KP_REMOTE) return;
   document.documentElement.classList.add("remote");
+
+  // A window smaller than the app's own minimum but wider than a phone (Steam's browser on a Deck shows 854 x 494)
+  // gets the desktop layout zoomed out, as it looks in the app window; phones keep their own layout (phone.css).
+  const MIN_W = 1120, MIN_H = 720, PHONE_W = 760;
+  function fit() {
+    const root = document.documentElement, w = window.innerWidth, h = window.innerHeight;
+    const zoom = w > PHONE_W && (w < MIN_W || h < MIN_H) ? Math.max(0.5, Math.min(w / MIN_W, h / MIN_H)) : 1;
+    root.classList.toggle("fit", zoom < 1);
+    if (zoom < 1) {
+      root.style.zoom = String(zoom);
+      root.style.setProperty("--vh", `${h / zoom / 100}px`);
+      root.style.setProperty("--vw", `${w / zoom / 100}px`);
+    } else {
+      root.style.removeProperty("zoom");
+      root.style.removeProperty("--vh");
+      root.style.removeProperty("--vw");
+    }
+  }
+  fit();
+  window.addEventListener("resize", fit);
   // tells this browser's own changes apart from the others' in the "shared" event
   window.KP_CLIENT = "browser:" + Math.random().toString(36).slice(2, 12);
 

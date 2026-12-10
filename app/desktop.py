@@ -194,13 +194,21 @@ def _socket_name() -> str:
     return f"\0{APP_ID}-{os.getuid()}{_instance_suffix()}"  # abstract: it goes away with the process
 
 
-def claim_single_instance() -> bool:
-    """True for the first copy. A second copy asks the first to show its window and quits."""
+YIELD = b"yield"  # the windowless core's answer to "show": it leaves the display to the window and quits
+HANDOVER_SECONDS = 15
+
+
+def claim_single_instance(notify: bool = True) -> bool:
+    """True for the first copy. A second copy asks the first to show its window and quits; when the first is the
+    windowless core of the Decky plugin, it steps aside instead and the window takes over. With notify off (the core
+    itself) a running copy is left alone."""
     if WINDOWS:
         kernel32 = ctypes.windll.kernel32
         kernel32.CreateMutexW(None, False, "KitsunePixelSingleInstance" + _instance_suffix())
         if kernel32.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
             return True
+        if not notify:
+            return False
         event = kernel32.OpenEventW(0x0002, False, SHOW_EVENT + _instance_suffix())  # EVENT_MODIFY_STATE
         if event:
             kernel32.SetEvent(event)
@@ -209,26 +217,59 @@ def claim_single_instance() -> bool:
     if not LINUX:
         return True
     global _instance_socket
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        server.bind(_socket_name())
-    except OSError:
-        server.close()
+    server = _bind_instance()
+    if server is None:
+        if not notify:
+            return False
+        answer = b""
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                 client.settimeout(2)
                 client.connect(_socket_name())
                 client.sendall(b"show")
+                answer = client.recv(16)
         except OSError as error:
             log.warning("another copy holds the instance socket but did not answer: %s", error)
-        return False
+        if not answer.startswith(YIELD):
+            return False
+        deadline = time.monotonic() + HANDOVER_SECONDS  # it lets the display go first, then the socket
+        while server is None and time.monotonic() < deadline:
+            time.sleep(0.2)
+            server = _bind_instance()
+        if server is None:
+            return False
     server.listen(4)
     _instance_socket = server
     return True
 
 
+def _bind_instance() -> socket.socket | None:
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        server.bind(_socket_name())
+        return server
+    except OSError:
+        server.close()
+        return None
+
+
+def instance_running() -> bool:
+    """Whether a copy for this data folder runs (Linux), without disturbing it."""
+    if not LINUX:
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(1)
+            client.connect(_socket_name())
+            client.sendall(b"ping")
+        return True
+    except OSError:
+        return False
+
+
 def listen_for_show(callback) -> None:
-    """Calls back whenever another copy is started, so the running one comes forward instead."""
+    """Calls back whenever another copy is started, so the running one comes forward instead. On Linux whatever
+    bytes the callback returns go back to the new copy."""
     if WINDOWS:
         kernel32 = ctypes.windll.kernel32
         kernel32.CreateEventW.restype = ctypes.c_void_p
@@ -256,7 +297,9 @@ def listen_for_show(callback) -> None:
                 conn.settimeout(2)
                 try:
                     if conn.recv(16).startswith(b"show"):
-                        _safe_call(callback)
+                        answer = _safe_call(callback)
+                        if isinstance(answer, bytes):
+                            conn.sendall(answer)
                 except OSError:
                     pass
 
@@ -396,11 +439,12 @@ def _watch_display_windows(callback) -> None:
     threading.Thread(target=run, name="display-watch", daemon=True).start()
 
 
-def _safe_call(callback, *args) -> None:
+def _safe_call(callback, *args):
     try:
-        callback(*args)
+        return callback(*args)
     except Exception:
         log.exception("desktop callback failed")
+        return None
 
 
 # ---------- tray ----------

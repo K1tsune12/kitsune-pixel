@@ -1,5 +1,6 @@
 """The Linux side, tested with plain files so it runs on any system."""
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -176,3 +177,28 @@ def test_linux_game_folders():
         "/home/deck/.local/share/Steam/steamapps/common/Proton 9.0/files/bin/wine64-preloader", False, False, [])
     assert not telemetry.looks_like_game(
         "/home/deck/.local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/run", False, False, [])
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="abstract unix sockets")
+def test_core_steps_aside_when_the_app_opens(monkeypatch, tmp_path):
+    import socket
+    import threading
+
+    from app import desktop
+    monkeypatch.setenv("KITSUNE_PIXEL_DATA", str(tmp_path))
+    monkeypatch.setattr(desktop, "_instance_socket", None)
+    assert desktop.claim_single_instance(notify=False)  # the core
+    core = desktop._instance_socket
+    assert desktop.instance_running()
+    assert not desktop.claim_single_instance(notify=False)  # a second core leaves it alone
+
+    def step_aside():
+        def let_go():
+            core.shutdown(socket.SHUT_RDWR)
+            core.close()
+        threading.Timer(0.3, let_go).start()
+        return desktop.YIELD
+
+    desktop.listen_for_show(step_aside)
+    assert desktop.claim_single_instance()  # the app takes over once the core has let go
+    desktop._instance_socket.close()

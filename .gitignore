@@ -7,3 +7,6 @@ __pycache__/
 .pytest_cache/
 *.spec
 .venv-linux/
+.venv-core/
+decky/node_modules/
+decky/dist/

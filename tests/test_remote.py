@@ -385,3 +385,82 @@ def test_stop_cuts_open_connections(tmp_path, ui):
         kept.getresponse().read()
     stream.close()
     kept.close()
+
+
+# ---------- the windowless core (Decky plugin) ----------
+
+@pytest.fixture
+def core_server(tmp_path, ui):
+    config = remote.RemoteConfig(tmp_path)
+    config.port = free_port()
+    api = FakeApi()
+    api.remote_info = lambda: {"code": config.code}
+    srv = remote.RemoteServer(api, ui, config, remote.EventHub(), local_token="t" * 32)
+    assert srv.start(host="127.0.0.1")
+    yield srv
+    srv.stop()
+
+
+def local_call(srv, name, args=(), token="t" * 32):
+    headers = {"Content-Type": "application/json", "X-KP": "1", remote.TOKEN_HEADER: token}
+    response, data = request(srv, "POST", f"/api/{name}", body=json.dumps(list(args)), headers=headers)
+    return response.status, json.loads(data) if data.startswith(b"{") else data
+
+
+def test_plugin_token_signs_in_and_may_manage_the_remote(core_server):
+    assert local_call(core_server, "add", [2, 3]) == (200, {"result": 5})
+    assert local_call(core_server, "remote_info")[0] == 200  # the plugin manages the remote
+    assert local_call(core_server, "quit_app")[0] == 404  # but still opens no windows and does not quit
+    assert local_call(core_server, "add", [1, 1], token="t" * 31)[0] == 401
+    response, _ = request(core_server, "GET", "/app.js", headers={remote.TOKEN_HEADER: "t" * 32})
+    assert response.status == 200
+
+
+def test_browsers_still_cannot_manage_the_remote_of_the_core(core_server):
+    cookie = sign_in(core_server)
+    assert call(core_server, cookie, "remote_info")[0] == 404
+
+
+def test_core_server_stays_up_and_lets_other_machines_in_only_when_on(core_server):
+    core_server.config.enabled = False
+    assert core_server.apply() and core_server.running  # always on: the plugin needs it
+    assert core_server.lets_in("127.0.0.1") and core_server.lets_in("::1")
+    assert not core_server.lets_in("192.168.0.20")
+    assert not core_server.info(qr=False)["running"]
+    core_server.config.enabled = True
+    assert core_server.apply() and core_server.lets_in("192.168.0.20")
+    assert core_server.info(qr=False)["running"]
+
+
+def test_token_counts_from_this_machine_only(core_server):
+    assert core_server.local_ok("t" * 32, "127.0.0.1")
+    assert not core_server.local_ok("t" * 32, "192.168.0.20")
+    assert not core_server.local_ok(None, "127.0.0.1")
+
+
+def test_without_token_the_server_follows_the_setting(server):
+    assert not server.always_on and server.lets_in("192.168.0.20")
+    server.config.enabled = False
+    assert server.apply() and not server.running
+
+
+def test_new_code_keeps_the_plugin_connection(core_server):
+    conn = http.client.HTTPConnection("127.0.0.1", core_server.config.port, timeout=5)
+    headers = {"Content-Type": "application/json", "X-KP": "1", remote.TOKEN_HEADER: "t" * 32}
+    conn.request("POST", "/api/add", body="[1, 2]", headers=headers)
+    assert json.loads(conn.getresponse().read()) == {"result": 3}
+    core_server.drop_clients()  # what a new code does
+    conn.request("POST", "/api/add", body="[2, 2]", headers=headers)  # same kept-alive connection
+    assert json.loads(conn.getresponse().read()) == {"result": 4}
+    conn.close()
+
+
+def test_quick_state_is_small(tmp_path):
+    from app.api import Api
+    from app.library import Library
+    from tests.test_library_api import FakeDevice
+    api = Api(Library(tmp_path), device_factory=FakeDevice)
+    state = api.quick_state()
+    assert set(state) >= {"device", "saved", "brightness", "language", "gamer", "live", "playlist", "remote"}
+    assert state["remote"] is None and "items" not in state
+    json.dumps(state)

@@ -155,6 +155,26 @@ What to know:
   remote itself) stay in the app.
 - The code and the signed-in browsers (hashed) are kept in `remote.json` in the data folder.
 
+## Steam Deck plugin (Decky)
+
+In Game Mode there is no desktop for the app's window, so a [Decky Loader](https://decky.xyz) plugin runs the app's
+core without a window and puts its controls in Steam's quick access menu (the `...` button). The same zip works on a
+Steam Deck and on other SteamOS-like systems with Decky, such as Bazzite.
+
+- **Keep the display going**: the playlist, live screens and the gamer fox run while Steam runs, also in Game Mode.
+- Connect or search for the display, turn it on or off, set the brightness.
+- Show the clock, the weather, the gamer fox or the pet right away, or go back to the playlist.
+- **Gamer fox in games** pins the gamer screen while a Steam game runs and brings back what was there after.
+- **Phone remote**: the same browser remote as the app, with its QR code and code in the menu. **Open the full app**
+  shows the whole interface in Steam's browser.
+
+Install `KitsunePixel-decky-<version>.zip` with Decky's developer option "Install plugin from ZIP file".
+
+The plugin and the desktop AppImage share one library (`~/.local/share/kitsune-pixel`) and one Bluetooth link. While
+the AppImage is open in Desktop Mode the plugin waits; opening the AppImage while the plugin runs makes the plugin
+step aside, and it takes the display back once the AppImage is closed. The plugin runs as the Deck's user (not root);
+its core logs to `kitsune-pixel-core.log` in the data folder.
+
 ## Install
 
 Get it from the [latest release](https://github.com/K1tsune12/kitsune-pixel/releases/latest).
@@ -239,6 +259,11 @@ python3 -m venv .venv-linux
 glibc than the one it was built on, so the `Linux AppImage` GitHub Actions workflow builds release copies on Ubuntu
 22.04.
 
+`./build_decky.sh` builds the Decky plugin, `dist/KitsunePixel-decky-<version>.zip`: the core (`core.py`, without Qt)
+as a PyInstaller folder, the backend `decky/main.py` and the quick access panel in `decky/src`. The panel needs
+Node.js and pnpm (`cd decky && pnpm install && pnpm run build`); the script builds it when pnpm is there and
+otherwise uses an existing `decky/dist/index.js`.
+
 ## How it talks to the display
 
 The protocol work comes from [idotmatrix-api-client](https://github.com/markusressel/idotmatrix-api-client). Some
@@ -274,9 +299,12 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |
 | `app/remote.py` | The browser remote: HTTP server, code sign-in, calls and pushed events |
+| `app/headless.py`, `core.py` | The app without a window, for the Decky plugin |
+| `decky/` | The Decky plugin: backend (`main.py`) and the quick access panel (`src/`) |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |
 | `build_linux.sh`, `packaging/linux/` | The Linux AppImage |
+| `build_decky.sh` | The Decky plugin zip |
 | `tools/readme_art.py` | Draws the panel animations in `docs/` for this README |
 
 ## License

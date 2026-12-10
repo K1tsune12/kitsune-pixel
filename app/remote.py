@@ -12,6 +12,10 @@ network can drive the display.
   offered; the remote page uploads and downloads files instead.
 
 The secrets live in remote.json in the data folder, apart from settings.json, which the interface reads whole.
+
+Without a window (the core the Decky plugin runs, see headless.py) the server is the only way in, so it always
+runs: the plugin on the same machine signs its calls with a token it handed the core at start (X-KP-Token, from
+127.0.0.1 only), and the remote setting decides whether other machines are let in.
 """
 from __future__ import annotations
 
@@ -45,6 +49,9 @@ LOGIN_LIMIT_ALL = 20  # wrong codes in all per minute
 # methods the remote never calls: they open windows on the computer, close the app or manage the remote itself
 BLOCKED = {"quit_app", "open_data_folder", "import_files", "export_item", "pick_mascot", "set_autostart",
            "remote_info", "set_remote", "new_remote_code"}
+# the plugin that runs the windowless core manages the remote, but it has no windows to open either
+LOCAL_BLOCKED = BLOCKED - {"remote_info", "set_remote", "new_remote_code"}
+TOKEN_HEADER = "X-KP-Token"
 
 
 _calling = threading.local()
@@ -61,6 +68,10 @@ def new_code() -> str:
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def is_loopback(address: str) -> bool:
+    return address.startswith("127.") or address in ("::1", "::ffff:127.0.0.1")
 
 
 def lan_addresses() -> list[str]:
@@ -257,14 +268,16 @@ class _HttpServer(ThreadingHTTPServer):
             self._clients.discard(request)
         super().shutdown_request(request)
 
-    def drop_clients(self) -> None:
+    def drop_clients(self, other_machines_only: bool = False) -> None:
         """Cuts every open connection: event streams and kept-alive ones would otherwise outlive a stop."""
         with self._clients_lock:
             clients = list(self._clients)
         for client in clients:
             try:
+                if other_machines_only and is_loopback(client.getpeername()[0]):
+                    continue
                 client.shutdown(socket.SHUT_RDWR)
-            except OSError:
+            except (OSError, IndexError):
                 pass
 
     def server_bind(self) -> None:
@@ -281,7 +294,11 @@ class _HttpServer(ThreadingHTTPServer):
 
 
 class RemoteServer:
-    def __init__(self, api, ui_dir: Path, config: RemoteConfig, events: EventHub, language=lambda: "pt-BR"):
+    def __init__(self, api, ui_dir: Path, config: RemoteConfig, events: EventHub, language=lambda: "pt-BR",
+                 local_token: str | None = None):
+        """With a local_token (the windowless core) the server always runs; config.enabled then only decides
+        whether other machines get in."""
+        self.local_token = local_token or None
         self.api = api
         self.ui_dir = Path(ui_dir).resolve()
         self.config = config
@@ -295,6 +312,21 @@ class RemoteServer:
     @property
     def running(self) -> bool:
         return self._server is not None
+
+    @property
+    def always_on(self) -> bool:
+        return self.local_token is not None
+
+    def apply(self) -> bool:
+        """Follows config.enabled: starts or stops the server, or (always on) lets other machines in or out."""
+        if self.always_on:
+            if not self.config.enabled and self._server is not None:
+                self._server.drop_clients(other_machines_only=True)
+            return self.start()
+        if self.config.enabled:
+            return self.start()
+        self.stop()
+        return True
 
     def start(self, host: str = "0.0.0.0") -> bool:
         if self._server is not None:
@@ -321,18 +353,28 @@ class RemoteServer:
             log.info("remote: stopped")
 
     def drop_clients(self) -> None:
-        """Signs every browser out right away (after a new code), not at its next request."""
+        """Signs every browser out right away (after a new code), not at its next request. The plugin of the
+        windowless core calls over HTTP too: its own connections stay, or the answer to that very call would be cut."""
         if self._server is not None:
-            self._server.drop_clients()
+            self._server.drop_clients(other_machines_only=self.always_on)
+
+    def local_ok(self, token: str | None, address: str) -> bool:
+        return bool(self.local_token and token and is_loopback(address)
+                    and hmac.compare_digest(token.encode(), self.local_token.encode()))
+
+    def lets_in(self, address: str) -> bool:
+        """Always on, other machines get in only while the remote is on."""
+        return not self.always_on or self.config.enabled or is_loopback(address)
 
     def urls(self) -> list[str]:
         return [f"http://{address}:{self.config.port}/" for address in lan_addresses()]
 
-    def info(self) -> dict:
+    def info(self, qr: bool = True) -> dict:
         urls = self.urls()
         link = f"{urls[0]}?code={self.config.code}" if urls else None
-        return {"enabled": self.config.enabled, "running": self.running, "port": self.config.port,
-                "code": self.config.code, "urls": urls, "link": link, "qr": qr_svg(link) if link else None,
+        return {"enabled": self.config.enabled, "running": self.running and (self.config.enabled or not self.always_on),
+                "port": self.config.port, "code": self.config.code, "urls": urls, "link": link,
+                "qr": qr_svg(link) if link and qr else None,
                 "browsers": self.events.listeners, "error": self.error}
 
 
@@ -370,7 +412,18 @@ class _Handler(BaseHTTPRequestHandler):
         return morsel.value if morsel else None
 
     def _signed_in(self) -> bool:
-        return self.remote.config.token_ok(self._token())
+        return self._local() or self.remote.config.token_ok(self._token())
+
+    def _local(self) -> bool:
+        """The plugin that runs the windowless core, on this machine."""
+        return self.remote.local_ok(self.headers.get(TOKEN_HEADER), self.client_address[0])
+
+    def _shut_out(self) -> bool:
+        if self.remote.lets_in(self.client_address[0]):
+            return False
+        self.close_connection = True
+        self._send(HTTPStatus.FORBIDDEN, b"the remote is off", "text/plain")
+        return True
 
     def _send(self, status: int, body: bytes, kind: str, extra: dict | None = None) -> None:
         self.send_response(status)
@@ -429,6 +482,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self) -> None:
+        if self._shut_out():
+            return
         url = urlsplit(self.path)
         path = unquote(url.path)
         if path in ("/", "/index.html"):
@@ -458,6 +513,8 @@ class _Handler(BaseHTTPRequestHandler):
         if body is None:
             self.close_connection = True
             return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
+        if self._shut_out():
+            return
         if path == "/login":
             code = parse_qs(body.decode("utf-8", "replace")).get("code", [""])[0]
             error = self._try_code(code)
@@ -474,7 +531,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _call(self, name: str, body: bytes) -> None:
         method = getattr(self.remote.api, name, None) if name.isidentifier() else None
-        if name.startswith("_") or name in BLOCKED or not callable(method):
+        blocked = LOCAL_BLOCKED if self._local() else BLOCKED
+        if name.startswith("_") or name in blocked or not callable(method):
             return self._json(HTTPStatus.NOT_FOUND, {"error": f"unknown call {name}"})
         try:
             args = json.loads(body or b"[]")

@@ -10,6 +10,10 @@
 .remote-info b { font-size: 12.5px; word-break: break-all; user-select: text; }
 .remote-code { font: 700 20px/1.1 var(--font-display); letter-spacing: 4px; color: var(--accent-2); }
 
+/* a window smaller than the app's minimum, wider than a phone (Steam's browser on a Deck, a small tablet): the
+   desktop layout zoomed out to fit, sized by --vh/--vw because zoom leaves the viewport units alone (remote.js) */
+.fit, .fit body { height: calc(var(--vh) * 100); }
+
 /* things that only make sense on the computer running the app */
 .remote [data-desktop-only] { display: none !important; }
 .remote .library-hint { display: none; }

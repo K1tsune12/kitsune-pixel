@@ -84,6 +84,7 @@ class Api:
         self._live = scheduler.LiveScheduler(self)
         self._resume_memo: tuple[float, object] = (0.0, None)
         self._desktop = None  # (WindowKeeper, Tray) when running as the real app
+        self._headless = False  # the windowless core of the Decky plugin
         self._dark_by_monitor = False  # the app turned the display off because the system turned the monitor off
         self._monitor_lock = threading.Lock()
         self._events = remote.EventHub()  # browsers of the remote listen here
@@ -218,6 +219,24 @@ class Api:
             "platform": "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux")
             else sys.platform,
             "dataFolder": str(self._library.root),
+            "headless": self._headless,
+        }
+
+    @_friendly
+    def quick_state(self) -> dict:
+        """The little the Decky panel shows, small enough to ask for every few seconds."""
+        settings = self._library.settings
+        server = self._remote
+        return {
+            "device": self._device.snapshot(),
+            "saved": {"address": settings.get("deviceAddress"), "name": settings.get("deviceName")},
+            "brightness": settings.get("brightness"),
+            "language": settings.get("language", "pt-BR"),
+            "gamer": self._live.gamer_options(),
+            "live": self._live.state(),
+            "playlist": sum(1 for entry in self._library.playlist if entry),
+            "remote": server.info(qr=False) if server is not None else None,
+            "version": VERSION,
         }
 
     @_friendly
@@ -273,13 +292,10 @@ class Api:
         server = self._remote_server()
         server.config.enabled = bool(enabled)
         server.config.save()
-        if enabled:
-            if not server.start():
-                server.config.enabled = False
-                server.config.save()
-                raise UserError(f"Não consegui abrir a porta {server.config.port} ({server.error})")
-        else:
-            server.stop()
+        if not server.apply():
+            server.config.enabled = False
+            server.config.save()
+            raise UserError(f"Não consegui abrir a porta {server.config.port} ({server.error})")
         return server.info()
 
     @_friendly

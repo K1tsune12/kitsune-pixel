@@ -1,0 +1,11 @@
+{
+  "name": "Kitsune Pixel",
+  "author": "K1tsune12",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["display", "idotmatrix", "led"],
+    "description": "Drives an iDotMatrix pixel display from Game Mode: playlist, live screens, the gamer fox during games, and the phone remote.",
+    "image": "https://raw.githubusercontent.com/K1tsune12/kitsune-pixel/main/docs/hero.gif"
+  }
+}
