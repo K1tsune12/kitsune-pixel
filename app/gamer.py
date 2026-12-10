@@ -284,8 +284,8 @@ def _ghost(img: Image.Image, step: int) -> None:
 def _purple_fox(img: Image.Image, blink: bool) -> None:
     rows = list(FOX)
     if blink:
-        rows[7] = "OOOOOOOOOOOOOOOO"
-        rows[8] = "OOKKKOOOOOOKKKOO"
+        rows[7] = ".OOOOOOOOOOOOOO."
+        rows[8] = "WOKKKOOOOOOKKKOW"
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
             if ch in PURPLE_FOX:

@@ -94,6 +94,39 @@ def grid(eyes: str = "open", breath: int = 0, sway: int = 0, rosy: bool = False)
     return g
 
 
+# ---------- the face look: the canine diamond face of the standing fox, in the wolf's coat ----------
+
+FACE_PALETTE = {"O": COLORS["O"], "S": COLORS["D"], "N": COLORS["d"], "C": COLORS["L"], "W": COLORS["W"],
+                "K": COLORS["K"], "B": COLORS["P"]}
+BROW, BROW_DARK = (100, 102, 110), (78, 80, 88)
+
+
+def draw_face(img: Image.Image, dy: int = 0) -> None:
+    """The wolf's big face with its eyes open (bigpet.draw_eyes paints the other moods over them): golden ear
+    insides, a darker brow coming down the forehead in a V, amber eyes under a dark line, white cheeks."""
+    standfox.draw_face(img, FACE_PALETTE, dy)
+    width, height = img.size
+
+    def put(x, y, color):
+        for px in (x, 31 - x):
+            if 0 <= px < width and 0 <= y + dy < height:
+                img.putpixel((px, y + dy), color)
+
+    def get(x, y):
+        return img.getpixel((x, y + dy)) if 0 <= y + dy < height else None
+
+    for y, (a, b) in {7: (13, 15), 8: (12, 15), 9: (12, 15), 10: (13, 15), 11: (14, 15), 12: (15, 15)}.items():
+        for x in range(a, b + 1):
+            if get(x, y) == COLORS["O"]:
+                put(x, y, BROW)
+    eye = standfox.FACE_EYE_ROW
+    for y in range(eye, eye + 3):
+        put(10, y, COLORS["Y"])
+        put(11, y, COLORS["K"])
+    for x in (9, 10, 11):
+        put(x, eye - 1, BROW_DARK)
+
+
 def draw(img: Image.Image, pal: dict | None, eyes: str, breath: int, sway: int, dy: int = 0,
          rosy: bool = False) -> None:
     """pal is ignored: the wolf keeps its own coat (the argument matches standfox.draw)."""

@@ -792,7 +792,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     own_picture = name == characters.MASCOT and mascot is not None
     stand = not own_picture and bigpet.standing(name if bigpet.spec_for(name) else "fox", look)
     # the fox's diamond face: things float higher (between its tall ears) and props sit under its pointed chin
-    foxface = not own_picture and look == "face" and         (bigpet.spec_for(name) or bigpet.spec_for("fox")).get("kind") == "fox"
+    foxface = not own_picture and look == "face" and \
+        (bigpet.spec_for(name) or bigpet.spec_for("fox")).get("kind") in ("fox", "wolf")
     low = 3 if foxface else 0
     if foxface and umbrella:
         dy = 4  # its ears would poke into the umbrella

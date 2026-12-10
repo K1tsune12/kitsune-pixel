@@ -151,7 +151,7 @@ def _solo(img, o: dict, step: int, level: int, heights: list[float], shift: floa
     dy = _bob(step, level)
     _equalizer(img, heights, 26, 31, o["theme"], shift)  # behind: the big face covers the middle when it dips
     spec = bigpet.spec_for(name) or bigpet.spec_for("fox")
-    foxface = name != characters.MASCOT and spec.get("kind") == "fox"
+    foxface = name != characters.MASCOT and spec.get("kind") in ("fox", "wolf")  # the canine diamond face
     if name == characters.MASCOT and mascot is not None:
         art = mascot.convert("RGBA").resize((20, 20), Image.Resampling.NEAREST)
         img.paste(art.convert("RGB"), (6, 4 + dy), art)
