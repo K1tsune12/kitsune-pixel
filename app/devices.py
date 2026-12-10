@@ -243,12 +243,7 @@ PROPS = {
         "LLLGSSSSSSGDGD",
         "GLGGSSSSSSGGDG",
         ".GGGGGGGGGGGG.",
-    ], [
-        ".GGGGGGGG.",
-        "LGSSSSSSGD",
-        "GGSSSSSSGG",
-        ".GGGGGGGG.",
-    ]),
+    ], BADGES["deck"]),  # on the ground it looks like the gamer screen's badge
     "ps5": ([
         "..WBBBBBBW..",
         ".WWWKKKKWWW.",
@@ -263,10 +258,18 @@ PROPS = {
         "KKKKKKKKKKKKKK",
         "KRRRRRRRRRRRRK",
         "KKKKKKKKKKKKKK",
-    ], [
-        "KKKKKKKKKK",
-        "KRRRRRRRRK",
-        "KKKKKKKKKK",
+    ], [  # on the ground: a tower standing up, an RGB strip down its front and two fans behind the glass
+        "TTTTTTT",
+        "TRGGGGT",
+        "TRGFFGT",
+        "TRFGGFT",
+        "TRGFFGT",
+        "TRGGGGT",
+        "TRGFFGT",
+        "TRFGGFT",
+        "TRGFFGT",
+        "TRGGGGT",
+        "TTTTTTT",
     ]),
 }
 
@@ -277,8 +280,12 @@ def prop(img: Image.Image, kind: str, cx: int, top: int, step: int, small: bool 
         return False
     rows = PROPS[kind][1 if small else 0]
     shimmer = (110, 200, 255) if step % 4 < 2 else SCREEN_BLUE
-    colors = {"G": (70, 70, 84), "L": LIGHT, "D": LIGHT, "S": shimmer, "W": WHITE, "K": (30, 30, 38),
-              "B": PS_BLUE, "R": lambda rx, ry: rainbow(step * 0.06 + rx * 0.08)}
+    tower = kind == "desktop" and small
+    colors = {"G": (18, 18, 26) if tower else (70, 70, 84), "L": LIGHT, "D": LIGHT, "S": shimmer, "W": WHITE,
+              "K": (30, 30, 38), "T": (80, 80, 98), "B": PS_BLUE,
+              "F": lambda rx, ry: rainbow(step * 0.06 + ry * 0.1 + 0.5),
+              "R": (lambda rx, ry: rainbow(step * 0.06 + ry * 0.1)) if tower
+              else (lambda rx, ry: rainbow(step * 0.06 + rx * 0.08))}
     _sprite(img, rows, cx - len(rows[0]) // 2, top, colors)
     return True
 

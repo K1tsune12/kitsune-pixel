@@ -711,7 +711,11 @@ def _st_gaming_prop(img, device, dy, step) -> None:
     """The standing pet plays on the user's own machine when it is known, else on a controller."""
     if device == "laptop":
         _st_laptop(img, dy, step)
-    elif not (device and devices.prop(img, device, 27, (27 if device == "deck" else 28) + dy, step, small=True)):
+    elif device in devices.PROPS:  # on the ground in the right corner, its bottom on the last row
+        rows = devices.PROPS[device][1]
+        width = len(rows[0])
+        devices.prop(img, device, 32 - width + width // 2, 32 - len(rows) + dy, step, small=True)
+    else:
         _st_controller(img, dy, step)
 
 
