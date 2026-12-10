@@ -89,6 +89,7 @@ def sound(tmp_path):
     clock.now = 1_000_000.0
     live = api._live = scheduler.LiveScheduler(api, clock=clock, today=lambda: clock.today)
     live.listener = FakeListener()
+    live._watch_game = lambda now: None  # a game open on this machine must not take the display
     item = library.import_bytes("fox.gif", samples.fox_gif())
     api.set_playlist([{"item": item["id"], "time": 10}])
     api.sync_playlist()
