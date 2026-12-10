@@ -115,9 +115,9 @@ def coat(main, white=(255, 240, 222), dark=None, inner=(255, 205, 190), ear=None
 SPECIES = {
     "fox": {"label": "Raposa", "ears": "fox", "face": "fox", "nose": "fox", "jaw": "v", "tail": "fox", "chest": "W",
             "socks": "N",
-            "coats": [coat((255, 110, 20), dark=(110, 50, 30), inner=(255, 215, 180), extra={"S": (215, 75, 10)}),
+            "coats": [coat((255, 110, 20), dark=(110, 50, 30), inner=(255, 215, 180), extra={"S": (215, 75, 10), "Y": (255, 190, 40)}),
                       coat((225, 233, 248), white=(255, 255, 255), dark=(110, 130, 175), inner=(255, 200, 220),
-                           extra={"K": (20, 30, 60)}),
+                           extra={"K": (20, 30, 60), "Y": (90, 160, 240)}),
                       coat((150, 150, 165), white=(240, 240, 245), dark=(55, 55, 65), inner=(230, 200, 200))]},
     "fennec": {"label": "Feneco", "ears": "fennec", "face": "fox", "nose": "fox", "jaw": "v", "tail": "fox",
                "chest": "W", "socks": None,
@@ -239,7 +239,7 @@ BUILTIN = {"fox": ("fox", 0), "arctic": ("fox", 1), "violet": ("fox", None), "fe
            "cat": ("cat", 1), "bunny": ("bunny", 0), "frog": ("frog", 0), "penguin": ("penguin", 0),
            "wolf": ("wolf", 0)}
 VIOLET = coat((150, 80, 235), white=(235, 215, 255), dark=(60, 25, 110), inner=(255, 150, 220),
-              extra={"K": (25, 8, 40)})
+              extra={"K": (25, 8, 40), "Y": (255, 200, 90)})
 
 
 def animal(seed: int) -> dict:

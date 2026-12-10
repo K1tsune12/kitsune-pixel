@@ -27,7 +27,7 @@ def palette(pal: dict) -> dict:
     return {"O": main, "D": shade, "d": _mix(dark, shade, 0.3), "L": pal["C"], "W": pal["W"],
             "G": _mix(pal["W"], (120, 115, 125), 0.3), "K": pal["K"], "H": (255, 255, 255), "N": pal["K"],
             "B": _mix(dark, (0, 0, 0), 0.3), "b": _mix(dark, main, 0.25), "R": _mix(shade, dark, 0.45),
-            "P": pal["B"]}
+            "P": pal["B"], "Y": pal.get("Y", (255, 190, 40))}
 
 
 def _span(g, y, x0, x1, ch):
@@ -77,11 +77,11 @@ def eyes_(g, dy: int, mode: str) -> None:
     y = EYE_Y
     for side, ex in enumerate(EYE_X):
         outer, inner = (ex, ex + 1) if side == 0 else (ex + 1, ex)
-        if mode in ("open", "wide"):
-            for x in (ex, ex + 1):
-                P(x, y, "K")
-                P(x, y + 1, "K")
-            P(outer, y, "H")
+        if mode in ("open", "wide"):  # amber like every fox: the outer half lit, the pupil toward the nose
+            P(outer, y, "Y")
+            P(outer, y + 1, "Y")
+            P(inner, y, "K")
+            P(inner, y + 1, "K")
             if mode == "wide":
                 P(outer, y - 1, "K")
                 P(inner, y - 1, "K")
@@ -222,9 +222,8 @@ def draw_face(img: Image.Image, pal: dict, dy: int = 0) -> None:
             for x in range(x0, x1 + 1):
                 put(x, y, ch)
                 put(31 - x, y, ch)
-    for x in (10, 11):
-        for y in range(FACE_EYE_ROW, FACE_EYE_ROW + 3):
-            put(x, y, "K")
-            put(31 - x, y, "K")
-    put(10, FACE_EYE_ROW, "H")
-    put(21, FACE_EYE_ROW, "H")
+    for y in range(FACE_EYE_ROW, FACE_EYE_ROW + 3):  # amber eyes: the outer column lit, the pupil toward the nose
+        put(10, y, "Y")
+        put(21, y, "Y")
+        put(11, y, "K")
+        put(20, y, "K")
