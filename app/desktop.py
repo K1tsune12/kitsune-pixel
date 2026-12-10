@@ -212,6 +212,20 @@ def _safe_call(callback, *args) -> None:
 
 # ---------- tray ----------
 
+def dark_menus() -> None:
+    """Draws this app's Windows menus (the tray's) dark, through uxtheme's unnamed SetPreferredAppMode export."""
+    if sys.platform != "win32":
+        return
+    try:
+        uxtheme = ctypes.WinDLL("uxtheme")
+        set_preferred_app_mode = uxtheme[135]
+        set_preferred_app_mode.argtypes = [ctypes.c_int]
+        set_preferred_app_mode(2)  # force dark
+        uxtheme[136]()  # FlushMenuThemes
+    except (OSError, AttributeError):
+        log.info("dark menus are not available on this Windows")
+
+
 class Tray:
     def __init__(self, icon_image, on_open, on_quit, language: str = "pt-BR"):
         self._image = icon_image
@@ -227,6 +241,7 @@ class Tray:
             log.exception("tray is not available")
             return
         self._pystray = pystray
+        dark_menus()
         self._icon = pystray.Icon("kitsune-pixel", self._image, APP_NAME, menu=self._menu())
         self._icon.run_detached()
 
@@ -236,8 +251,12 @@ class Tray:
         return pystray.Menu(
             pystray.MenuItem(text["open"], lambda: self._on_open(), default=True),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem(text["quit"], lambda: self._on_quit()),
+            pystray.MenuItem(text["quit"], lambda: self._quit()),
         )
+
+    def _quit(self) -> None:
+        self.stop()
+        self._on_quit()
 
     def set_language(self, language: str) -> None:
         self._language = language

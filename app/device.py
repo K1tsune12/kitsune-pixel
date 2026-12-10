@@ -135,14 +135,14 @@ class DeviceService:
             self._set_state("disconnected")
             return self.snapshot()
 
-    async def _drop_client(self) -> None:
+    async def _drop_client(self, patience: float = 8) -> None:
         client, self._client = self._client, None
         if client is None:
             return
         try:
             client.set_auto_reconnect(False)
             client.set_heartbeat(None)
-            async with asyncio.timeout(8):
+            async with asyncio.timeout(patience):
                 await client.disconnect()
         except Exception as error:
             log.warning("disconnect failed: %s", error)
@@ -218,7 +218,8 @@ class DeviceService:
 
     def shutdown(self) -> None:
         try:
-            self.run(self._drop_client(), timeout=10)
+            # quitting: say goodbye to the display if it answers quickly, Windows drops the link with the process anyway
+            self.run(self._drop_client(patience=1.5), timeout=2)
         except Exception:
             pass
         self._loop.call_soon_threadsafe(self._loop.stop)
