@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kitsune Pixel
+Comment=GIF studio for iDotMatrix LED displays
+Exec=kitsune-pixel
+Icon=kitsune-pixel
+Terminal=false
+Categories=Utility;Graphics;
+StartupWMClass=kitsune-pixel

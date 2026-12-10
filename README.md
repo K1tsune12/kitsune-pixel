@@ -4,7 +4,7 @@
   <img src="docs/hero.gif" alt="Four screens on the LED panel: the fox with its coffee, the fox clock in a storm, the gamer fox with the FPS and the fox's face in love" width="100%">
 </p>
 
-A Windows desktop studio for iDotMatrix LED pixel displays. It turns GIFs and images into crisp animations for the
+A desktop studio for iDotMatrix LED pixel displays, for Windows and Linux (Steam Deck included). It turns GIFs and images into crisp animations for the
 panel, manages the 12-slot playlist the display keeps on its own, and drives the built-in modes (clock, scrolling
 text, effects and more) over Bluetooth LE, without the phone app.
 
@@ -84,9 +84,12 @@ One click puts an animation in the library: the fox's face as emoji for every mo
   neon arcade, RPG, green retro, cyber, purple fox or purple ghost look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
-  CPU and RAM come from Windows and the GPU from the NVIDIA driver. The FPS comes from RivaTuner Statistics Server
-  when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is detected and only
-  watches that game. The CPU temperature needs MSI Afterburner open. The display gets a new picture every few seconds.
+  On Windows, CPU and RAM come from Windows and the GPU from the NVIDIA driver. The FPS comes from RivaTuner
+  Statistics Server when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is
+  detected and only watches that game. The CPU temperature needs MSI Afterburner open. On Linux, CPU, RAM and the CPU
+  temperature come from the kernel and the GPU from the NVIDIA driver or the amdgpu driver (the Steam Deck's too);
+  there is no FPS yet, and a running Steam game (native or Proton) counts as the game. The display gets a new picture
+  every few seconds.
 - **Virtual pet**: just the animal on the display, big and calm, with no text. It barely moves (a slow breath, a
   blink, a tail that sways once a loop), so it does not pull your eye; its face and what it holds tell the mood. The
   whole body (the fox stands, the other animals sit) or only the face. The mood follows the time of day, a weekly routine you build (moments with
@@ -116,17 +119,21 @@ One click puts an animation in the library: the fox's face as emoji for every mo
   (the frames before and after, faint, under the one being drawn), nudge the whole frame with Shift and the arrows,
   play in the editor and a ping-pong loop. A drawing is shown at once or saved to the library, as a PNG or a GIF.
 - **Device controls**: brightness and a power button in the top bar, 180 degree flip, clock sync and a night mode
-  that dims the display on a schedule. The display also goes dark when Windows turns the monitor off and comes back
+  that dims the display on a schedule. The display also goes dark when the system turns the monitor off and comes back
   when it wakes (unless you turned it off yourself); live screens stop sending while it is dark.
 - **Export** any item as a GIF at 1x, 10x or 20x for sharing.
 - **Languages**: Portuguese, English and Spanish, switched from the settings panel.
-- **Tray and start with Windows**: start with Windows straight to the tray, minimize or close to the tray so the live
-  screens keep running, and quit from the tray menu. Starting the app again brings the running window forward.
+- **Tray and start at login**: start with Windows (or with your Linux desktop) straight to the tray, minimize or
+  close to the tray so the live screens keep running, and quit from the tray menu. Starting the app again brings the
+  running window forward.
 
 ## Install
 
-Get it from the [latest release](https://github.com/K1tsune12/kitsune-pixel/releases/latest), for Windows 10 or 11
-(64-bit) with Bluetooth LE:
+Get it from the [latest release](https://github.com/K1tsune12/kitsune-pixel/releases/latest).
+
+### Windows
+
+For Windows 10 or 11 (64-bit) with Bluetooth LE:
 
 - **Installer** (`KitsunePixel-<version>-Setup.exe`): installs for your user only, no admin needed, with a Start menu
   shortcut and an uninstaller. Your library and settings are kept in `%APPDATA%\Kitsune Pixel`.
@@ -135,8 +142,25 @@ Get it from the [latest release](https://github.com/K1tsune12/kitsune-pixel/rele
 
 Windows SmartScreen may warn on the first run, since the app is not signed: click "More info", then "Run anyway".
 
+### Linux
+
+`KitsunePixel-<version>-x86_64.AppImage` is one file with everything inside, Qt's web engine included, for x86_64
+desktops with BlueZ (any current distribution, SteamOS and Bazzite included). Make it executable and run it:
+
+```bash
+chmod +x KitsunePixel-*-x86_64.AppImage
+./KitsunePixel-*-x86_64.AppImage
+```
+
+On a Steam Deck, use Desktop Mode and keep the file in `~/Applications`. The library, settings and log live in
+`~/.local/share/kitsune-pixel` (`$XDG_DATA_HOME`). A `portable.txt` file next to the AppImage keeps them in a `data`
+folder there instead. Start at login writes `~/.config/autostart/kitsune-pixel.desktop`. The tray icon needs a
+desktop with a system tray (KDE Plasma has one; GNOME needs the AppIndicator extension); without one, closing the
+window quits the app instead of hiding it. The display follows the monitor on X11, Wayland and the Deck alike, read
+from the kernel's display connectors.
+
 Turn the display on, close the iDotMatrix phone app (the display accepts one connection at a time) and click the
-device chip in the top right corner to search for it. No Windows pairing is needed: the display shows up as `IDM-`
+device chip in the top right corner to search for it. No pairing in the system settings is needed: the display shows up as `IDM-`
 followed by six characters.
 
 The weather is the only feature that goes online. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
@@ -145,7 +169,7 @@ free and need no account. Nothing else leaves the PC.
 
 ## Build from source
 
-Requires Python 3.13 on Windows 10 or 11 with Bluetooth LE.
+Requires Python 3.13 on Windows 10 or 11 with Bluetooth LE (Linux: see below).
 
 ```powershell
 python -m venv .venv
@@ -168,6 +192,24 @@ Build the app (one folder, no console) into `dist\Kitsune Pixel`. Add `-Install`
 
 `-Release` also writes the release files to `dist\release`: the portable zip and the installer, which needs
 [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`installer\kitsune-pixel.iss`).
+
+### Linux
+
+Requires Python 3.12 or newer with `venv`, `curl` and an x86_64 machine. From sources, the window runs on Qt
+WebEngine (`PyQt6-WebEngine`, installed by `requirements.txt`):
+
+```bash
+python3 -m venv .venv-linux
+.venv-linux/bin/pip install -r requirements-dev.txt
+.venv-linux/bin/python run.py
+.venv-linux/bin/python -m pytest
+```
+
+`./build_linux.sh` builds `dist/KitsunePixel-<version>-x86_64.AppImage` (PyInstaller, then
+[appimagetool](https://github.com/AppImage/appimagetool), downloaded once and checked against its hash). Add
+`--install` to copy it to `~/Applications` with a menu entry. The AppImage runs on systems with the same or a newer
+glibc than the one it was built on, so the `Linux AppImage` GitHub Actions workflow builds release copies on Ubuntu
+22.04.
 
 ## How it talks to the display
 
@@ -194,17 +236,18 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/characters.py` | The characters of those screens, the generator of new ones, and what they wear for the weather and the hour |
 | `app/scheduler.py` | Pins live screens and plays them in their playlist places |
 | `app/weather.py` | CEP and city lookup, current conditions and the next days |
-| `app/telemetry.py` | CPU, RAM, NVIDIA GPU, RivaTuner FPS, Afterburner CPU temperature, game detection |
+| `app/telemetry.py` | CPU, RAM, NVIDIA and AMD GPU, RivaTuner FPS, CPU temperature, game detection (Windows and Linux) |
 | `app/pet.py` | The virtual pet screen: moods, routine, time of day, weather and gaming reactions |
 | `app/standfox.py` | The fox standing (whole body) and its diamond face |
 | `app/models.py` | The Models gallery's ready-made animations |
 | `app/bigpet.py` | The big pet drawing (whole body or face) and the real animals the generator draws from |
 | `app/gamer.py` | The gamer fox drawings |
-| `app/desktop.py` | Start with Windows, tray icon, single running copy |
+| `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |
 | `app/ui/` | The interface (HTML, CSS, plain JavaScript) |
 | `tests/` | pytest suite, with fake devices |
+| `build_linux.sh`, `packaging/linux/` | The Linux AppImage |
 | `tools/readme_art.py` | Draws the panel animations in `docs/` for this README |
 
 ## License

@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import io
 import threading
 import time
@@ -69,7 +70,7 @@ class Api:
         self._live = scheduler.LiveScheduler(self)
         self._resume_memo: tuple[float, object] = (0.0, None)
         self._desktop = None  # (WindowKeeper, Tray) when running as the real app
-        self._dark_by_monitor = False  # the app turned the display off because Windows turned the monitor off
+        self._dark_by_monitor = False  # the app turned the display off because the system turned the monitor off
         self._monitor_lock = threading.Lock()
 
     # ---------- infrastructure (not exposed: underscore) ----------
@@ -173,6 +174,8 @@ class Api:
             "version": VERSION,
             "autostart": desktop.autostart_enabled(),
             "canAutostart": desktop.autostart_command() is not None,
+            "platform": "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux")
+            else sys.platform,
             "dataFolder": str(self._library.root),
         }
 
@@ -211,7 +214,7 @@ class Api:
 
     @_friendly
     def open_data_folder(self) -> None:
-        os.startfile(self._library.root)
+        desktop.open_folder(self._library.root)
 
     def quit_app(self) -> None:
         if self._desktop:
@@ -363,7 +366,7 @@ class Api:
         return bool(on)
 
     def _monitor_changed(self, on: bool) -> None:
-        """Windows turned the monitor off or on: the display follows, if the user wants it.
+        """The system turned the monitor off or on: the display follows, if the user wants it.
 
         Only a display the app darkened is lit again, so one the user turned off stays off."""
         with self._monitor_lock:

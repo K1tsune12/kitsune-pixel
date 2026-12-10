@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import sys
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 import webview
@@ -12,8 +13,7 @@ import webview
 from . import desktop, samples
 from .api import Api
 from .library import Library
-from .paths import APP_NAME, VERSION, data_dir, resource_dir
-
+from .paths import APP_ID, APP_NAME, LINUX, VERSION, data_dir, resource_dir
 
 
 def _setup_logging(folder) -> None:
@@ -25,8 +25,18 @@ def _setup_logging(folder) -> None:
     logging.getLogger("bleak").setLevel(logging.WARNING)
 
 
+def _web_caches(folder) -> list:
+    """The web engine's HTTP caches: WebView2's in the data folder, Qt WebEngine's under ~/.cache on Linux."""
+    if LINUX:
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        return [cache / APP_ID / "QtWebEngine"]
+    profile = folder / "webview" / "EBWebView" / "Default"
+    return [profile / "Cache", profile / "Code Cache"]
+
+
 def _drop_stale_ui_cache(folder) -> None:
-    """WebView2 keeps the UI files in its HTTP cache and may serve old ones after an update: clear it when they change."""
+    """The web engine keeps the UI files in its HTTP cache and may serve old ones after an update: clear it when they
+    change."""
     ui = resource_dir() / "ui"
     digest = hashlib.sha1()
     for path in sorted(ui.rglob("*")):
@@ -40,11 +50,37 @@ def _drop_stale_ui_cache(folder) -> None:
             return
     except OSError:
         pass
-    profile = folder / "webview" / "EBWebView" / "Default"
-    for name in ("Cache", "Code Cache"):
-        shutil.rmtree(profile / name, ignore_errors=True)
+    for cache in _web_caches(folder):
+        shutil.rmtree(cache, ignore_errors=True)
     stamp_file.write_text(stamp, encoding="utf-8")
     logging.info("UI files changed, cleared the web cache")
+
+
+def _prepare_linux_gui(folder) -> None:
+    """pywebview on Linux runs on Qt WebEngine (bundled with the app, so nothing else has to be installed). The Qt
+    backend reads its storage folder when it is imported, so that is set first; the application name decides where
+    Qt keeps its cache, and the desktop file name lets Wayland desktops find the window's icon."""
+    os.environ.setdefault("PYWEBVIEW_GUI", "qt")
+    webview._state["storage_path"] = str(folder / "webview")
+    try:
+        from qtpy import QtWidgets
+        QtWidgets.QApplication.setApplicationName(APP_ID)
+        QtWidgets.QApplication.setDesktopFileName(APP_ID)
+    except Exception:
+        logging.exception("Qt is not available")
+
+
+def _window_icon(folder) -> str | None:
+    """A PNG of the fox for the window and taskbar on Linux (Windows takes it from the exe)."""
+    if not LINUX:
+        return None
+    path = folder / "icon.png"
+    try:
+        if not path.exists():
+            samples.fox_frame(transparent=True).resize((256, 256), 0).save(path)  # 0: nearest, hard pixel edges
+        return str(path)
+    except OSError:
+        return None
 
 
 def main() -> None:
@@ -54,6 +90,8 @@ def main() -> None:
     folder = data_dir()
     _setup_logging(folder)
     logging.info("%s %s starting, data in %s", APP_NAME, VERSION, folder)
+    if LINUX:
+        _prepare_linux_gui(folder)
     _drop_stale_ui_cache(folder)
     library = Library(folder)
     api = Api(library)
@@ -62,7 +100,7 @@ def main() -> None:
     try:
         desktop.refresh_autostart()
     except OSError:
-        logging.exception("could not refresh the start with Windows entry")
+        logging.exception("could not refresh the start with the system entry")
     try:
         screens = [(s.x, s.y, s.width, s.height) for s in webview.screens]
     except Exception:
@@ -83,7 +121,7 @@ def main() -> None:
     )
     keeper = desktop.WindowKeeper(window, settings, library.save_settings)
     keeper.bind()
-    tray = desktop.Tray(samples.fox_frame(transparent=True).resize((64, 64)), keeper.show, keeper.quit,
+    tray = desktop.make_tray(samples.fox_frame(transparent=True).resize((64, 64)), keeper.show, keeper.quit,
                         settings.get("language", "pt-BR"))
     api._attach(window)
     api._desktop = (keeper, tray)
@@ -95,8 +133,9 @@ def main() -> None:
     desktop.listen_for_show(keeper.show)
     desktop.watch_display(api._monitor_changed)
     tray.start()
+    keeper.tray_ok = tray.running
     webview.start(debug=bool(os.environ.get("KITSUNE_PIXEL_DEBUG")), private_mode=False,
-                  storage_path=str(folder / "webview"))
+                  storage_path=str(folder / "webview"), icon=_window_icon(folder))
 
 
 if __name__ == "__main__":

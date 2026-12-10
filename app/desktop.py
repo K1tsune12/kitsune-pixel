@@ -1,13 +1,20 @@
-"""Windows integration: start with Windows, the tray icon and bringing the running copy forward."""
+"""Desktop integration: start with the system, the tray icon, bringing the running copy forward and following the
+monitor. Windows uses the registry, a named event and pystray; Linux uses an XDG autostart entry, a local socket and
+Qt's tray icon (the window is Qt there too)."""
 from __future__ import annotations
 
 import ctypes
+import io
 import logging
+import os
+import socket
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
-from .paths import APP_NAME
+from .paths import APP_ID, APP_NAME, LINUX, WINDOWS
 
 log = logging.getLogger(__name__)
 
@@ -23,99 +30,229 @@ TRAY_TEXT = {
 }
 
 
-# ---------- start with Windows ----------
+# ---------- start with the system ----------
 
 def autostart_command() -> str | None:
-    """What the Run key should start, or None when running from sources (there is no app to start)."""
+    """What starts the app at login, or None when running from sources (there is no app to start)."""
     if not getattr(sys, "frozen", False):
         return None
-    return f'"{Path(sys.executable)}" {TRAY_ARG}'
+    if WINDOWS:
+        return f'"{Path(sys.executable)}" {TRAY_ARG}'
+    target = os.environ.get("APPIMAGE") or sys.executable  # the AppImage file, not its temporary mount
+    return f"{desktop_quote(target)} {TRAY_ARG}"
 
 
-def autostart_enabled(winreg=None) -> bool:
-    winreg = winreg or _winreg()
-    if winreg is None:
-        return False
+def autostart_enabled(winreg=None, entry: Path | None = None) -> bool:
+    if winreg is not None or WINDOWS:
+        winreg = winreg or _winreg()
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                value, _ = winreg.QueryValueEx(key, APP_NAME)
+                return bool(value)
+        except OSError:
+            return False
+    entry = entry or autostart_entry()
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            value, _ = winreg.QueryValueEx(key, APP_NAME)
-            return bool(value)
+        fields = desktop_fields(entry.read_text(encoding="utf-8"))
     except OSError:
         return False
+    return bool(fields.get("Exec")) and fields.get("Hidden", "false").lower() != "true"
 
 
-def set_autostart(enabled: bool, winreg=None, command: str | None = None) -> bool:
-    winreg = winreg or _winreg()
-    if winreg is None:
-        raise RuntimeError("Só funciona no Windows")
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-        if enabled:
-            command = command or autostart_command()
-            if not command:
-                raise RuntimeError("Iniciar com o Windows só funciona no app instalado")
-            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command)
-        else:
-            try:
-                winreg.DeleteValue(key, APP_NAME)
-            except FileNotFoundError:
-                pass
-    return autostart_enabled(winreg)
+def set_autostart(enabled: bool, winreg=None, command: str | None = None, entry: Path | None = None) -> bool:
+    if winreg is None and not WINDOWS and not LINUX:
+        raise RuntimeError("Só funciona no Windows e no Linux")
+    if enabled:
+        command = command or autostart_command()
+        if not command:
+            raise RuntimeError("Iniciar com o Windows só funciona no app instalado" if winreg is not None or WINDOWS
+                               else "Iniciar com o sistema só funciona no app instalado")
+    if winreg is not None or WINDOWS:
+        winreg = winreg or _winreg()
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            if enabled:
+                winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command)
+            else:
+                try:
+                    winreg.DeleteValue(key, APP_NAME)
+                except FileNotFoundError:
+                    pass
+        return autostart_enabled(winreg)
+    entry = entry or autostart_entry()
+    if enabled:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry.write_text(desktop_entry(command, autostart=True), encoding="utf-8")
+    else:
+        entry.unlink(missing_ok=True)
+    return autostart_enabled(entry=entry)
 
 
-def refresh_autostart(winreg=None) -> None:
-    """The app may have moved since the Run value was written: point it at this copy again."""
-    winreg = winreg or _winreg()
+def refresh_autostart(winreg=None, entry: Path | None = None) -> None:
+    """The app may have moved since the entry was written: point it at this copy again."""
     command = autostart_command()
-    if winreg is None or not command or not autostart_enabled(winreg):
+    if not command:
         return
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-        current, _ = winreg.QueryValueEx(key, APP_NAME)
-    if current != command:
-        set_autostart(True, winreg, command)
+    if winreg is not None or WINDOWS:
+        winreg = winreg or _winreg()
+        if not autostart_enabled(winreg):
+            return
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            current, _ = winreg.QueryValueEx(key, APP_NAME)
+        if current != command:
+            set_autostart(True, winreg, command)
+        return
+    entry = entry or autostart_entry()
+    if not autostart_enabled(entry=entry):
+        return
+    if desktop_fields(entry.read_text(encoding="utf-8")).get("Exec") != command:
+        set_autostart(True, command=command, entry=entry)
 
 
 def _winreg():
-    if sys.platform != "win32":
-        return None
     import winreg
     return winreg
 
 
+def autostart_entry(environ=os.environ, home: Path | None = None) -> Path:
+    """~/.config/autostart/kitsune-pixel.desktop, where XDG desktops (KDE, GNOME...) look at login."""
+    config = environ.get("XDG_CONFIG_HOME") or (home or Path.home()) / ".config"
+    return Path(config) / "autostart" / f"{APP_ID}.desktop"
+
+
+_DESKTOP_SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+,:=@%")
+
+
+def desktop_quote(arg: str) -> str:
+    """One Exec argument, quoted as the Desktop Entry spec asks when it holds spaces or reserved characters."""
+    if arg and set(arg) <= _DESKTOP_SAFE:
+        return arg
+    inner = "".join("\\" + c if c in '"`$\\' else c for c in arg)
+    return '"' + inner.replace("\\", "\\\\") + '"'  # the file format escapes backslashes once more
+
+
+def desktop_entry(command: str, autostart: bool = False) -> str:
+    lines = ["[Desktop Entry]", "Type=Application", f"Name={APP_NAME}",
+             "Comment=GIF studio for iDotMatrix LED displays", f"Exec={command}", f"Icon={APP_ID}",
+             "Terminal=false", "Categories=Utility;Graphics;"]
+    if autostart:
+        lines += ["X-GNOME-Autostart-enabled=true", "X-KDE-autostart-after=panel"]
+    return "\n".join(lines) + "\n"
+
+
+def desktop_fields(text: str) -> dict[str, str]:
+    """The keys of the [Desktop Entry] group."""
+    out: dict[str, str] = {}
+    group = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            group = line
+        elif group == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            out[key.strip()] = value.strip()
+    return out
+
+
+# ---------- opening folders ----------
+
+def clean_child_env(environ=os.environ) -> dict[str, str]:
+    """The environment for programs the app starts: without the library paths of the bundled app, which would make
+    the file manager load our copies of Qt and friends."""
+    env = dict(environ)
+    for key in ("LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QTWEBENGINEPROCESS_PATH", "SSL_CERT_FILE"):
+        original = env.pop(key + "_ORIG", None)
+        if original is not None:
+            env[key] = original
+        elif getattr(sys, "frozen", False):
+            env.pop(key, None)
+    return env
+
+
+def open_folder(path) -> None:
+    if WINDOWS:
+        os.startfile(path)
+        return
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    subprocess.Popen([opener, str(path)], env=clean_child_env(), stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 # ---------- one running copy ----------
+
+_instance_socket: socket.socket | None = None
+
+
+def _socket_name() -> str:
+    return f"\0{APP_ID}-{os.getuid()}"  # abstract: it goes away with the process, no file to clean up
+
 
 def claim_single_instance() -> bool:
     """True for the first copy. A second copy asks the first to show its window and quits."""
-    if sys.platform != "win32":
+    if WINDOWS:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateMutexW(None, False, "KitsunePixelSingleInstance")
+        if kernel32.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
+            return True
+        event = kernel32.OpenEventW(0x0002, False, SHOW_EVENT)  # EVENT_MODIFY_STATE
+        if event:
+            kernel32.SetEvent(event)
+            kernel32.CloseHandle(event)
+        return False
+    if not LINUX:
         return True
-    kernel32 = ctypes.windll.kernel32
-    kernel32.CreateMutexW(None, False, "KitsunePixelSingleInstance")
-    if kernel32.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
-        return True
-    event = kernel32.OpenEventW(0x0002, False, SHOW_EVENT)  # EVENT_MODIFY_STATE
-    if event:
-        kernel32.SetEvent(event)
-        kernel32.CloseHandle(event)
-    return False
+    global _instance_socket
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        server.bind(_socket_name())
+    except OSError:
+        server.close()
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(2)
+                client.connect(_socket_name())
+                client.sendall(b"show")
+        except OSError as error:
+            log.warning("another copy holds the instance socket but did not answer: %s", error)
+        return False
+    server.listen(4)
+    _instance_socket = server
+    return True
 
 
 def listen_for_show(callback) -> None:
     """Calls back whenever another copy is started, so the running one comes forward instead."""
-    if sys.platform != "win32":
+    if WINDOWS:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateEventW.restype = ctypes.c_void_p
+        event = kernel32.CreateEventW(None, False, False, SHOW_EVENT)  # auto reset
+        if not event:
+            return
+
+        def wait() -> None:
+            while kernel32.WaitForSingleObject(ctypes.c_void_p(event), 0xFFFFFFFF) == 0:
+                _safe_call(callback)
+
+        threading.Thread(target=wait, name="show-listener", daemon=True).start()
         return
-    kernel32 = ctypes.windll.kernel32
-    kernel32.CreateEventW.restype = ctypes.c_void_p
-    event = kernel32.CreateEventW(None, False, False, SHOW_EVENT)  # auto reset
-    if not event:
+    server = _instance_socket
+    if server is None:
         return
 
-    def wait() -> None:
-        while kernel32.WaitForSingleObject(ctypes.c_void_p(event), 0xFFFFFFFF) == 0:
+    def accept() -> None:
+        while True:
             try:
-                callback()
-            except Exception:
-                log.exception("could not show the window")
+                conn, _ = server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(2)
+                try:
+                    if conn.recv(16).startswith(b"show"):
+                        _safe_call(callback)
+                except OSError:
+                    pass
 
-    threading.Thread(target=wait, name="show-listener", daemon=True).start()
+    threading.Thread(target=accept, name="show-listener", daemon=True).start()
 
 
 # ---------- the monitor turning off ----------
@@ -124,6 +261,7 @@ WM_POWERBROADCAST = 0x0218
 PBT_POWERSETTINGCHANGE = 0x8013
 # GUID_CONSOLE_DISPLAY_STATE: 0 off, 1 on, 2 dimmed
 DISPLAY_STATE_GUID = (0x6FE69556, 0x704A, 0x47A0, (0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47))
+DISPLAY_POLL_SECONDS = 3
 
 
 def display_state(code: int) -> bool | None:
@@ -131,12 +269,59 @@ def display_state(code: int) -> bool | None:
     return {0: False, 1: True}.get(code)
 
 
-def watch_display(callback) -> None:
-    """Calls back with True or False whenever Windows turns the monitor on or off (it also reports the state at once).
+def drm_display_on(drm: Path = Path("/sys/class/drm")) -> bool | None:
+    """Whether any connected screen is lit, from the kernel's DRM connectors (card0-eDP-1, card1-HDMI-A-1...).
 
-    A message-only window receives the notice, so nothing is polled."""
-    if sys.platform != "win32":
+    The compositor turning a screen off shows there on X11, Wayland and the Deck's Game Mode alike: the connector
+    is disabled or its DPMS reads Off. None when there is no connected screen to judge by."""
+    seen = False
+    try:
+        connectors = sorted(drm.glob("card*-*"))
+    except OSError:
+        return None
+    for conn in connectors:
+        try:
+            if (conn / "status").read_text().strip() != "connected":
+                continue
+            enabled = (conn / "enabled").read_text().strip() == "enabled"
+            dpms = (conn / "dpms").read_text().strip()
+        except OSError:
+            continue
+        seen = True
+        if enabled and dpms == "On":
+            return True
+    return False if seen else None
+
+
+def watch_display(callback) -> None:
+    """Calls back with True or False whenever the system turns the monitor on or off (it also reports the state at
+    once). On Windows a message-only window receives the notice; on Linux the kernel's DRM connectors are read every
+    few seconds, which works under X11, Wayland and gamescope."""
+    if WINDOWS:
+        _watch_display_windows(callback)
+    elif LINUX:
+        _watch_display_drm(callback)
+
+
+def _watch_display_drm(callback, drm: Path = Path("/sys/class/drm")) -> None:
+    if drm_display_on(drm) is None:
+        log.info("display watch: no connected screen in %s", drm)
         return
+
+    def run() -> None:
+        log.info("display watch: polling the DRM connectors")
+        last = None
+        while True:
+            on = drm_display_on(drm)
+            if on is not None and on != last:
+                last = on
+                _safe_call(callback, on)
+            time.sleep(DISPLAY_POLL_SECONDS)
+
+    threading.Thread(target=run, name="display-watch", daemon=True).start()
+
+
+def _watch_display_windows(callback) -> None:
     from ctypes import wintypes
 
     class GUID(ctypes.Structure):
@@ -207,10 +392,17 @@ def _safe_call(callback, *args) -> None:
     try:
         callback(*args)
     except Exception:
-        log.exception("display watch callback failed")
+        log.exception("desktop callback failed")
 
 
 # ---------- tray ----------
+
+def make_tray(icon_image, on_open, on_quit, language: str = "pt-BR"):
+    """pystray on Windows; Qt's own tray icon on Linux, where the window is Qt and pystray would need GTK."""
+    if WINDOWS:
+        return Tray(icon_image, on_open, on_quit, language)
+    return QtTray(icon_image, on_open, on_quit, language)
+
 
 class Tray:
     def __init__(self, icon_image, on_open, on_quit, language: str = "pt-BR"):
@@ -219,6 +411,10 @@ class Tray:
         self._on_quit = on_quit
         self._language = language
         self._icon = None
+
+    @property
+    def running(self) -> bool:
+        return self._icon is not None
 
     def start(self) -> None:
         try:
@@ -252,6 +448,67 @@ class Tray:
             except Exception:
                 log.exception("could not stop the tray icon")
             self._icon = None
+
+
+class QtTray(Tray):
+    """QSystemTrayIcon (StatusNotifierItem on KDE). Built on the main thread before the window opens; later changes
+    from other threads go through a queued signal so Qt only touches it on its own thread."""
+
+    def start(self) -> None:
+        try:
+            from qtpy import QtCore, QtGui, QtWidgets
+        except Exception:
+            log.exception("tray is not available")
+            return
+        app = QtWidgets.QApplication.instance()
+        if app is None or not QtWidgets.QSystemTrayIcon.isSystemTrayAvailable():
+            log.info("tray: no system tray here")
+            return
+        app.setQuitOnLastWindowClosed(False)  # hiding the window to the tray must not end the app
+
+        class Bridge(QtCore.QObject):
+            call = QtCore.Signal(object)
+
+            @QtCore.Slot(object)
+            def run(self, fn):
+                _safe_call(fn)
+
+        self._bridge = Bridge()
+        self._bridge.call.connect(self._bridge.run, QtCore.Qt.ConnectionType.QueuedConnection)
+        buffer = io.BytesIO()
+        self._image.save(buffer, "PNG")
+        pixmap = QtGui.QPixmap()
+        pixmap.loadFromData(buffer.getvalue(), "PNG")
+        self._qt = QtWidgets
+        self._icon = QtWidgets.QSystemTrayIcon(QtGui.QIcon(pixmap))
+        self._icon.setToolTip(APP_NAME)
+        self._menu_widget = QtWidgets.QMenu()
+        self._build_menu()
+        self._icon.setContextMenu(self._menu_widget)
+        self._icon.activated.connect(self._activated)
+        self._icon.show()
+
+    def _build_menu(self) -> None:
+        text = TRAY_TEXT.get(self._language, TRAY_TEXT["pt-BR"])
+        menu = self._menu_widget
+        menu.clear()
+        menu.addAction(text["open"]).triggered.connect(lambda *_: _safe_call(self._on_open))
+        menu.addSeparator()
+        menu.addAction(text["quit"]).triggered.connect(lambda *_: _safe_call(self._on_quit))
+
+    def _activated(self, reason) -> None:
+        if reason == self._qt.QSystemTrayIcon.ActivationReason.Trigger:
+            _safe_call(self._on_open)
+
+    def set_language(self, language: str) -> None:
+        self._language = language
+        if self._icon is not None:
+            self._bridge.call.emit(self._build_menu)
+
+    def stop(self) -> None:
+        icon, self._icon = self._icon, None
+        if icon is not None:
+            self._bridge.call.emit(icon.hide)
 
 
 WINDOW_DEFAULT = (1400, 880)
@@ -289,6 +546,7 @@ class WindowKeeper:
         self._settings = settings
         self._save = save
         self.quitting = False
+        self.tray_ok = True  # without a tray icon, hiding the window would leave no way back to it
         saved = settings.get("window") if isinstance(settings.get("window"), dict) else {}
         self.bounds = dict(saved)
         self.maximized = bool(saved.get("maximized"))
@@ -354,14 +612,14 @@ class WindowKeeper:
 
     def on_closing(self):
         self.save()
-        if self.quitting or not self._settings.get("closeToTray", False):
+        if self.quitting or not self.tray_ok or not self._settings.get("closeToTray", False):
             return True
         self._window.hide()
         return False
 
     def on_minimized(self) -> None:
         self.minimized = True
-        if self._settings.get("minimizeToTray", False) and not self.quitting:
+        if self._settings.get("minimizeToTray", False) and self.tray_ok and not self.quitting:
             self._window.hide()
 
     def quit(self) -> None:

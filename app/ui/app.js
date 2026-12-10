@@ -1279,6 +1279,25 @@
     renderSettings();
   }
 
+  /** Linux has no Windows to name: the settings and hints that mention it say "the system" there. */
+  const LINUX_TEXT = {
+    "#autostartLabel": "Iniciar com o sistema",
+    "#startHiddenHint": "Ao iniciar com o sistema, fica só o ícone na bandeja",
+    "#followMonitorHint": "Quando o sistema desliga o monitor, a tela apaga também e volta quando ele acende",
+    "#pairingNote": "A tela usa Bluetooth LE, então não precisa parear no sistema. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.",
+  };
+
+  function platformTexts(app) {
+    if (app.platform !== "linux") return;
+    for (const [sel, text] of Object.entries(LINUX_TEXT)) {
+      const el = $(sel);
+      if (el && el.dataset.platformText !== text) {
+        el.dataset.platformText = text;
+        el.textContent = text;
+      }
+    }
+  }
+
   function renderSettings() {
     const app = S.app || {};
     const set = S.settings;
@@ -1640,6 +1659,7 @@
     S.defaults = state.defaults;
     S.live = state.live || null;
     S.app = state.app || {};
+    platformTexts(S.app);
     $("#panelLabel").textContent = `${S.panel[0]} × ${S.panel[1]}`;
     $("#inspector").classList.add("disabled");
     renderLibrary();

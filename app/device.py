@@ -2,7 +2,7 @@
 The Bluetooth side: one asyncio loop on its own thread that owns the iDotMatrix client.
 
 Verified on a 32x32 display (firmware 4.15), 2026-12-08:
-- no OS pairing, a plain BLE connect by address works on Windows (1 to 3 s)
+- no OS pairing, a plain BLE connect by address works on Windows (1 to 3 s) and with BlueZ on Linux
 - slots 0 to 11 cycle by themselves and survive a power cycle
 - index 13 ("show now") replaces the cycle until a slot is written again; re-sending an item the device already has
   is acknowledged as finished at once (0.2 s) and brings the cycle back
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -226,8 +227,11 @@ class DeviceService:
 
 def _bluetooth_hint(error: Exception) -> str:
     text = str(error)
-    if "radio" in text.lower() or "adapter" in text.lower() or "turned off" in text.lower():
-        return "O Bluetooth do PC parece desligado. Ligue-o nas configurações do Windows."
+    lower = text.lower()
+    if any(word in lower for word in ("radio", "adapter", "turned off", "not ready", "notready", "powered")):
+        if sys.platform == "win32":
+            return "O Bluetooth do PC parece desligado. Ligue-o nas configurações do Windows."
+        return "O Bluetooth do PC parece desligado. Ligue-o nas configurações do sistema."
     return f"Não consegui procurar telas ({text})"
 
 

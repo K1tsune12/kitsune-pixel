@@ -480,6 +480,8 @@ def test_the_portable_copy_keeps_its_data_beside_the_exe(tmp_path, monkeypatch):
     monkeypatch.delenv("KITSUNE_PIXEL_DATA", raising=False)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(exe))
+    monkeypatch.setattr(paths, "WINDOWS", True)
+    monkeypatch.setattr(paths, "LINUX", False)
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     assert paths.data_dir() == tmp_path / "appdata" / "Kitsune Pixel"
     (tmp_path / "portable.txt").write_text("portable")

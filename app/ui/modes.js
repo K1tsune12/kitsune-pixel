@@ -1171,6 +1171,15 @@
     else box.innerHTML = `<i class="dot"></i><span>${o.auto ? "Esperando um jogo abrir" : "Modo Game desligado"}</span>`;
     const src = (info.snap && info.snap.sources) || {};
     const row = (ok, text) => `<div class="source-row${ok ? " ok" : ""}"><i class="dot"></i><span>${text}</span></div>`;
+    if (src.platform === "linux") {
+      $("#gamerSources").innerHTML = [
+        row(false, "FPS: ainda não disponível no Linux"),
+        src.nvidia ? row(true, "GPU: placa NVIDIA encontrada")
+          : src.amd ? row(true, "GPU: placa AMD encontrada") : row(false, "GPU: placa NVIDIA ou AMD não encontrada"),
+        row(src.sensors, src.sensors ? "Temperatura da CPU: sensor do sistema" : "Temperatura da CPU: sensor não encontrado"),
+      ].join("");
+      return;
+    }
     $("#gamerSources").innerHTML = [
       src.rtss ? row(true, "FPS: RivaTuner aberto")
         : src.presentmon ? row(true, "FPS: PresentMon medindo o jogo")

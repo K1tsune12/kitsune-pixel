@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts the PyInstaller build inside the AppImage. APPIMAGE (set by the runtime) is the AppImage file itself, which
+# the app uses for its autostart entry and for portable mode.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/kitsune-pixel/kitsune-pixel" "$@"

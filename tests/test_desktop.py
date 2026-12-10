@@ -98,9 +98,15 @@ def test_window_settings_and_language(tmp_path):
         api.set_autostart(True)
 
 
-def test_web_cache_is_cleared_only_when_the_ui_changes(tmp_path):
+@pytest.mark.parametrize("linux", [False, True])
+def test_web_cache_is_cleared_only_when_the_ui_changes(tmp_path, monkeypatch, linux):
     from app import main
-    cache = tmp_path / "webview" / "EBWebView" / "Default" / "Cache"
+    monkeypatch.setattr(main, "LINUX", linux)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    if linux:
+        cache = tmp_path / "cache" / "kitsune-pixel" / "QtWebEngine"
+    else:
+        cache = tmp_path / "webview" / "EBWebView" / "Default" / "Cache"
     cache.mkdir(parents=True)
     main._drop_stale_ui_cache(tmp_path)
     assert not cache.exists() and (tmp_path / "ui-stamp.txt").exists()

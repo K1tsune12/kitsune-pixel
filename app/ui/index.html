@@ -832,7 +832,7 @@
     </button>
     <button class="toggle-row" id="followMonitorToggle" type="button">
       <svg class="icon"><use href="#i-power"/></svg>
-      <span><b>Apagar junto com o monitor</b><small>Quando o Windows desliga o monitor, a tela apaga também e volta quando ele acende</small></span>
+      <span><b>Apagar junto com o monitor</b><small id="followMonitorHint">Quando o Windows desliga o monitor, a tela apaga também e volta quando ele acende</small></span>
       <i class="switch"></i>
     </button>
     <button class="toggle-row" id="flipToggle" type="button">
@@ -894,7 +894,7 @@
     </div>
     <div class="callout">
       <svg class="icon"><use href="#i-info"/></svg>
-      <p>A tela usa Bluetooth LE, então não precisa parear no Windows. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.</p>
+      <p id="pairingNote">A tela usa Bluetooth LE, então não precisa parear no Windows. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.</p>
     </div>
   </section>
 
@@ -919,12 +919,12 @@
     <h3>Janela</h3>
     <button class="toggle-row" id="autostartToggle" type="button">
       <svg class="icon"><use href="#i-power"/></svg>
-      <span><b>Iniciar com o Windows</b><small id="autostartHint">Abre sozinho quando você entra no PC</small></span>
+      <span><b id="autostartLabel">Iniciar com o Windows</b><small id="autostartHint">Abre sozinho quando você entra no PC</small></span>
       <i class="switch"></i>
     </button>
     <button class="toggle-row" id="startHiddenToggle" type="button">
       <svg class="icon"><use href="#i-tray"/></svg>
-      <span><b>Começar na bandeja</b><small>Ao iniciar com o Windows, fica só o ícone perto do relógio</small></span>
+      <span><b>Começar na bandeja</b><small id="startHiddenHint">Ao iniciar com o Windows, fica só o ícone perto do relógio</small></span>
       <i class="switch"></i>
     </button>
     <button class="toggle-row" id="minimizeTrayToggle" type="button">
