@@ -470,3 +470,17 @@ def test_routine_rules_from_a_hand_edited_file_are_not_trusted():
     rules = pet.clean_routine([{"days": 5}, {"days": "0000011"}, "x",
                                {"days": [0, 0, 0, 0, 0, 1, 1], "from": "22:00", "to": "06:00", "mood": "sleep"}])
     assert rules == [{"days": [0, 0, 0, 0, 0, 1, 1], "from": "22:00", "to": "06:00", "mood": "sleep"}]
+
+
+def test_the_portable_copy_keeps_its_data_beside_the_exe(tmp_path, monkeypatch):
+    import sys
+    from app import paths
+    exe = tmp_path / "Kitsune Pixel.exe"
+    exe.write_bytes(b"")
+    monkeypatch.delenv("KITSUNE_PIXEL_DATA", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    assert paths.data_dir() == tmp_path / "appdata" / "Kitsune Pixel"
+    (tmp_path / "portable.txt").write_text("portable")
+    assert paths.data_dir() == tmp_path / "data"

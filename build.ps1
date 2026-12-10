@@ -1,7 +1,9 @@
-# Builds dist\Kitsune Pixel\Kitsune Pixel.exe (one folder, no console) and, with -Install, copies it to the
-# install folder and creates Start menu and desktop shortcuts.
+# Builds dist\Kitsune Pixel\Kitsune Pixel.exe (one folder, no console). With -Install, copies it to the
+# install folder and creates Start menu and desktop shortcuts. With -Release, also writes the files of a GitHub
+# release to dist\release: the Windows installer (needs Inno Setup 6) and the portable zip.
 param(
     [switch]$Install,
+    [switch]$Release,
     [string]$InstallDir = "D:\Programas\Kitsune Pixel"
 )
 $ErrorActionPreference = "Stop"
@@ -42,6 +44,38 @@ if ((Get-FileHash $presentMon -Algorithm SHA256).Hash -ne $presentMonHash) {
     --distpath dist --workpath build\pyinstaller `
     run.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
+
+if ($Release) {
+    $version = (Select-String -Path "app\paths.py" -Pattern 'VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+    $out = "dist\release"
+    if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+    New-Item -ItemType Directory -Force $out | Out-Null
+
+    # portable: the same app with portable.txt beside the exe, so its data stays in a data folder next to it
+    $stage = "build\portable\Kitsune Pixel"
+    if (Test-Path "build\portable") { Remove-Item "build\portable" -Recurse -Force }
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    robocopy "dist\Kitsune Pixel" $stage /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+    Copy-Item LICENSE $stage
+    @(
+        "Kitsune Pixel portable",
+        "",
+        "While this file sits next to Kitsune Pixel.exe, the app keeps its library, settings and log in the",
+        "data folder here instead of %APPDATA%. Delete this file to use %APPDATA% again.",
+        "",
+        "Enquanto este arquivo estiver ao lado do Kitsune Pixel.exe, o app guarda a biblioteca, as configuracoes",
+        "e o log na pasta data aqui, em vez do %APPDATA%. Apague este arquivo para voltar a usar o %APPDATA%."
+    ) | Set-Content -Encoding UTF8 (Join-Path $stage "portable.txt")
+    Compress-Archive -Path "build\portable\Kitsune Pixel" -DestinationPath "$out\KitsunePixel-$version-Portable.zip"
+
+    $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+              "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) { throw "Inno Setup 6 not found: install it to build the installer (the portable zip is ready)" }
+    & $iscc /Q "/DAppVersion=$version" "installer\kitsune-pixel.iss"
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+    Get-ChildItem $out | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+}
 
 if ($Install) {
     if (Get-Process "Kitsune Pixel" -ErrorAction SilentlyContinue) {

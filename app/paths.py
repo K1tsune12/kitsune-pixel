@@ -10,9 +10,24 @@ APP_NAME = "Kitsune Pixel"
 VERSION = "1.0.0"
 
 
+PORTABLE_MARK = "portable.txt"
+
+
+def portable_dir() -> Path | None:
+    """The portable copy keeps everything in a data folder beside the exe: it is portable when portable.txt is
+    there (the portable zip ships one)."""
+    if not getattr(sys, "frozen", False):
+        return None
+    here = Path(sys.executable).resolve().parent
+    return here / "data" if (here / PORTABLE_MARK).is_file() else None
+
+
 def data_dir() -> Path:
     override = os.environ.get("KITSUNE_PIXEL_DATA")
-    base = Path(override) if override else Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
+    if override:
+        base = Path(override)
+    else:
+        base = portable_dir() or Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
     base.mkdir(parents=True, exist_ok=True)
     return base
 

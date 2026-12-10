@@ -125,11 +125,19 @@ One click puts an animation in the library: the fox's face as emoji for every mo
 
 ## Install
 
-Download the latest release, unzip it anywhere and run `Kitsune Pixel.exe`. Turn the display on, close the iDotMatrix
-phone app (the display accepts one connection at a time) and click the device chip in the top right corner to search
-for it. No Windows pairing is needed: the display shows up as `IDM-` followed by six characters.
+Get it from the [latest release](https://github.com/K1tsune12/kitsune-pixel/releases/latest), for Windows 10 or 11
+(64-bit) with Bluetooth LE:
 
-Your library and settings are kept in `%APPDATA%\Kitsune Pixel`.
+- **Installer** (`KitsunePixel-<version>-Setup.exe`): installs for your user only, no admin needed, with a Start menu
+  shortcut and an uninstaller. Your library and settings are kept in `%APPDATA%\Kitsune Pixel`.
+- **Portable** (`KitsunePixel-<version>-Portable.zip`): unzip it anywhere, a USB stick included, and run
+  `Kitsune Pixel.exe`. Everything stays in a `data` folder next to it, as long as `portable.txt` is there.
+
+Windows SmartScreen may warn on the first run, since the app is not signed: click "More info", then "Run anyway".
+
+Turn the display on, close the iDotMatrix phone app (the display accepts one connection at a time) and click the
+device chip in the top right corner to search for it. No Windows pairing is needed: the display shows up as `IDM-`
+followed by six characters.
 
 The weather is the only feature that goes online. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
 [Open-Meteo](https://open-meteo.com) geocoding, and the current conditions on the Open-Meteo forecast API. Both are
@@ -157,6 +165,9 @@ Build the app (one folder, no console) into `dist\Kitsune Pixel`. Add `-Install`
 ```powershell
 .\build.ps1
 ```
+
+`-Release` also writes the release files to `dist\release`: the portable zip and the installer, which needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) (`installer\kitsune-pixel.iss`).
 
 ## How it talks to the display
 
