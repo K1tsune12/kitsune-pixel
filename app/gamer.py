@@ -104,7 +104,8 @@ def _rgb_palette(step: int) -> dict:
 
 
 # the fox's own drawing, in purples, for the purple theme
-PURPLE_FOX = {"O": (165, 85, 250), "P": (255, 120, 210), "W": (240, 225, 255), "K": (30, 8, 50)}
+PURPLE_FOX = {"O": (165, 85, 250), "S": (125, 60, 205), "d": (70, 30, 120), "P": (255, 120, 210),
+              "W": (240, 225, 255), "K": (30, 8, 50), "Y": (255, 200, 90)}
 GHOST_TOP, GHOST_BOTTOM =(22, 0, 40), (75, 12, 105)  # the purple gradient behind everything
 
 # an original little ghost that floats where the fox would be; its hem waves

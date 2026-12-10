@@ -6,25 +6,26 @@ import math
 
 from PIL import Image
 
-FOX = [
-    "................",
-    ".O............O.",
-    ".OO..........OO.",
-    ".OPO........OPO.",
-    ".OPPOOOOOOOOPPO.",
-    ".OOOOOOOOOOOOOO.",
+FOX = [  # dark ear tips, a darker brow, amber eyes, cheek tufts and a black nose
+    "..d..........d..",
+    "..dO........Od..",
+    "..OPO......OPO..",
+    "..OPPOOSSOOPPO..",
+    ".OOPPOSSSSOPPOO.",
+    ".OOOOOOSSOOOOOO.",
     "OOOOOOOOOOOOOOOO",
-    "OOOKKOOOOOOKKOOO",
-    "OOOKKOOOOOOKKOOO",
+    "OOOYKOOOOOOKYOOO",
+    "OOOYKOOOOOOKYOOO",
     "WOOOOOOOOOOOOOOW",
-    "WWOOOOOOOOOOOOWW",
-    ".WWWOOOOOOOOWWW.",
-    "..WWWWWKKWWWWW..",
+    "WWOOOOOWWOOOOOWW",
+    ".WWWOOWWWWOOWWW.",
+    "W.WWWWWKKWWWWW.W",
     "...WWWWWWWWWW...",
     ".....WWWWWW.....",
     "................",
 ]
-FOX_COLORS = {"O": (255, 120, 30), "P": (255, 110, 160), "W": (255, 240, 225), "K": (24, 12, 12)}
+FOX_COLORS = {"O": (255, 120, 30), "S": (215, 85, 15), "d": (70, 35, 25), "P": (255, 205, 170),
+              "W": (255, 240, 225), "K": (24, 12, 12), "Y": (255, 190, 40)}
 
 
 def fox_frame(blink: bool = False, transparent: bool = False) -> Image.Image:
