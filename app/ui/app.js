@@ -1618,6 +1618,27 @@
     $("#syncTimeBtn").addEventListener("click", async () => {
       try { await call("sync_time"); toast("ok", "Relógio da tela acertado com o do PC"); } catch (_) { /* toast */ }
     });
+    const birthday = () => ({ date: "", name: "", party: true, ...(S.settings.birthday || {}) });
+    const renderBirthday = () => {
+      const b = birthday();
+      if (document.activeElement !== $("#bdayDate")) $("#bdayDate").value = b.date;
+      if (document.activeElement !== $("#bdayName")) $("#bdayName").value = b.name;
+      $("#bdayParty").classList.toggle("on", b.party !== false);
+    };
+    const setBirthday = async (change) => {
+      try { S.settings.birthday = await call("set_birthday", change); } catch (_) { /* toast */ }
+      renderBirthday();
+    };
+    $("#bdayDate").addEventListener("change", (e) => {
+      const value = e.target.value.trim();
+      const m = value.match(/^(\d{1,2})\/(\d{1,2})$/);
+      const real = m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && new Date(2024, Number(m[2]) - 1, Number(m[1])).getDate() === Number(m[1]);
+      if (value && !real) { toast("info", "Use dia/mês, como 25/04"); renderBirthday(); return; }
+      setBirthday({ date: value });
+    });
+    $("#bdayName").addEventListener("change", (e) => setBirthday({ name: e.target.value }));
+    $("#bdayParty").addEventListener("click", () => setBirthday({ party: !$("#bdayParty").classList.contains("on") }));
+    call("birthday_options").then((b) => { S.settings.birthday = b; renderBirthday(); }).catch(() => {});
     $("#autoConnectToggle").addEventListener("click", async () => {
       const on = !$("#autoConnectToggle").classList.contains("on");
       S.settings = await call("set_setting", "autoConnect", on);

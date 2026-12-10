@@ -27,13 +27,14 @@ import time
 
 from PIL import Image
 
-from . import audio, characters, dance, devices, gamer, live, modes, pet, telemetry, weather
+from . import audio, birthday, characters, dance, devices, gamer, live, modes, pet, telemetry, weather
 
 log = logging.getLogger(__name__)
 
 KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene", "sound")
 LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Raposa com clima",
           "gamer": "Raposa gamer", "pet": "Bichinho", "scene": "Raposa no aparelho", "intro": "Abertura do jogo",
+          "birthday": "Aniversário",
           "sound": "Som"}
 SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a send takes a few seconds)
 STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leaves it some room
@@ -76,6 +77,9 @@ class LiveScheduler:
         self._sound_sent_at = 0.0
         self._stream: threading.Thread | None = None
         self.stream_fps = 0.0
+        self._party_until = 0.0  # the birthday party is on the display until then
+        self._party_day: dt.date | None = None  # the day the party was first shown
+        self._party_slot: tuple | None = None  # the half hour it was last shown in
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
@@ -104,6 +108,7 @@ class LiveScheduler:
         """Something was put on the screen: a pinned live screen, or anything else (which pauses the interleaving)."""
         self.paused = True
         self.pinned = pinned
+        self._party_until = 0.0  # what the user put up ends the party early
         self.showing = None
         self.sent_key = None
         self.game_pinned = False
@@ -131,7 +136,7 @@ class LiveScheduler:
 
     def state(self) -> dict:
         return {"paused": self.paused, "pinned": self.pinned, "showing": self.showing,
-                "label": LABELS.get(self.pinned or self.showing or "", ""),
+                "label": LABELS.get("birthday" if self._party_until else self.pinned or self.showing or "", ""),
                 "game": self.game["name"] if self.game else None}
 
     def _emit(self) -> None:
@@ -164,6 +169,8 @@ class LiveScheduler:
         if (getattr(api._device, "info", None) or {}).get("screenOn") is False:
             self.sent_key = None  # nothing is sent to a dark display; turning it on draws the live screen again
             return
+        if self._party(now):
+            return
         if self.pinned:
             self.ensure(self._pinned_kind(now))
             return
@@ -191,6 +198,41 @@ class LiveScheduler:
             self._pin_kind = kind
             self.sent_key = None
         return kind
+
+    # ---------- the birthday ----------
+
+    def birthday_options(self) -> dict:
+        return birthday.clean(self._api._library.settings.get("birthday"))
+
+    def _party(self, now: float) -> bool:
+        """On the user's birthday the party takes the display for a minute: when the app first sees the day, then
+        every half hour. Whatever was up before comes back after it. True while the party is on."""
+        if self._party_until:
+            if now < self._party_until:
+                self.ensure("birthday")
+                return True
+            self._party_until = 0.0
+            self.sent_key = None  # a pinned screen is drawn again on this tick
+            if not self.pinned:
+                self.resumed()
+                if not self._live_steps():
+                    self._api._resume_cycle()  # the device plays its GIFs on its own again
+            self._emit()
+            return False
+        options = self.birthday_options()
+        today = self._today()
+        if not options["party"] or not birthday.is_today(options, today):
+            return False
+        minute = today.hour * 60 + today.minute
+        slot = (today.date(), minute // birthday.EVERY_MINUTES)
+        if self._party_day == today.date() and (slot == self._party_slot or minute % birthday.EVERY_MINUTES >= 2):
+            return False
+        self._party_day, self._party_slot = today.date(), slot
+        self._party_until = now + birthday.PARTY_SECONDS
+        self.sent_key = None
+        self.ensure("birthday")
+        self._emit()
+        return True
 
     # ---------- the playlist with live screens ----------
 
@@ -271,7 +313,10 @@ class LiveScheduler:
         self._pin_kind = None
 
     def pet_options(self) -> dict:
-        return pet.clean(self._api._library.settings.get("pet"))
+        options = pet.clean(self._api._library.settings.get("pet"))
+        if not options["birthday"]:
+            options["birthday"] = self.birthday_options()["date"]  # the one in the settings
+        return options
 
     def pet_state(self, options: dict | None = None) -> dict:
         """What the pet does now: the hour, the real weather if there is a place, and the game if one runs."""
@@ -430,6 +475,9 @@ class LiveScheduler:
             return gamer.key(self.read_telemetry(), options, self.device())
         if kind in ("scene", "intro"):
             return f"{kind}:{self.device()}"
+        if kind == "birthday":
+            options = self.birthday_options()
+            return f"birthday:{options['name']}:{self._api._library.settings.get('language')}"
         if kind == "sound":
             options = self.sound_options()
             if options["mode"] == "live":
@@ -537,6 +585,10 @@ class LiveScheduler:
             frames, durations = devices.scene_frames(self.device())
         elif kind == "intro":
             frames, durations = devices.intro_frames(self.device())
+        elif kind == "birthday":
+            lang = settings.get("language")
+            frames, durations = birthday.frames(self.birthday_options()["name"],
+                                                lang if lang in ("en", "es") else "pt")
         else:
             raise ValueError(f"Tela ao vivo desconhecida: {kind}")
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
@@ -562,7 +614,7 @@ class LiveScheduler:
 
     def _sound_live(self) -> bool:
         return "sound" in (self.pinned, self.showing) and self.sound_options()["mode"] == "live" \
-            and self._api._device.state == "connected" and not self._stop.is_set()
+            and self._api._device.state == "connected" and not self._stop.is_set() and not self._party_until
 
     def _start_stream(self) -> None:
         if self._stream and self._stream.is_alive():

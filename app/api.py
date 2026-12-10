@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, dance, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
+from . import birthday, characters, convert, dance, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -1004,6 +1004,19 @@ class Api:
     @_friendly
     def sound_options(self) -> dict:
         return self._live.sound_options()
+
+    def birthday_options(self) -> dict:
+        return self._live.birthday_options()
+
+    @_friendly
+    def set_birthday(self, options: dict) -> dict:
+        """The user's birthday (dd/mm), the name the party shows, and whether the panel throws it."""
+        options = options or {}
+        if options.get("date") and not birthday.clean({"date": options["date"]})["date"]:
+            raise UserError("Use dia/mês, como 25/04")
+        clean = birthday.clean({**self._live.birthday_options(), **options})
+        self._remember("birthday", clean)
+        return clean
 
     @_friendly
     def set_sound(self, options: dict) -> dict:

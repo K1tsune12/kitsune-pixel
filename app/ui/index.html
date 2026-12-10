@@ -1064,6 +1064,25 @@
   </section>
 
   <section class="drawer-section">
+    <h3>Aniversário</h3>
+    <div class="birthday-fields">
+      <div class="field">
+        <label for="bdayDate">Dia</label>
+        <input class="text-input" id="bdayDate" maxlength="5" placeholder="25/04" inputmode="numeric" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="bdayName">Nome na festa</label>
+        <input class="text-input" id="bdayName" maxlength="16" spellcheck="false" placeholder="Seu nome">
+      </div>
+    </div>
+    <button class="toggle-row" id="bdayParty" type="button">
+      <svg class="icon"><use href="#i-sparkle"/></svg>
+      <span><b>Festa surpresa no painel</b><small>No dia, a tela comemora sozinha de meia em meia hora e depois volta ao que estava</small></span>
+      <i class="switch"></i>
+    </button>
+  </section>
+
+  <section class="drawer-section">
     <h3>Sobre</h3>
     <div class="about-row">
       <span>Kitsune Pixel <b id="appVersion"></b></span>
