@@ -1234,7 +1234,7 @@
     live: "Cada quadro sai do som deste instante, com o equalizador de verdade. Depende de quantos quadros por segundo o Bluetooth aguenta.",
   };
   const SOUND_IDLE = "Toque uma música: a prévia dança com o que está tocando agora.";
-  const soundOptions = () => ({ source: "system", mode: "rhythm", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, ...(core().S.settings.sound || {}) });
+  const soundOptions = () => ({ source: "system", mode: "live", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, ...(core().S.settings.sound || {}) });
 
   let soundSeq = 0;
   async function setSound(change) {

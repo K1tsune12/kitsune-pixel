@@ -105,7 +105,7 @@ def test_set_sound_merges_and_the_playlist_takes_it(sound):
 
 def test_showing_sound_listens_to_the_chosen_source(sound):
     api, clock, live = sound
-    api.set_sound({"source": "mic"})
+    api.set_sound({"source": "mic", "mode": "rhythm"})
     api.show_live("sound")
     assert live.pinned == "sound" and live.listener.started[-1] == "mic"
     sent = len(api._device.uploads)
