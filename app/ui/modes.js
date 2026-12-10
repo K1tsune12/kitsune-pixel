@@ -1093,13 +1093,15 @@
 
   // ---------- gamer ----------
 
-  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["purple", "Raposa roxa"], ["ghost", "Fantasma roxo"]];
-  const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["gputemp", "Temp. GPU"], ["cputemp", "Temp. CPU"]];
+  const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["purple", "Raposa roxa"], ["ghost", "Fantasma roxo"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop RGB"]];
+  const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["gputemp", "Temp. GPU"], ["cputemp", "Temp. CPU"], ["bat", "Bateria"]];
+  const GAMER_DEVICES = [["auto", "Automático"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop"]];
+  const DEVICE_NAMES = Object.fromEntries(GAMER_DEVICES);
   const GAMER_EVERY = [2, 3, 5, 10];
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -1114,6 +1116,12 @@
     $("#gamerEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
     $$("#gamerThemes button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), theme: b.dataset.v })));
     $("#gamerPet").addEventListener("click", () => saveGamer({ ...gamerOptions(), pet: !gamerOptions().pet }));
+    chips($("#gamerDevice"), GAMER_DEVICES, () => gamerOptions().device, (v) => saveGamer({ ...gamerOptions(), device: v }));
+    for (const name of ["intro", "badge", "scene"]) {
+      $(`#gamer${name[0].toUpperCase()}${name.slice(1)}`).addEventListener("click", () => saveGamer({ ...gamerOptions(), [name]: !gamerOptions()[name] }));
+    }
+    $("#gamerIntroTest").addEventListener("click", () => activate("Abertura do jogo", () => core().call("play_intro")));
+    $("#gamerSceneShow").addEventListener("click", () => activate("Raposa no aparelho", () => core().call("show_live", "scene")));
     chips($("#gamerSeconds"), [10, 20, 30, 60].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().gamerSeconds), (v) => saveGamer({ ...gamerOptions(), gamerSeconds: Number(v) }));
     chips($("#gamerPetSeconds"), [5, 10, 15, 20, 30].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().petSeconds), (v) => saveGamer({ ...gamerOptions(), petSeconds: Number(v) }));
     $("#gamerMascotPick").addEventListener("click", async () => {
@@ -1157,7 +1165,11 @@
     $("#gamerRowsOut").textContent = `${o.rows.length}/3`;
     $("#gamerAuto").classList.toggle("on", !!o.auto);
     $("#gamerPet").classList.toggle("on", !!o.pet);
-    $("#gamerPetTimes").hidden = !o.pet;
+    $("#gamerIntro").classList.toggle("on", !!o.intro);
+    $("#gamerBadge").classList.toggle("on", !!o.badge);
+    $("#gamerScene").classList.toggle("on", !!o.scene);
+    $("#gamerDevice")._sync?.();
+    $("#gamerPetTimes").hidden = !(o.pet || o.scene);
     $("#gamerSeconds")._sync?.();
     $("#gamerPetSeconds")._sync?.();
     if (document.activeElement !== $("#gamerGames")) $("#gamerGames").value = o.games.join(", ");
@@ -1165,6 +1177,7 @@
 
   function renderGamerStatus(info) {
     const o = info.options || gamerOptions();
+    if (info.detected) $("#gamerDeviceHint").textContent = `Este aparelho parece ser: ${DEVICE_NAMES[info.detected] || info.detected}`;
     const box = $("#gameStatus");
     box.classList.toggle("on", !!info.game);
     if (info.game) box.innerHTML = `<i class="dot"></i><span>Jogando agora</span><b data-i18n-skip>${escHtml(info.game)}</b>`;

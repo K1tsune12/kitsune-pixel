@@ -23,6 +23,10 @@ class FakeApi:
     def fails(self):
         raise RuntimeError("Não deu")
 
+    def set_steam_game(self, game=None):
+        self.calls.append(("set_steam_game", game))
+        return {"game": None}
+
     def quit_app(self):
         self.calls.append(("quit_app",))
 
@@ -419,6 +423,12 @@ def test_plugin_token_signs_in_and_may_manage_the_remote(core_server):
 def test_browsers_still_cannot_manage_the_remote_of_the_core(core_server):
     cookie = sign_in(core_server)
     assert call(core_server, cookie, "remote_info")[0] == 404
+
+
+def test_only_the_plugin_says_what_steam_runs(core_server):
+    assert local_call(core_server, "set_steam_game", [{"appid": 10, "name": "Game"}])[0] == 200
+    cookie = sign_in(core_server)
+    assert call(core_server, cookie, "set_steam_game", [None])[0] == 404
 
 
 def test_core_server_stays_up_and_lets_other_machines_in_only_when_on(core_server):

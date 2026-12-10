@@ -600,6 +600,34 @@
               <i class="switch"></i>
             </button>
           </div>
+          <div class="field">
+            <label>Aparelho</label>
+            <div class="chip-grid" id="gamerDevice"></div>
+            <p class="hint" id="gamerDeviceHint"></p>
+          </div>
+          <div class="field toggles">
+            <button class="toggle-row" id="gamerIntro" type="button">
+              <svg class="icon"><use href="#i-gamepad"/></svg>
+              <span><b>Abertura quando o jogo abre</b><small>O aparelho liga na tela por 3 segundos, depois vem o FPS</small></span>
+              <i class="switch"></i>
+            </button>
+            <button class="toggle-row" id="gamerBadge" type="button">
+              <svg class="icon"><use href="#i-gamepad"/></svg>
+              <span><b>Selinho do aparelho</b><small>Um ícone do aparelho no lugar da palavra FPS</small></span>
+              <i class="switch"></i>
+            </button>
+            <button class="toggle-row" id="gamerScene" type="button">
+              <svg class="icon"><use href="#i-fox"/></svg>
+              <span><b>Intercalar com a raposa no aparelho</b><small>A raposa jogando no seu aparelho entra na vez do FPS</small></span>
+              <i class="switch"></i>
+            </button>
+          </div>
+          <div class="field">
+            <div class="mascot-row">
+              <button type="button" class="btn" id="gamerIntroTest">Testar abertura</button>
+              <button type="button" class="btn" id="gamerSceneShow">Mostrar a raposa no aparelho</button>
+            </div>
+          </div>
           <div class="field toggles">
             <button class="toggle-row" id="gamerPet" type="button">
               <svg class="icon"><use href="#i-fox"/></svg>
@@ -610,7 +638,7 @@
           <div class="field" id="gamerPetTimes">
             <label>FPS fica</label>
             <div class="chips" id="gamerSeconds"></div>
-            <label class="sub-label">Bichinho fica</label>
+            <label class="sub-label">Os outros ficam</label>
             <div class="chips" id="gamerPetSeconds"></div>
           </div>
           <div class="field">
@@ -629,7 +657,7 @@
           <div class="field">
             <label>Medidores <output id="gamerRowsOut"></output></label>
             <div class="chip-grid" id="gamerRows"></div>
-            <p class="hint">Escolha até 3. A temperatura da CPU precisa do MSI Afterburner aberto.</p>
+            <p class="hint">Escolha até 3. A temperatura da CPU precisa do MSI Afterburner aberto. No PS5, a bateria é a do controle.</p>
           </div>
           <div class="field">
             <label>Atualizar a tela a cada</label>

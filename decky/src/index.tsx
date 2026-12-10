@@ -4,6 +4,7 @@ import {
   Navigation,
   PanelSection,
   PanelSectionRow,
+  Router,
   SliderField,
   TextField,
   ToggleField,
@@ -38,6 +39,7 @@ interface Quick {
   weatherPlace: string | null;
   language: string;
   gamer: Record<string, unknown> & { auto: boolean };
+  machine: string;
   live: { paused: boolean; pinned: string | null; showing: string | null; label: string; game: string | null };
   playlist: number;
   remote: Remote | null;
@@ -55,6 +57,12 @@ const rawCall = callable<[name: string, args: unknown[]], { result?: unknown; er
 const fullLink = callable<[], string | null>("full_link");
 
 const TITLE = "🦊 Kitsune Pixel";
+const MACHINES: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: "Notebook", desktop: "Desktop" };
+const STEAM_EVERY = 15000;  // the core forgets the game if it hears nothing for 45 s
+
+declare const SteamClient: {
+  GameSessions?: { RegisterForAppLifetimeNotifications?: (cb: (e: unknown) => void) => { unregister?: () => void } };
+};
 
 async function api<T>(name: string, ...args: unknown[]): Promise<T> {
   const answer = await rawCall(name, args);
@@ -245,7 +253,7 @@ function Content() {
           <PanelSectionRow>
             <Field label={t.now} description={live?.game ? `${t.game}: ${live.game}` : undefined}>{now}</Field>
           </PanelSectionRow>
-          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet]] as const)
+          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet], ["scene", t.scene]] as const)
             .filter(([kind]) => kind !== "weather" || quick.weatherPlace)  // the weather needs a place first
             .map(([kind, label]) => (
               <PanelSectionRow key={kind}>
@@ -262,6 +270,12 @@ function Content() {
               </ButtonItem>
             </PanelSectionRow>
           )}
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={!!working} onClick={() => run("intro", () => api("play_intro"))}
+              description={`${t.machine}: ${MACHINES[quick.machine] || quick.machine}`}>
+              {working === "intro" ? "…" : t.introTest}
+            </ButtonItem>
+          </PanelSectionRow>
           <PanelSectionRow>
             <ToggleField label={t.gamerAuto} description={t.gamerAutoHelp} checked={!!quick.gamer?.auto}
               onChange={(on) => run("gamerAuto", () => api("set_gamer", { ...quick.gamer, auto: on }))} />
@@ -332,10 +346,43 @@ function PixelIcon() {
   return <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor">{dots}</svg>;
 }
 
-export default definePlugin(() => ({
-  name: TITLE,
-  titleView: <div className={staticClasses.Title}>{TITLE}</div>,
-  content: <Content />,
-  icon: <PixelIcon />,
-  onDismount() {},
-}));
+/** Tells the core which game Steam runs, so only a game really opened counts (no guessing from processes). */
+function watchSteam(): () => void {
+  let told = "";
+  const tell = async (again = false) => {
+    const app = Router.MainRunningApp as { appid?: string | number; display_name?: string } | undefined;
+    const game = app && Number(app.appid) ? { appid: Number(app.appid), name: app.display_name || "" } : null;
+    const now = JSON.stringify(game);
+    if (!again && now === told) return;
+    try {
+      await api("set_steam_game", game);
+      told = now;
+    } catch {
+      told = "";  // the core is off or starting: say it again next time
+    }
+  };
+  // Steam fills MainRunningApp a moment after the game's process starts or stops
+  const subscription = SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.(() => {
+    setTimeout(() => tell(), 1500);
+    setTimeout(() => tell(), 6000);
+  });
+  const timer = setInterval(() => tell(true), STEAM_EVERY);
+  tell(true);
+  return () => {
+    clearInterval(timer);
+    subscription?.unregister?.();
+  };
+}
+
+export default definePlugin(() => {
+  const stopWatching = watchSteam();
+  return {
+    name: TITLE,
+    titleView: <div className={staticClasses.Title}>{TITLE}</div>,
+    content: <Content />,
+    icon: <PixelIcon />,
+    onDismount() {
+      stopWatching();
+    },
+  };
+});

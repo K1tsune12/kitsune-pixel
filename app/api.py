@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, desktop, gamer, live, models, modes, pet, remote, samples, scheduler, weather
+from . import characters, convert, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -234,6 +234,7 @@ class Api:
             "weatherPlace": (settings.get("weatherPlace") or {}).get("name"),
             "language": settings.get("language", "pt-BR"),
             "gamer": self._live.gamer_options(),
+            "machine": self._live.device(),
             "live": self._live.state(),
             "playlist": sum(1 for entry in self._library.playlist if entry),
             "remote": server.info(qr=False) if server is not None else None,
@@ -908,7 +909,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
-        if kind not in ("foxclock", "weather", "gamer", "pet"):
+        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
@@ -932,6 +933,20 @@ class Api:
         self._live.took_over(pinned=kind)
         self._live.sent_key = key
         return self._live.state()
+
+    @_friendly
+    def play_intro(self) -> dict:
+        """The gamer screen with the opening first, as when a game starts."""
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        self._live.play_intro()
+        return self._live.state()
+
+    @_friendly
+    def set_steam_game(self, game: dict | None = None) -> dict:
+        """The Decky plugin tells which game Steam runs ({appid, name}, or None when none does)."""
+        self._live.steam_says(game if isinstance(game, dict) and game.get("appid") else None)
+        return {"game": self._live.game["name"] if self._live.game else None}
 
     @_friendly
     def set_gamer(self, options: dict) -> dict:
@@ -980,7 +995,8 @@ class Api:
         live_ = self._live
         _, preview = live_.render("gamer")
         return {"options": live_.gamer_options(), "snap": dict(live_.snap),
-                "game": live_.game["name"] if live_.game else None, "preview": preview, "mascot": self._mascot_url()}
+                "game": live_.game["name"] if live_.game else None, "preview": preview, "mascot": self._mascot_url(),
+                "machine": live_.device(), "detected": devices.resolve("auto"), "steam": bool(live_._steam_heard)}
 
     @_friendly
     def weather_info(self, refresh: bool = False) -> dict:

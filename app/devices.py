@@ -1,0 +1,478 @@
+"""
+The machine the games run on (a Steam Deck, a PS5 running Linux, a notebook or a desktop) and the pixel art for it:
+the fox playing on it, a short opening when a game starts, a tiny badge for the gamer screen and the thing the pet
+holds while it plays along. Also the real battery: the machine's own, or the controller's on a PS5.
+
+Only generic shapes are drawn: no logos, no brand marks.
+"""
+from __future__ import annotations
+
+import colorsys
+import ctypes
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+from .live import _canvas, _fox, _put
+
+KINDS = ("deck", "ps5", "laptop", "desktop")
+CHOICES = ("auto",) + KINDS
+NAMES = {"deck": "Steam Deck", "ps5": "PS5", "laptop": "Notebook", "desktop": "Desktop"}
+DECK_BOARDS = ("Jupiter", "Galileo")  # the LCD and the OLED Steam Deck
+LAPTOP_CHASSIS = {8, 9, 10, 11, 14, 30, 31, 32}  # SMBIOS: portable, laptop, notebook, hand held, sub notebook, tablets
+DMI = Path("/sys/class/dmi/id")
+POWER = Path("/sys/class/power_supply")
+INTRO_FRAMES = 12
+INTRO_MS = 250  # 3 s in all
+SCENE_FRAMES = 8
+SCENE_MS = 220
+
+FOX_WHITE = (255, 240, 225)
+
+
+# ---------- which machine ----------
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(errors="ignore").strip()
+    except OSError:
+        return ""
+
+
+def detect(dmi: Path = DMI, power: Path = POWER) -> str:
+    """Deck and PS5 by their hardware names, then notebook or desktop by the chassis or a built-in battery."""
+    if sys.platform == "win32":
+        return "laptop" if _windows_battery() is not None else "desktop"
+    vendor, product, board = _read(dmi / "sys_vendor"), _read(dmi / "product_name"), _read(dmi / "board_name")
+    if product in DECK_BOARDS or board in DECK_BOARDS:
+        return "deck"
+    if "sony interactive" in vendor.lower() or "playstation" in product.lower():
+        return "ps5"
+    chassis = _read(dmi / "chassis_type")
+    if chassis.isdigit() and int(chassis) in LAPTOP_CHASSIS:
+        return "laptop"
+    return "laptop" if _linux_batteries(power, system=True) else "desktop"
+
+
+_detected: str | None = None
+
+
+def resolve(choice: str | None) -> str:
+    """The user's choice, or what this machine is when the choice is automatic (looked up once)."""
+    global _detected
+    if choice in KINDS:
+        return choice
+    if _detected is None:
+        try:
+            _detected = detect()
+        except Exception:  # noqa: BLE001 - an odd system is just a desktop
+            _detected = "desktop"
+    return _detected
+
+
+# ---------- the real battery ----------
+
+class _PowerStatus(ctypes.Structure):
+    _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+
+def _windows_battery() -> dict | None:
+    if sys.platform != "win32":
+        return None
+    status = _PowerStatus()
+    try:
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            return None
+    except (AttributeError, OSError):
+        return None
+    if status.BatteryFlag & 128 or status.BatteryLifePercent > 100:  # no system battery, or unknown
+        return None
+    return {"percent": int(status.BatteryLifePercent), "charging": status.ACLineStatus == 1, "source": "system"}
+
+
+def _linux_batteries(power: Path = POWER, system: bool = True) -> list[dict]:
+    """The machine's own batteries (system=True) or the ones in controllers and other devices."""
+    found = []
+    try:
+        entries = sorted(power.iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        if _read(entry / "type") != "Battery":
+            continue
+        device = _read(entry / "scope") == "Device"
+        if device == system:
+            continue
+        level = _read(entry / "capacity")
+        if not level.isdigit():
+            continue
+        found.append({"percent": max(0, min(100, int(level))), "charging": _read(entry / "status") in ("Charging", "Full"),
+                      "source": "controller" if device else "system", "name": entry.name})
+    return found
+
+
+def battery(kind: str, power: Path = POWER) -> dict | None:
+    """{percent, charging, source}: on a PS5 the controller's, elsewhere the machine's (or a controller's)."""
+    if sys.platform == "win32":
+        return _windows_battery()
+    own = _linux_batteries(power, system=True)
+    pads = _linux_batteries(power, system=False)
+    order = (pads, own) if kind == "ps5" else (own, pads)
+    for group in order:
+        if group:
+            best = dict(group[0])
+            best.pop("name", None)
+            return best
+    return None
+
+
+# ---------- drawing helpers ----------
+
+def rainbow(t: float, light: float = 1.0) -> tuple[int, int, int]:
+    r, g, b = colorsys.hsv_to_rgb(t % 1.0, 0.85, light)
+    return round(r * 255), round(g * 255), round(b * 255)
+
+
+def _mix(a, b, t: float):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def _sprite(img: Image.Image, rows: list[str], x: int, y: int, colors: dict) -> None:
+    for ry, row in enumerate(rows):
+        for rx, ch in enumerate(row):
+            color = colors.get(ch)
+            if color is not None:
+                _put(img, x + rx, y + ry, color(rx, ry) if callable(color) else color)
+
+
+def _headset(img: Image.Image, fx: int, fy: int, step: int) -> None:
+    """A gaming headset on the fox head drawn at (fx, fy), its cups glowing in turns."""
+    band = (70, 70, 90)
+    for x in range(fx + 4, fx + 12):
+        _put(img, x, fy + 3, band)
+    for y in range(fy + 4, fy + 10):
+        _put(img, fx, y, band)
+        _put(img, fx + 15, y, band)
+    glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][(step // 2) % 4]
+    _put(img, fx, fy + 7, glow)
+    _put(img, fx + 15, fy + 7, glow)
+
+
+def _screen_light(img: Image.Image, fx: int, fy: int, color, amount: float) -> None:
+    """The light of a screen on the fox's white chin and cheeks."""
+    px = img.load()
+    for y in range(fy + 9, fy + 15):
+        for x in range(fx, fx + 16):
+            if 0 <= x < 32 and 0 <= y < 32 and px[x, y] == FOX_WHITE:
+                px[x, y] = _mix(FOX_WHITE, color, amount)
+
+
+def _sparkles(img: Image.Image, step: int) -> None:
+    spots = [(2, 3), (29, 2), (3, 13), (28, 12)]
+    for i, (x, y) in enumerate(spots):
+        if (i + step) % 2 == 0:
+            color = (255, 240, 120) if i % 2 else (255, 255, 255)
+            _put(img, x, y, color)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                _put(img, x + dx, y + dy, _mix((0, 0, 0), color, 0.45))
+
+
+# ---------- the badge on the gamer screen (5 rows tall) ----------
+
+GREY, LIGHT, DARK = (95, 95, 110), (190, 190, 200), (25, 25, 35)
+SCREEN_BLUE = (90, 170, 255)
+WHITE = (235, 238, 245)
+PS_BLUE = (40, 120, 255)
+
+BADGES = {
+    "deck": [
+        ".GGGGGGGGGGG.",
+        "GLGSSSSSSSGDG",
+        "LLLSSSSSSSDGD",
+        "GLGSSSSSSSGDG",
+        ".GG.......GG.",
+    ],
+    "ps5": [
+        "..WBBBBBBW..",
+        ".WWWKKKKWWW.",
+        "WWWWWKKWWWWW",
+        "WWWW....WWWW",
+        ".WW......WW.",
+    ],
+    "laptop": [
+        ".GGGGGGGGG.",
+        ".GSSSSSSSG.",
+        ".GSSSSSSSG.",
+        "LLLLLLLLLLL",
+        ".LLLLLLLLL.",
+    ],
+    "desktop": [
+        "GGGGGGG.TTT",
+        "GSSSSSG.TRT",
+        "GSSSSSG.TTT",
+        "GGGGGGG.TRT",
+        "..GGG...TTT",
+    ],
+}
+
+
+def badge_width(kind: str) -> int:
+    return len(BADGES[kind][0]) if kind in BADGES else 0
+
+
+def badge(img: Image.Image, kind: str, cx: int, y: int, step: int) -> None:
+    """The machine's little icon, centered on column cx."""
+    rows = BADGES.get(kind)
+    if not rows:
+        return
+    colors = {"G": GREY, "L": LIGHT, "D": LIGHT, "K": DARK, "W": WHITE, "B": PS_BLUE, "T": (60, 60, 72),
+              "S": SCREEN_BLUE if kind != "laptop" else (110, 200, 255),
+              "R": lambda rx, ry: rainbow(step * 0.12 + ry * 0.2)}
+    _sprite(img, rows, cx - len(rows[0]) // 2, y, colors)
+
+
+# ---------- what the pet holds while it plays ----------
+
+PROPS = {
+    "deck": ([
+        ".GGGGGGGGGGGG.",
+        "GLGGSSSSSSGGDG",
+        "LLLGSSSSSSGDGD",
+        "GLGGSSSSSSGGDG",
+        ".GGGGGGGGGGGG.",
+    ], [
+        ".GGGGGGGG.",
+        "LGSSSSSSGD",
+        "GGSSSSSSGG",
+        ".GGGGGGGG.",
+    ]),
+    "ps5": ([
+        "..WBBBBBBW..",
+        ".WWWKKKKWWW.",
+        "WWWWWKKWWWWW",
+        "WWW......WWW",
+    ], [
+        ".WWBBBBWW.",
+        "WWWWKKWWWW",
+        "WW......WW",
+    ]),
+    "desktop": ([
+        "KKKKKKKKKKKKKK",
+        "KRRRRRRRRRRRRK",
+        "KKKKKKKKKKKKKK",
+    ], [
+        "KKKKKKKKKK",
+        "KRRRRRRRRK",
+        "KKKKKKKKKK",
+    ]),
+}
+
+
+def prop(img: Image.Image, kind: str, cx: int, top: int, step: int, small: bool = False) -> bool:
+    """Draws the device centered on column cx; False when the pet should keep its own prop (the laptop)."""
+    if kind not in PROPS:
+        return False
+    rows = PROPS[kind][1 if small else 0]
+    shimmer = (110, 200, 255) if step % 4 < 2 else SCREEN_BLUE
+    colors = {"G": (70, 70, 84), "L": LIGHT, "D": LIGHT, "S": shimmer, "W": WHITE, "K": (30, 30, 38),
+              "B": PS_BLUE, "R": lambda rx, ry: rainbow(step * 0.06 + rx * 0.08)}
+    _sprite(img, rows, cx - len(rows[0]) // 2, top, colors)
+    return True
+
+
+# ---------- the fox playing on it: a full screen scene and its opening ----------
+
+def _deck(img: Image.Image, step: int, power: float) -> None:
+    fx, fy = 8, 0
+    _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
+    _headset(img, fx, fy, step)
+    for x in range(12, 20):
+        _put(img, x, 15, FOX_WHITE)
+    body, edge = (60, 60, 72), (42, 42, 52)
+    for y in range(16, 27):
+        for x in range(1, 31):
+            if (x, y) in ((1, 16), (30, 16), (1, 26), (30, 26)):
+                continue
+            _put(img, x, y, edge if y in (16, 26) or x in (1, 30) else body)
+    for x0 in (2, 24):  # the grips under the hands
+        for x in range(x0, x0 + 6):
+            _put(img, x, 27, edge)
+    for x, y in ((4, 18), (3, 19), (4, 19), (5, 19), (4, 20)):  # d-pad
+        _put(img, x, y, LIGHT)
+    for x, y in ((27, 18), (26, 19), (28, 19), (27, 20)):  # face buttons
+        _put(img, x, y, LIGHT)
+    for sx in (4, 26):  # sticks
+        for x in range(sx, sx + 3):
+            for y in range(22, 25):
+                _put(img, x, y, (35, 35, 44))
+        _put(img, sx + 1, 23, (130, 130, 145))
+    # the screen: off, a flash as it wakes, then a tiny game with a runner that jumps over a coin
+    if power < 0.35:
+        fill = (8, 8, 12)
+    elif power < 0.6:
+        fill = (200, 220, 255)
+    else:
+        fill = None
+    for y in range(17, 26):
+        for x in range(9, 23):
+            if fill:
+                _put(img, x, y, fill)
+            else:
+                sky = _mix((20, 28, 80), (60, 90, 170), (y - 17) / 8)
+                _put(img, x, y, (60, 180, 90) if y >= 24 else sky)
+    if fill is None:
+        hx = 10 + step % 10
+        hy = 21 if step % 4 in (1, 2) else 22
+        for x, y in ((hx, hy), (hx + 1, hy), (hx, hy + 1), (hx + 1, hy + 1)):
+            if 9 <= x < 23:
+                _put(img, x, y, (255, 210, 60))
+        if step % 2 == 0:
+            _put(img, 19, 19, (255, 240, 120))
+        _screen_light(img, fx, fy, (150, 190, 255), 0.35 if step % 2 == 0 else 0.2)
+    _put(img, 29, 25, (70, 255, 110) if power >= 0.35 else (20, 60, 30))  # power light
+    for x0 in (0, 29):  # the fox's paws hold the sides
+        for x in range(x0, x0 + 3):
+            for y in range(19, 22):
+                _put(img, x, y, (255, 120, 30))
+        _put(img, x0 + 1, 22, FOX_WHITE)
+
+
+def _ps5(img: Image.Image, step: int, power: float) -> None:
+    # the console stands at the right: white wings around a black core with a blue light
+    core, stand = (22, 22, 30), (45, 45, 55)
+    for y in range(3, 30):
+        for x in range(26, 29):
+            _put(img, x, y, core)
+    for y in range(6, 29):
+        _put(img, 24, y, WHITE)
+        _put(img, 25, y, (210, 214, 225))
+    for y in range(4, 28):
+        _put(img, 29, y, (210, 214, 225))
+        _put(img, 30, y, WHITE)
+    lit_from = 29 - round(power * 25)
+    for y in range(4, 29):
+        if y >= lit_from:
+            pulse = 0.65 + 0.35 * ((step + y) % 6 < 3)
+            _put(img, 27, y, tuple(round(c * pulse) for c in PS_BLUE))
+    for x in range(23, 32):
+        _put(img, x, 30, stand)
+    fx, fy = 3, 2
+    _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
+    _headset(img, fx, fy, step)
+    for y in range(17, 21):
+        for x in range(6, 18):
+            _put(img, x, y, FOX_WHITE if 8 <= x <= 15 else (255, 120, 30))
+    pad = [
+        "..WWWWWWWWWWWW..",
+        ".WWLWWKKKKWWDWW.",
+        "WWLLLWKKKKWDWDWW",
+        "WWWLWWWWWWWWDWWW",
+        "WWWW........WWWW",
+        ".WW..........WW.",
+    ]
+    _sprite(img, pad, 2, 21, {"W": WHITE, "K": DARK, "L": (120, 120, 135), "D": (120, 120, 135)})
+    if power >= 1:
+        for x in range(8, 12):
+            _put(img, x, 21, PS_BLUE if step % 4 < 3 else (120, 180, 255))
+    for x0 in (2, 16):  # the paws on the grips
+        for x in range(x0, x0 + 2):
+            for y in range(23, 25):
+                _put(img, x, y, (255, 120, 30))
+
+
+def _laptop(img: Image.Image, step: int, power: float) -> None:
+    fx, fy = 8, 0
+    _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
+    _headset(img, fx, fy, step)
+    for y in range(15, 26):
+        for x in range(10, 22):
+            _put(img, x, y, FOX_WHITE if 12 <= x <= 19 else (255, 120, 30))
+    height = max(1, round(11 * power))
+    lid, rim = (55, 55, 66), (95, 95, 110)
+    for y in range(27 - height, 27):
+        for x in range(5, 27):
+            _put(img, x, y, rim if y == 27 - height or x in (5, 26) else lid)
+    if height >= 5:  # a light strip across the lid (no logo)
+        cy = 27 - height // 2 - 1
+        bright = step % 4 < 2
+        for x in range(12, 21):
+            edge = x in (12, 20)
+            _put(img, x, cy, (200, 40, 35) if edge else (255, 70, 55) if bright else (220, 50, 40))
+    for x in range(3, 29):
+        _put(img, x, 27, (160, 165, 180))
+        _put(img, x, 28, (110, 115, 130))
+    if power >= 0.6:
+        _screen_light(img, fx, fy, (150, 190, 255), 0.3 if step % 2 == 0 else 0.18)
+        for x in (4, 27):  # the keyboard light leaks at the sides
+            _put(img, x, 26, (255, 60, 50))
+
+
+def _desktop(img: Image.Image, step: int, power: float) -> None:
+    chair, stripe = (40, 40, 52), (200, 30, 50)
+    for y in range(0, 22):
+        for x in range(5, 27):
+            if y == 0 and x in (5, 26):
+                continue
+            _put(img, x, y, stripe if x in (7, 8, 23, 24) else chair)
+    fx, fy = 8, 1
+    _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
+    _headset(img, fx, fy, step)
+    for y in range(16, 22):
+        for x in range(10, 22):
+            _put(img, x, y, FOX_WHITE if 13 <= x <= 18 else (255, 120, 30))
+    reach = power * 34  # the RGB wakes up from left to right
+
+    def rgb(x: int, shift: float = 0.0):
+        return rainbow(step * 0.06 + x * 0.04 + shift) if x <= reach else (25, 25, 32)
+
+    for x in range(4, 22):  # the keyboard in front of the fox
+        _put(img, x, 21, (30, 30, 38))
+        _put(img, x, 22, rgb(x) if x not in (4, 21) else (30, 30, 38))
+    for x, y in ((24, 21), (25, 21), (24, 22), (25, 22)):  # the mouse
+        _put(img, x, y, rgb(x, 0.5) if y == 21 else (30, 30, 38))
+    for x0 in (7, 16):
+        for x in range(x0, x0 + 2):
+            _put(img, x, 20, (255, 120, 30))
+    for x in range(32):  # the desk and its glow under the edge
+        _put(img, x, 23, (95, 64, 42))
+        _put(img, x, 24, (62, 42, 28))
+        _put(img, x, 25, rgb(x, 0.25))
+    for y in range(26, 32):
+        for x in (2, 3):
+            _put(img, x, y, (40, 40, 50))
+        for x in range(21, 29):  # the tower under the desk, with a fan that spins colors
+            _put(img, x, y, (35, 35, 45) if x in (21, 28) or y in (26, 31) else (18, 18, 24))
+    ring = [(24, 28), (25, 28), (26, 29), (26, 30), (25, 30), (24, 30), (23, 29), (23, 28)]
+    for i, (x, y) in enumerate(ring):
+        _put(img, x, y - 1, rgb(x, i / 8))
+    _put(img, 24, 28, (200, 200, 220) if power >= 1 else (40, 40, 50))
+
+
+SCENES = {"deck": _deck, "ps5": _ps5, "laptop": _laptop, "desktop": _desktop}
+
+
+def scene_frames(kind: str) -> tuple[list[Image.Image], list[int]]:
+    """The fox playing on the machine, as a loop."""
+    draw = SCENES.get(kind, _desktop)
+    frames = []
+    for step in range(SCENE_FRAMES):
+        img = _canvas()
+        draw(img, step, 1.0)
+        frames.append(img)
+    return frames, [SCENE_MS] * SCENE_FRAMES
+
+
+def intro_frames(kind: str) -> tuple[list[Image.Image], list[int]]:
+    """About 3 s: the machine wakes up (screen, light, lid or RGB), then a few sparkles."""
+    draw = SCENES.get(kind, _desktop)
+    frames = []
+    for step in range(INTRO_FRAMES):
+        img = _canvas()
+        draw(img, step, min(1.0, step / 6))
+        if step >= 8:
+            _sparkles(img, step)
+        frames.append(img)
+    return frames, [INTRO_MS] * INTRO_FRAMES

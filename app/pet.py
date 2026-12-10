@@ -18,7 +18,7 @@ import re
 
 from PIL import Image
 
-from . import bigpet, characters, live
+from . import bigpet, characters, devices, live
 
 SOURCES = ("auto", "routine", "time", "weather", "mood")
 PERIODS = ("now", "morning", "afternoon", "evening", "night")
@@ -202,7 +202,7 @@ def key(options: dict, state: dict) -> str:
     o = clean(options)
     o.pop("routine")  # the rules only matter through the mood they give
     return f"{sorted(o.items())}:{state['mood']}:{state['period']}:{state['game']}:" \
-           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}"
+           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}:{state.get('device')}"
 
 
 # ---------- drawing helpers ----------
@@ -707,7 +707,24 @@ def _st_dumbbell(img, dy) -> None:
                 _put(img, x, y + dy, (60, 60, 75))
 
 
-def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes) -> None:
+def _st_gaming_prop(img, device, dy, step) -> None:
+    """The standing pet plays on the user's own machine when it is known, else on a controller."""
+    if device == "laptop":
+        _st_laptop(img, dy, step)
+    elif not (device and devices.prop(img, device, 27, (27 if device == "deck" else 28) + dy, step, small=True)):
+        _st_controller(img, dy, step)
+
+
+def _gaming_prop(img, device, look, hy, dy, step) -> None:
+    if device == "laptop":
+        _laptop(img, look, hy, dy, step)
+        return
+    top = _prop_box(look, dy, hy) + (1 if look == "body" else 0)
+    if not (device and devices.prop(img, device, 16, top, step)):
+        _controller(img, look, hy, dy, step)
+
+
+def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, device=None) -> None:
     if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
         _st_sunglasses(img, hy)
     if flags.get("beanie") and mood not in ("gaming", "chill", "party", "workout"):
@@ -735,7 +752,7 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
         _st_headphones(img, hy, step, gamer=False)
     elif mood == "gaming":
         _st_headphones(img, hy, step, gamer=True)
-        _st_controller(img, dy, step)
+        _st_gaming_prop(img, device, dy, step)
         if game == "fire":
             _flames(img, step)
     elif mood == "party":
@@ -813,7 +830,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", look, eyes, breath, sway, dy,
                                  rosy=mood in ROSY)
             if stand:
-                _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes)
+                _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, state.get("device"))
                 out.append(img)
                 continue
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
@@ -841,7 +858,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             (_face_headphones(img, hy, step, gamer=False) if foxface else _headphones(img, hx, hy, step, gamer=False))
         elif mood == "gaming":
             (_face_headphones(img, hy, step, gamer=True) if foxface else _headphones(img, hx, hy, step, gamer=True))
-            _controller(img, look, hy + low, dy, step)
+            _gaming_prop(img, state.get("device"), look, hy + low, dy, step)
             if game == "fire":
                 _flames(img, step)
         if not umbrella:

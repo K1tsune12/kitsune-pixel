@@ -9,14 +9,16 @@ from __future__ import annotations
 
 from PIL import Image
 
+from . import devices
 from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
 from .samples import FOX
 
-THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple")
-METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp")
+THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple", "deck", "ps5", "laptop", "desktop")
+METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp", "bat")
 TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
-           "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20}
+           "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20,
+           "device": "auto", "badge": False, "intro": True, "scene": False}
 PET_SECONDS = (5, 10, 15, 20, 30)
 GAMER_SECONDS = (10, 20, 30, 60)
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
@@ -33,6 +35,7 @@ LETTERS = {
     "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"],
     "V": ["101", "101", "101", "101", "010"], "-": ["000", "000", "111", "000", "000"],
     "E": ["111", "100", "110", "100", "111"], "°": ["111", "101", "111", "000", "000"],
+    "B": ["110", "101", "110", "101", "110"],
 }
 FONT = {**SMALL, **LETTERS}
 TALL = {
@@ -48,7 +51,7 @@ TALL = {
     "9": ["1111", "1001", "1001", "1111", "0001", "0001", "1111"],
     "-": ["0000", "0000", "0000", "1111", "0000", "0000", "0000"],
 }
-LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRAM", "gputemp": "GPU°", "cputemp": "CPU°"}
+LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRAM", "gputemp": "GPU°", "cputemp": "CPU°", "bat": "BAT"}
 
 PALETTES = {
     "arcade": {
@@ -75,6 +78,31 @@ PALETTES["ghost"] = {
     "frame": None, "underline": (255, 110, 210),
 }
 PALETTES["purple"] = PALETTES["ghost"]
+# the machine themes: picked by hand, never switched on their own
+PALETTES["deck"] = {
+    "label": (200, 205, 220), "bars": [(90, 160, 255), (200, 200, 215), (255, 160, 60)], "empty": (28, 28, 36),
+    "frame": None, "underline": (90, 160, 255),
+}
+PALETTES["ps5"] = {
+    "label": (235, 240, 255), "bars": [(40, 120, 255), (235, 240, 255), (90, 180, 255)], "empty": (10, 20, 50),
+    "frame": None, "underline": (40, 120, 255),
+}
+PALETTES["laptop"] = {
+    "label": (255, 50, 40), "bars": [(255, 40, 40), (255, 130, 60), (200, 200, 210)], "empty": (40, 6, 6),
+    "frame": None, "underline": (255, 40, 40),
+}
+PALETTES["desktop"] = {  # RGB: its colors run through the rainbow every frame
+    "label": (255, 255, 255), "bars": [(255, 0, 0), (0, 255, 0), (0, 0, 255)], "empty": (20, 20, 28),
+    "frame": None, "underline": (255, 255, 255),
+}
+
+
+def _rgb_palette(step: int) -> dict:
+    base = step * 0.12
+    return {**PALETTES["desktop"], "label": devices.rainbow(base), "underline": devices.rainbow(base + 0.5),
+            "bars": [devices.rainbow(base + i * 0.33) for i in range(3)]}
+
+
 # the fox's own drawing, in purples, for the purple theme
 PURPLE_FOX = {"O": (165, 85, 250), "P": (255, 120, 210), "W": (240, 225, 255), "K": (30, 8, 50)}
 GHOST_TOP, GHOST_BOTTOM =(22, 0, 40), (75, 12, 105)  # the purple gradient behind everything
@@ -132,6 +160,9 @@ def mood(snap: dict) -> str:
 
 def metric(snap: dict, name: str) -> tuple[int | None, float]:
     """(the number to write, how full the bar is 0..1)."""
+    if name == "bat":
+        level = (snap.get("battery") or {}).get("percent")
+        return (None, 0.0) if level is None else (round(level), max(0.0, min(1.0, level / 100)))
     if name in TEMPS:
         t = snap.get("gpuTemp" if name == "gputemp" else "cpuTemp")
         return (None, 0.0) if t is None else (round(t), max(0.0, min(1.0, (t - 30) / 65)))
@@ -180,7 +211,7 @@ def _reaction(img: Image.Image, kind: str, step: int) -> None:
                 _put(img, x, y, (255, 240, 120) if i % 2 else (255, 255, 255))
 
 
-def _fps(img: Image.Image, fps: int | None, pal: dict, step: int) -> None:
+def _fps(img: Image.Image, fps: int | None, pal: dict, step: int, device: str | None = None) -> None:
     if pal["frame"]:
         for x in range(16, 32):
             _put(img, x, 0, pal["frame"])
@@ -188,7 +219,10 @@ def _fps(img: Image.Image, fps: int | None, pal: dict, step: int) -> None:
         for y in range(0, 14):
             _put(img, 16, y, pal["frame"])
             _put(img, 31, y, pal["frame"])
-    _text(img, "FPS", FONT, 24 - _text_width("FPS", FONT) // 2, 1 if pal["frame"] else 0, pal["label"])
+    if device:  # the machine's badge takes the place of the word FPS
+        devices.badge(img, device, 24, 1 if pal["frame"] else 0, step)
+    else:
+        _text(img, "FPS", FONT, 24 - _text_width("FPS", FONT) // 2, 1 if pal["frame"] else 0, pal["label"])
     text = "--" if fps is None else str(max(0, min(999, fps)))
     width = len(text) * 5 - 1
     x = 24 - width // 2
@@ -206,6 +240,10 @@ def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segm
     value, fill = metric(snap, name)
     if name in TEMPS and value is not None:
         color = (255, 60, 50) if value > FIRE_ABOVE else (255, 160, 40) if value >= FIRE_ABOVE - 5 else color
+    if name == "bat" and value is not None:
+        charging = (snap.get("battery") or {}).get("charging")
+        color = (70, 255, 110) if charging and step % 2 == 0 else (255, 60, 50) if value <= 15 \
+            else (255, 200, 40) if value <= 35 else color
     _text(img, LABELS[name], FONT, 0, y, color)
     text = "--" if value is None else str(value)
     _text(img, text, FONT, BASE - _text_width(text, FONT), y, (235, 235, 245) if value is not None else (90, 90, 110))
@@ -338,16 +376,18 @@ def _mascot(img: Image.Image, mascot: Image.Image, step: int) -> None:
                 _put(img, x, y - 1 + bob, (r, g, b))
 
 
-def frames(snap: dict, options: dict | None = None,
-           mascot: Image.Image | None = None) -> tuple[list[Image.Image], list[int]]:
+def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None = None,
+           device: str | None = None) -> tuple[list[Image.Image], list[int]]:
+    """device: the machine, for its badge (drawn only when the badge option is on)."""
     opts = {**DEFAULT, **(options or {})}
     theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
-    pal = PALETTES[theme]
+    badge = device if opts.get("badge") and device in devices.KINDS else None
     rows = clean_rows(opts.get("rows"))
     react = mood(snap)
     own = mascot if opts.get("mascot") else None
     out, durations = [], []
     for step in range(4):
+        pal = _rgb_palette(step) if theme == "desktop" else PALETTES[theme]
         img = _canvas()
         if own is not None:
             if theme in ("ghost", "purple"):
@@ -366,7 +406,7 @@ def frames(snap: dict, options: dict | None = None,
         if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
         _reaction(img, react, step)
-        _fps(img, snap.get("fps"), pal, step)
+        _fps(img, snap.get("fps"), pal, step, badge)
         for i, name in enumerate(rows):
             _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme in ("arcade", "cyber"), step)
         if theme == "cyber":
@@ -378,12 +418,14 @@ def frames(snap: dict, options: dict | None = None,
     return out, durations
 
 
-def key(snap: dict, options: dict | None = None) -> str:
+def key(snap: dict, options: dict | None = None, device: str | None = None) -> str:
     """Changes when the picture would change."""
     opts = {**DEFAULT, **(options or {})}
     rows = clean_rows(opts.get("rows"))
     values = [metric(snap, r)[0] for r in rows]
-    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}"
+    charging = "bat" in rows and (snap.get("battery") or {}).get("charging")
+    badge = device if opts.get("badge") else None
+    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}:{badge}:{charging}"
 
 
 def clean_rows(rows) -> list[str]:
@@ -403,7 +445,9 @@ def clean(options: dict | None) -> dict:
     return {"theme": o["theme"] if o.get("theme") in THEMES else "arcade", "rows": rows, "auto": bool(o.get("auto")),
             "every": every if every in EVERY else 3, "games": games, "mascot": bool(o.get("mascot")),
             "pet": bool(o.get("pet")), "petSeconds": pet_seconds if pet_seconds in PET_SECONDS else 10,
-            "gamerSeconds": gamer_seconds if gamer_seconds in GAMER_SECONDS else 20}
+            "gamerSeconds": gamer_seconds if gamer_seconds in GAMER_SECONDS else 20,
+            "device": o.get("device") if o.get("device") in devices.CHOICES else "auto",
+            "badge": bool(o.get("badge")), "intro": bool(o.get("intro", True)), "scene": bool(o.get("scene"))}
 
 
 assert BASE == 32

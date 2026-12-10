@@ -13,6 +13,9 @@ Anything else shown by hand (show now, a mode, a drawing) pauses the playlist un
 
 Game mode: with it on, a game coming to the front pins the gamer screen (the fox with FPS and meters, refreshed every
 few seconds). When the game's process ends, what was there before comes back: a pinned live screen, or the playlist.
+A short opening (the machine waking up) can play first, and the gamer screen can take turns with the fox playing on
+the machine and with the pet. On a Steam Deck or a PS5 the Decky plugin tells which game Steam is running, so only a
+real game counts there (no process scanning).
 """
 from __future__ import annotations
 
@@ -23,14 +26,16 @@ import time
 
 from PIL import Image
 
-from . import characters, gamer, live, modes, pet, telemetry, weather
+from . import characters, devices, gamer, live, modes, pet, telemetry, weather
 
 log = logging.getLogger(__name__)
 
-KINDS = ("clock", "foxclock", "weather", "gamer", "pet")
+KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene")
 LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Raposa com clima",
-          "gamer": "Raposa gamer", "pet": "Bichinho"}
+          "gamer": "Raposa gamer", "pet": "Bichinho", "scene": "Raposa no aparelho", "intro": "Abertura do jogo"}
 GAME_CHECK_SECONDS = 2
+INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
+STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
 
@@ -57,7 +62,10 @@ class LiveScheduler:
         self._before: dict | None = None
         self._game_checked = 0.0
         self._gamer_sent_at = 0.0
-        self._pin_kind: str | None = None  # gamer or pet, while the gamer screen takes turns with the pet
+        self._pin_kind: str | None = None  # gamer, scene or pet, while the gamer screen takes turns
+        self._intro: float | None = None  # 0: the opening waits to be sent; later: when it is over
+        self.steam_game: dict | None = None  # {"appid", "name"} that Steam runs, told by the Decky plugin
+        self._steam_heard = 0.0  # when the plugin last said it; 0 = it never did, so processes are scanned
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
@@ -88,6 +96,7 @@ class LiveScheduler:
         self.showing = None
         self.sent_key = None
         self.game_pinned = False
+        self._intro = None
         self._emit()
 
     def resumed(self) -> None:
@@ -149,14 +158,21 @@ class LiveScheduler:
         self._play(now)
 
     def _pinned_kind(self, now: float) -> str:
-        """The pinned screen, except that the gamer screen can take turns with the pet (in its gaming mood)."""
+        """The pinned screen, except that the gamer screen opens with the machine waking up and can take turns with
+        the fox on the machine and with the pet (in its gaming mood)."""
         if self.pinned != "gamer":
             return self.pinned
         options = self.gamer_options()
         kind = "gamer"
-        if options.get("pet"):
-            cycle = options["gamerSeconds"] + options["petSeconds"]
-            kind = "gamer" if now % cycle < options["gamerSeconds"] else "pet"
+        if self._intro is not None and (self._intro == 0 or now < self._intro):
+            kind = "intro"
+        else:
+            self._intro = None
+            extras = [k for k, on in (("scene", options.get("scene")), ("pet", options.get("pet"))) if on]
+            if extras:
+                cycle = options["gamerSeconds"] + options["petSeconds"] * len(extras)
+                at = now % cycle - options["gamerSeconds"]
+                kind = "gamer" if at < 0 else extras[min(len(extras) - 1, int(at // options["petSeconds"]))]
         if kind != self._pin_kind:
             self._pin_kind = kind
             self.sent_key = None
@@ -230,6 +246,16 @@ class LiveScheduler:
     def gamer_options(self) -> dict:
         return gamer.clean(self._api._library.settings.get("gamer"))
 
+    def device(self) -> str:
+        """The machine: the user's pick on the Gamer page, or what this one is."""
+        return devices.resolve(self.gamer_options()["device"])
+
+    def play_intro(self) -> None:
+        """The gamer screen comes up with the opening first (also the Gamer page's test button)."""
+        self.took_over(pinned="gamer")
+        self._intro = 0
+        self._pin_kind = None
+
     def pet_options(self) -> dict:
         return pet.clean(self._api._library.settings.get("pet"))
 
@@ -249,7 +275,10 @@ class LiveScheduler:
             game_mood = gamer.mood(self.snap) if self.game and self.snap else "play"
         if self.pinned == "gamer":  # taking turns with the gamer screen: always in its gaming look
             options = {**options, "game": True}
-        return pet.resolve(options, self._today(), real, game_mood)
+        state = pet.resolve(options, self._today(), real, game_mood)
+        if state["mood"] == "gaming":
+            state["device"] = self.device()  # it plays on the same machine as the user
+        return state
 
     def gamer_mascot(self):
         """The user's own sprite (mascot.png in the data folder), re-read only when the file changes."""
@@ -267,10 +296,32 @@ class LiveScheduler:
                 return None
         return self._mascot
 
+    def steam_says(self, game: dict | None) -> None:
+        """The Decky plugin's word on what Steam runs (None: nothing). From then on only this counts as a game."""
+        self._steam_heard = self._clock()
+        self.steam_game = {"appid": int(game.get("appid") or 0), "name": str(game.get("name") or "")[:80]} \
+            if game else None
+        self._game_checked = 0.0  # look at it on the next tick
+
+    def _watch_steam(self, now: float) -> None:
+        if now - self._steam_heard > STEAM_STALE_SECONDS:  # the plugin went quiet: back to scanning processes
+            self._steam_heard = 0.0
+            self.steam_game = None
+        running = self.steam_game
+        if self.game:
+            if not running or running["appid"] != self.game.get("appid"):
+                self._game_ended(now)
+            return
+        if running and self.gamer_options()["auto"]:
+            self._game_started(None, running["name"] or f"App {running['appid']}", appid=running["appid"])
+
     def _watch_game(self, now: float) -> None:
         if now - self._game_checked < GAME_CHECK_SECONDS:
             return
         self._game_checked = now
+        if self._steam_heard or (self.game and self.game.get("appid") is not None):
+            self._watch_steam(now)
+            return
         if self.game:
             if not self._alive(self.game["pid"]):
                 self._game_ended(now)
@@ -283,9 +334,9 @@ class LiveScheduler:
         if telemetry.looks_like_game(path, full, counted, options["games"]):
             self._game_started(pid, telemetry.game_name(path))
 
-    def _game_started(self, pid: int, name: str) -> None:
-        log.info("game started: %s (pid %s)", name, pid)
-        self.game = {"pid": pid, "name": name}
+    def _game_started(self, pid: int | None, name: str, appid: int | None = None) -> None:
+        log.info("game started: %s (pid %s, appid %s)", name, pid, appid)
+        self.game = {"pid": pid, "name": name, "appid": appid}
         self._before = {"paused": self.paused, "pinned": self.pinned}
         self.pinned = "gamer"
         self.paused = True
@@ -293,11 +344,14 @@ class LiveScheduler:
         self.sent_key = None
         self.game_pinned = True
         self._gamer_sent_at = 0.0
+        self._intro = 0 if self.gamer_options()["intro"] else None
+        self._pin_kind = None
         self._emit()
 
     def _game_ended(self, now: float) -> None:
         log.info("game ended: %s", self.game["name"] if self.game else "?")
         self.game = None
+        self._intro = None
         self.telemetry.stop_fps()
         before, self._before = self._before or {}, None
         if self.game_pinned and self.pinned == "gamer":
@@ -316,8 +370,14 @@ class LiveScheduler:
         self._emit()
 
     def read_telemetry(self) -> dict:
-        self.snap = self.telemetry.read(self.game["pid"] if self.game else None)
-        return self.snap
+        snap = self.telemetry.read(self.game["pid"] if self.game else None)
+        if "bat" in self.gamer_options()["rows"]:
+            try:
+                snap["battery"] = devices.battery(self.device())
+            except Exception:  # noqa: BLE001 - no battery reading is just "--"
+                snap["battery"] = None
+        self.snap = snap
+        return snap
 
     # ---------- sending ----------
 
@@ -339,7 +399,9 @@ class LiveScheduler:
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
-            return gamer.key(self.read_telemetry(), options)
+            return gamer.key(self.read_telemetry(), options, self.device())
+        if kind in ("scene", "intro"):
+            return f"{kind}:{self.device()}"
         return None
 
     def ensure(self, kind: str) -> bool:
@@ -357,6 +419,8 @@ class LiveScheduler:
             self.sent_key = key
             if kind == "gamer":
                 self._gamer_sent_at = self._clock()
+            elif kind == "intro" and self._intro == 0:
+                self._intro = self._clock() + INTRO_SECONDS  # it plays once, then the gamer screen takes over
             return True
         finally:
             api._busy.release()
@@ -409,15 +473,20 @@ class LiveScheduler:
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
             options, mascot = self.gamer_options(), self.gamer_mascot()
-            same = (gamer.key(snap, options), getattr(self, "_mascot_stamp", None), api._gamma(),
+            device = self.device()
+            same = (gamer.key(snap, options, device), getattr(self, "_mascot_stamp", None), api._gamma(),
                     tuple(api._library.panel))
             cached = getattr(self, "_gamer_render", None)
             if cached and cached[0] == same:
                 return cached[1]  # the page asks every 2 s; most of the time nothing on screen changed
-            frames, durations = gamer.frames(snap, options, mascot)
+            frames, durations = gamer.frames(snap, options, mascot, device)
             result = live.encode(frames, durations, tuple(api._library.panel), api._gamma())
             self._gamer_render = (same, result)
             return result
+        elif kind == "scene":
+            frames, durations = devices.scene_frames(self.device())
+        elif kind == "intro":
+            frames, durations = devices.intro_frames(self.device())
         else:
             raise ValueError(f"Tela ao vivo desconhecida: {kind}")
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())

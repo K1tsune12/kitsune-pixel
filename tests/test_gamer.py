@@ -94,7 +94,11 @@ def test_options_are_cleaned():
                          "auto": 1, "games": [" a.exe ", "", 3]})
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
                      "games": ["a.exe", "3"], "mascot": False, "pet": False,
-                     "petSeconds": 10, "gamerSeconds": 20}
+                     "petSeconds": 10, "gamerSeconds": 20, "device": "auto", "badge": False, "intro": True,
+                     "scene": False}
+    assert gamer.clean({"device": "ps5", "badge": 1, "intro": 0, "scene": 1, "theme": "desktop"})["device"] == "ps5"
+    assert gamer.clean({"device": "toaster"})["device"] == "auto"
+    assert gamer.clean({"theme": "deck", "rows": ["bat"]})["rows"] == ["bat"]
 
 
 # ---------- game mode ----------
@@ -132,14 +136,14 @@ def game(tmp_path):
 def test_a_game_pins_the_gamer_screen_and_its_end_resumes_the_playlist(game):
     api, clock, state = game
     live = api._live
-    api.set_gamer({"auto": True, "every": 3})
+    api.set_gamer({"auto": True, "every": 3, "intro": False})
     sent = len(api._device.uploads)
     live.tick()
     assert live.pinned is None
     state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
     clock.advance(2)
     live.tick()
-    assert live.pinned == "gamer" and live.game == {"pid": 42, "name": "Hades II"}
+    assert live.pinned == "gamer" and live.game == {"pid": 42, "name": "Hades II", "appid": None}
     assert len(api._device.uploads) == sent + 1 and api._device.uploads[-1][0] is None
     live.telemetry.snap["fps"] = 50
     clock.advance(1)
@@ -211,7 +215,7 @@ def test_mascot_keeps_dark_parts_inside_and_drops_the_background():
 def test_the_gamer_screen_takes_turns_with_the_pet_in_its_gaming_look(game):
     api, clock, state = game
     live = api._live
-    api.set_gamer({"auto": True, "pet": True, "gamerSeconds": 20, "petSeconds": 10})
+    api.set_gamer({"auto": True, "pet": True, "gamerSeconds": 20, "petSeconds": 10, "intro": False})
     api.set_pet({"character": "cat", "source": "mood", "mood": "sad"})
     clock.now = 1_000_000.0  # 1_000_000 % 30 = 10: the gamer part of the cycle
     state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
@@ -227,3 +231,81 @@ def test_the_gamer_screen_takes_turns_with_the_pet_in_its_gaming_look(game):
     clock.advance(10)
     live.tick()
     assert live._pin_kind == "gamer"
+
+
+def test_a_game_opens_with_the_machine_waking_up(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "device": "deck"})
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    clock.advance(2)
+    live.tick()
+    assert live._pin_kind == "intro" and live.sent_key == "intro:deck"
+    sent = len(api._device.uploads)
+    clock.advance(2)
+    live.tick()
+    assert len(api._device.uploads) == sent  # the opening plays once, about 3 s
+    clock.advance(2)
+    live.tick()
+    assert live._pin_kind == "gamer" and len(api._device.uploads) == sent + 1
+
+
+def test_the_gamer_screen_takes_turns_with_the_fox_on_the_machine_and_the_pet(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "scene": True, "pet": True, "gamerSeconds": 20, "petSeconds": 10, "intro": False,
+                   "device": "ps5"})
+    clock.now = 1_000_000.0  # 1_000_000 % 40 = 0: the start of a cycle
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    live.tick()
+    assert live._pin_kind == "gamer"
+    clock.advance(20)  # 20 s in: the fox on the machine
+    live.tick()
+    assert live._pin_kind == "scene" and live.sent_key == "scene:ps5"
+    clock.advance(10)  # 30 s in: the pet, holding the same machine
+    live.tick()
+    assert live._pin_kind == "pet" and live.pet_state()["device"] == "ps5"
+    clock.advance(10)
+    live.tick()
+    assert live._pin_kind == "gamer"
+
+
+def test_on_a_deck_only_the_game_steam_runs_counts(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "intro": False})
+    api.set_steam_game(None)  # the plugin speaks: from now on processes are not scanned
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    clock.advance(2)
+    live.tick()
+    assert live.game is None and live.pinned is None
+    api.set_steam_game({"appid": 1145350, "name": "Hades II"})
+    live.tick()
+    assert live.game == {"pid": None, "name": "Hades II", "appid": 1145350} and live.pinned == "gamer"
+    api.set_steam_game(None)
+    api._resume_memo = (0.0, None)
+    live.tick()
+    assert live.game is None and live.pinned is None
+
+
+def test_a_quiet_plugin_ends_its_game(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "intro": False})
+    api.set_steam_game({"appid": 10, "name": "Game"})
+    live.tick()
+    assert live.game
+    state["alive"] = False
+    clock.advance(scheduler.STEAM_STALE_SECONDS + 1)
+    api._resume_memo = (0.0, None)
+    live.tick()
+    assert live.game is None and live._steam_heard == 0.0
+
+
+def test_steam_game_is_off_while_auto_is_off(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": False})
+    api.set_steam_game({"appid": 10, "name": "Game"})
+    live.tick()
+    assert live.game is None and live.pinned is None

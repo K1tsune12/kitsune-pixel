@@ -48,9 +48,9 @@ LOGIN_LIMIT = 5  # wrong codes per address per minute
 LOGIN_LIMIT_ALL = 20  # wrong codes in all per minute
 # methods the remote never calls: they open windows on the computer, close the app or manage the remote itself
 BLOCKED = {"quit_app", "open_data_folder", "import_files", "export_item", "pick_mascot", "set_autostart",
-           "remote_info", "set_remote", "new_remote_code"}
-# the plugin that runs the windowless core manages the remote, but it has no windows to open either
-LOCAL_BLOCKED = BLOCKED - {"remote_info", "set_remote", "new_remote_code"}
+           "remote_info", "set_remote", "new_remote_code", "set_steam_game"}
+# the plugin that runs the windowless core manages the remote and says what Steam runs, but it has no windows to open
+LOCAL_BLOCKED = BLOCKED - {"remote_info", "set_remote", "new_remote_code", "set_steam_game"}
 TOKEN_HEADER = "X-KP-Token"
 
 

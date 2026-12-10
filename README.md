@@ -81,9 +81,14 @@ One click puts an animation in the library: the fox's face as emoji for every mo
   the temperature or nothing under the time. With reactions on, it sleeps late at night, throws a little party on
   the full hour and dresses for the weather.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
-  neon arcade, RPG, green retro, cyber, purple fox or purple ghost look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
+  neon arcade, RPG, green retro, cyber, purple fox, purple ghost, Steam Deck, PS5, notebook or RGB desktop look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
+  It knows the machine it runs on (Steam Deck, PS5 running Linux, notebook or desktop, found by the hardware, or
+  picked by hand), and can open each game with that machine powering up for 3 seconds, show a little badge of it in
+  place of the word FPS, take turns with the fox playing on it, and add a battery meter (on a PS5, the
+  controller's). The pet plays along on the same machine. The look never changes by itself: the machine themes are
+  only there to pick.
   On Windows, CPU and RAM come from Windows and the GPU from the NVIDIA driver. The FPS comes from RivaTuner
   Statistics Server when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is
   detected and only watches that game. The CPU temperature needs MSI Afterburner open. On Linux, CPU, RAM and the CPU
@@ -164,7 +169,9 @@ Steam Deck and on other SteamOS-like systems with Decky, such as Bazzite.
 - **Keep the display going**: the playlist, live screens and the gamer fox run while Steam runs, also in Game Mode.
 - Connect or search for the display, turn it on or off, set the brightness.
 - Show the clock, the weather, the gamer fox or the pet right away, or go back to the playlist.
-- **Gamer fox in games** pins the gamer screen while a Steam game runs and brings back what was there after.
+- **Gamer fox in games** pins the gamer screen while a Steam game runs and brings back what was there after. The
+  plugin asks Steam which game is open, so only a game you really opened counts.
+- Show the fox playing on the machine, or test the game opening.
 - **Phone remote**: the same browser remote as the app, with its QR code and code in the menu. **Open the full app**
   shows the whole interface in Steam's browser.
 
@@ -295,6 +302,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/models.py` | The Models gallery's ready-made animations |
 | `app/bigpet.py` | The big pet drawing (whole body or face) and the real animals the generator draws from |
 | `app/gamer.py` | The gamer fox drawings |
+| `app/devices.py` | Which machine the games run on, its battery, and the fox playing on it |
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |
