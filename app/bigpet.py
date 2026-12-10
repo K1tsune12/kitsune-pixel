@@ -511,9 +511,10 @@ def blush(img, spec, hx, hy) -> None:
 
 
 def standing(name: str, look: str) -> bool:
-    """The fox's whole body stands (standfox); every other animal, and the face look, use the big sitting mold."""
+    """The fox and the wolf stand (standfox, standwolf); every other animal, and the face look, use the big sitting
+    mold."""
     spec = spec_for(name)
-    return look == "body" and bool(spec) and spec.get("kind") == "fox"
+    return look == "body" and bool(spec) and spec.get("kind") in ("fox", "wolf")
 
 
 def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False) -> tuple:
@@ -521,8 +522,9 @@ def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int =
     the origin of its own head box (see standfox)."""
     spec = spec_for(name)
     if standing(name, look):
-        from . import standfox
-        standfox.draw(img, spec["palette"], eyes, breath, sway, dy, rosy)
+        from . import standfox, standwolf
+        (standwolf if spec.get("kind") == "wolf" else standfox).draw(img, spec["palette"], eyes, breath, sway, dy,
+                                                                      rosy)
         return 0, dy + breath
     if look == "face" and spec.get("kind") == "fox":  # the fox has its own diamond face (standfox)
         from . import standfox

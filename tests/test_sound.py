@@ -126,3 +126,15 @@ def test_sound_info_reports_what_it_hears(sound):
     live.listener.snap.update(level=0.5, quiet=False, bpm=100.0)
     info = api.sound_info(True)
     assert info["snap"]["bpm"] == 100.0 and info["preview"]["width"] == 32 and not info["showing"]
+
+
+def test_the_wolf_stands_with_the_foxs_head_box():
+    from PIL import Image
+    from app import bigpet, characters, pet
+    assert bigpet.standing("wolf", "body") and not bigpet.standing("wolf", "face")
+    img = Image.new("RGB", (32, 32))
+    assert bigpet.draw(img, "wolf", "body", "open", 0, 0) == (0, 0) and img.getbbox()
+    frames, _ = pet.frames({"character": "wolf", "look": "body", "source": "mood", "mood": "gaming"},
+                           {"mood": "gaming", "period": "night", "weather": None, "game": "fire"})
+    assert frames[0].size == (32, 32)
+    assert "wolf" in characters.ORDER and characters.sprite("wolf").getbbox()
