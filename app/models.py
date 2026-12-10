@@ -108,7 +108,7 @@ def rain():
             for y in range(0, top + 4):
                 _put(img, x, y, (120, 125, 145) if y > top else (150, 155, 175))
         for x0, y0 in drops:
-            y = (y0 + t * 2) % 26 + 6
+            y = (y0 + t * 2) % 32 + 6  # one full track per loop; rows past the ground are not drawn
             x = (x0 - (y - 6) // 6) % S
             _put(img, x, y, (140, 190, 255))
             _put(img, x, y - 1, (90, 130, 200))
@@ -199,7 +199,7 @@ def sea():
 
 def aquarium():
     frames = []
-    for t in range(32):
+    for t in range(48):
         img = _canvas()
         _gradient(img, (30, 120, 190), (10, 50, 110), 0, 28)
         for x in range(S):
@@ -209,7 +209,7 @@ def aquarium():
             for y in range(14, 29):
                 sway = round(math.sin(t * math.pi / 8 + y / 3) * (28 - y) / 10)
                 _put(img, x0 + sway, y, (50, 170, 80))
-        fx = (t * 2) % 44 - 8  # the fish swimming across
+        fx = t - 8  # the fish swimming across, one track per loop
         fy = 14 + round(math.sin(t * math.pi / 8) * 2)
         for dx in range(6):
             for dy in range(-2, 3):
@@ -220,7 +220,7 @@ def aquarium():
                 _put(img, fx - 1, fy + dy, (255, 110, 30))
         _put(img, fx + 4, fy - 1, (20, 20, 30))
         for i, (bx, by) in enumerate(((10, 0), (20, 6), (15, 12))):  # bubbles
-            y = 27 - (t + by) % 28
+            y = 27 - (t + by) % 24
             _put(img, bx + (y // 4) % 2, y, (190, 230, 255))
         frames.append(img)
     return frames, [100] * len(frames)
@@ -295,14 +295,15 @@ def rainbow():
 def code_rain():
     frames = []
     rnd = random.Random(9)
-    streams = [(x, rnd.randrange(S), rnd.choice((1, 2)), rnd.randrange(6, 14)) for x in range(0, S, 2)]
-    for t in range(32):
+    loop = 48  # frames, and the length of every stream's track (the screen plus room for the longest tail)
+    streams = [(x, rnd.randrange(loop), rnd.choice((1, 2)), rnd.randrange(6, 14)) for x in range(0, S, 2)]
+    for t in range(loop):
         img = _canvas()
         for x, start, speed, length in streams:
-            head = (start + t * speed) % (S + length)
+            head = (start + t * speed) % loop
             for k in range(length):
                 y = head - k
-                glyph = random.Random(x * 97 + y * 13 + t // 3).random() > 0.3
+                glyph = random.Random(x * 97 + y * 13 + t // 4).random() > 0.3
                 if glyph:
                     c = (210, 255, 210) if k == 0 else _mix((60, 230, 100), (0, 40, 10), k / length)
                     _put(img, x, y, c)
