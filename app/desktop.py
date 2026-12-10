@@ -404,6 +404,20 @@ def make_tray(icon_image, on_open, on_quit, language: str = "pt-BR"):
     return QtTray(icon_image, on_open, on_quit, language)
 
 
+def dark_menus() -> None:
+    """Draws this app's Windows menus (the tray's) dark, through uxtheme's unnamed SetPreferredAppMode export."""
+    if sys.platform != "win32":
+        return
+    try:
+        uxtheme = ctypes.WinDLL("uxtheme")
+        set_preferred_app_mode = uxtheme[135]
+        set_preferred_app_mode.argtypes = [ctypes.c_int]
+        set_preferred_app_mode(2)  # force dark
+        uxtheme[136]()  # FlushMenuThemes
+    except (OSError, AttributeError):
+        log.info("dark menus are not available on this Windows")
+
+
 class Tray:
     def __init__(self, icon_image, on_open, on_quit, language: str = "pt-BR"):
         self._image = icon_image
@@ -423,6 +437,7 @@ class Tray:
             log.exception("tray is not available")
             return
         self._pystray = pystray
+        dark_menus()
         self._icon = pystray.Icon("kitsune-pixel", self._image, APP_NAME, menu=self._menu())
         self._icon.run_detached()
 
@@ -432,8 +447,12 @@ class Tray:
         return pystray.Menu(
             pystray.MenuItem(text["open"], lambda: self._on_open(), default=True),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem(text["quit"], lambda: self._on_quit()),
+            pystray.MenuItem(text["quit"], lambda: self._quit()),
         )
+
+    def _quit(self) -> None:
+        self.stop()
+        self._on_quit()
 
     def set_language(self, language: str) -> None:
         self._language = language
@@ -448,6 +467,14 @@ class Tray:
             except Exception:
                 log.exception("could not stop the tray icon")
             self._icon = None
+
+
+QT_DARK_MENU = """
+QMenu { background: #15121b; color: #eeeaf3; border: 1px solid #241f2e; padding: 4px; }
+QMenu::item { padding: 6px 18px; border-radius: 4px; }
+QMenu::item:selected { background: #ff7a1a; color: #0c0a10; }
+QMenu::separator { height: 1px; background: #241f2e; margin: 4px 6px; }
+"""
 
 
 class QtTray(Tray):
@@ -483,6 +510,7 @@ class QtTray(Tray):
         self._icon = QtWidgets.QSystemTrayIcon(QtGui.QIcon(pixmap))
         self._icon.setToolTip(APP_NAME)
         self._menu_widget = QtWidgets.QMenu()
+        self._menu_widget.setStyleSheet(QT_DARK_MENU)  # dark like the app, whatever the desktop theme is
         self._build_menu()
         self._icon.setContextMenu(self._menu_widget)
         self._icon.activated.connect(self._activated)
@@ -494,7 +522,7 @@ class QtTray(Tray):
         menu.clear()
         menu.addAction(text["open"]).triggered.connect(lambda *_: _safe_call(self._on_open))
         menu.addSeparator()
-        menu.addAction(text["quit"]).triggered.connect(lambda *_: _safe_call(self._on_quit))
+        menu.addAction(text["quit"]).triggered.connect(lambda *_: _safe_call(self._quit))
 
     def _activated(self, reason) -> None:
         if reason == self._qt.QSystemTrayIcon.ActivationReason.Trigger:
@@ -507,7 +535,12 @@ class QtTray(Tray):
 
     def stop(self) -> None:
         icon, self._icon = self._icon, None
-        if icon is not None:
+        if icon is None:
+            return
+        from qtpy import QtCore
+        if QtCore.QThread.currentThread() is self._bridge.thread():
+            icon.hide()  # already on Qt's thread (the tray menu's Quit): hide now, before the app winds down
+        else:
             self._bridge.call.emit(icon.hide)
 
 
