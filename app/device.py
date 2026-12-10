@@ -219,8 +219,10 @@ class DeviceService:
 
     def shutdown(self) -> None:
         try:
-            # quitting: say goodbye to the display if it answers quickly, Windows drops the link with the process anyway
-            self.run(self._drop_client(patience=1.5), timeout=2)
+            # quitting: Windows drops the link with the process anyway, so a quick goodbye is enough there; BlueZ keeps
+            # an LE link after the process ends, which would keep the display from the next app, so wait for it
+            patience = 1.5 if sys.platform == "win32" else 6
+            self.run(self._drop_client(patience=patience), timeout=patience + 1)
         except Exception:
             pass
         self._loop.call_soon_threadsafe(self._loop.stop)

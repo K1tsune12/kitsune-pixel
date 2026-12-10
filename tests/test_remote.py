@@ -461,6 +461,8 @@ def test_quick_state_is_small(tmp_path):
     from tests.test_library_api import FakeDevice
     api = Api(Library(tmp_path), device_factory=FakeDevice)
     state = api.quick_state()
-    assert set(state) >= {"device", "saved", "brightness", "language", "gamer", "live", "playlist", "remote"}
+    assert set(state) >= {"device", "saved", "brightness", "weatherPlace", "language", "gamer", "live", "playlist",
+                          "remote"}
+    assert state["weatherPlace"] is False and state["brightness"] is None
     assert state["remote"] is None and "items" not in state
     json.dumps(state)

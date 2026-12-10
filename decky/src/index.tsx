@@ -34,6 +34,7 @@ interface Quick {
   device: { state: string; address: string | null; name: string | null; info: { screenOn?: boolean } | null };
   saved: { address: string | null; name: string | null };
   brightness: number | null;
+  weatherPlace: boolean;
   language: string;
   gamer: Record<string, unknown> & { auto: boolean };
   live: { paused: boolean; pinned: string | null; showing: string | null; label: string; game: string | null };
@@ -196,8 +197,11 @@ function Content() {
                   onChange={(on) => run("power", () => api("set_power", on))} />
               </PanelSectionRow>
               <PanelSectionRow>
+                {/* the display does not tell its brightness: no number until one is chosen here or in the app */}
                 <SliderField label={t.brightness} value={brightness ?? quick.brightness ?? 50} min={5} max={100}
-                  step={5} showValue valueSuffix="%" onChange={onBrightness} />
+                  step={5} showValue={(brightness ?? quick.brightness) != null} valueSuffix="%"
+                  description={(brightness ?? quick.brightness) == null ? t.brightnessUnknown : undefined}
+                  onChange={onBrightness} />
               </PanelSectionRow>
             </>
           ) : (
@@ -233,8 +237,9 @@ function Content() {
           <PanelSectionRow>
             <Field label={t.now} description={live?.game ? `${t.game}: ${live.game}` : undefined}>{now}</Field>
           </PanelSectionRow>
-          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet]] as const).map(
-            ([kind, label]) => (
+          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet]] as const)
+            .filter(([kind]) => kind !== "weather" || quick.weatherPlace)  // the weather needs a place first
+            .map(([kind, label]) => (
               <PanelSectionRow key={kind}>
                 <ButtonItem layout="below" disabled={!!working} onClick={() => showLive(kind)}>
                   {working === kind ? "…" : label}
