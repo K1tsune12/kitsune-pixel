@@ -94,3 +94,18 @@ def test_the_pet_uses_the_settings_birthday_when_its_own_is_empty(party):
     state = pet.resolve({**live.pet_options(), "birthday": "12/12", "surprises": True, "source": "mood",
                          "mood": "happy"}, dt.datetime(2026, 12, 12, 15), None, None)
     assert state["mood"] == "party"
+
+
+def test_leap_day_birthdays_party_on_the_28th_in_other_years():
+    options = birthday.clean({"date": "29/02"})
+    assert birthday.is_today(options, dt.datetime(2027, 2, 28, 12))
+    assert not birthday.is_today(options, dt.datetime(2028, 2, 28, 12))
+    assert birthday.is_today(options, dt.datetime(2028, 2, 29, 12))
+
+
+def test_no_party_over_something_shown_by_hand(party):
+    api, clock, live = party
+    api.set_birthday({"date": "12/12"})
+    live.took_over()  # a GIF, a drawing or a timer the user put up
+    live.tick()
+    assert not live._party_until

@@ -29,6 +29,7 @@ HOP = 256  # samples per analysis frame: 62.5 frames a second at 16 kHz
 BANDS = 8
 MIN_BPM, MAX_BPM = 70, 180
 IDLE_SECONDS = 12  # the listener stops when nobody asked for it for this long
+RETRY_SECONDS = 8  # a capture that failed (no microphone, no output) is tried again after this
 
 
 def _fft(values: list[complex]) -> list[complex]:
@@ -180,6 +181,8 @@ class Listener:
     def __init__(self, clock=time.monotonic):
         self._clock = clock
         self._lock = threading.Lock()
+        self._control = threading.RLock()  # start and stop come from several threads
+        self._failed: tuple[str, float] | None = None  # (source, when) of the last capture that failed
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.source: str | None = None
@@ -191,19 +194,29 @@ class Listener:
     def start(self, source: str, sensitivity: int = 60) -> None:
         """Listens to source (or keeps listening); call it while the sound screen needs it."""
         source = source if source in SOURCES else "system"
-        self._wanted_at = self._clock()
+        now = self._clock()
+        self._wanted_at = now
         self.analyzer.sensitivity = sensitivity
-        if self._thread and self._thread.is_alive() and self.source == source:
-            return
-        self.stop()
-        self.source = source
-        self.error = None
-        self.analyzer = Analyzer(sensitivity=sensitivity)
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, args=(source, self._stop), name="audio", daemon=True)
-        self._thread.start()
+        with self._control:
+            if self._thread and self._thread.is_alive() and self.source == source:
+                return
+            if self._failed and self._failed[0] == source and now - self._failed[1] < RETRY_SECONDS:
+                return  # it just failed: try again in a while, and the page keeps showing why
+            self._stop_capture()
+            if source != self.source:
+                self.error = None
+            self.source = source
+            self.analyzer = Analyzer(sensitivity=sensitivity)
+            stop = threading.Event()
+            self._stop = stop
+            self._thread = threading.Thread(target=self._run, args=(source, stop), name="audio", daemon=True)
+            self._thread.start()
 
     def stop(self) -> None:
+        with self._control:
+            self._stop_capture()
+
+    def _stop_capture(self) -> None:
         self._stop.set()
         thread, self._thread = self._thread, None
         if thread and thread is not threading.current_thread():
@@ -230,6 +243,8 @@ class Listener:
         with self._lock:
             self.analyzer.feed(samples)
         self._fed_at = self._clock()
+        if self.error or self._failed:
+            self.error, self._failed = None, None  # it hears again
 
     def _run(self, source: str, stop: threading.Event) -> None:
         try:
@@ -240,6 +255,7 @@ class Listener:
         except Exception as error:  # no device, no permission, no tool: the page says why
             log.warning("audio capture failed: %s", error)
             self.error = str(error) or error.__class__.__name__
+            self._failed = (source, self._clock())
 
     def _run_windows(self, source: str, stop: threading.Event) -> None:
         import pyaudiowpatch as pa
@@ -280,9 +296,10 @@ class Listener:
         if not tool:
             raise RuntimeError("parec não encontrado (pacote pulseaudio-utils)")
         device = "@DEFAULT_MONITOR@" if source == "system" else "@DEFAULT_SOURCE@"
+        from .desktop import clean_child_env  # not the bundle's own libraries (AppImage, Decky core)
         process = subprocess.Popen([tool, f"--device={device}", f"--rate={RATE}", "--channels=1",
                                     "--format=s16le", "--raw", "--latency-msec=30"],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_child_env())
         try:
             while not stop.is_set():
                 data = process.stdout.read(HOP * 2)

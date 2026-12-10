@@ -76,6 +76,7 @@ class LiveScheduler:
         self._sound_level = 0.0
         self._sound_sent_at = 0.0
         self._stream: threading.Thread | None = None
+        self._stream_halt = threading.Event()  # set: the stream stops and stays stopped until the next sound send
         self.stream_fps = 0.0
         self._party_until = 0.0  # the birthday party is on the display until then
         self._party_day: dt.date | None = None  # the day the party was first shown
@@ -117,6 +118,7 @@ class LiveScheduler:
 
     def resumed(self) -> None:
         """The playlist was sent: it plays from its first position."""
+        self._party_until = 0.0
         self.game_pinned = False
         self.paused = False
         self.pinned = None
@@ -158,8 +160,6 @@ class LiveScheduler:
 
     def tick(self) -> None:
         api = self._api
-        if "sound" in (self.pinned, self.showing):
-            self.sound_snap()  # keeps the listener going while the sound screen is up
         self.listener.idle_check()
         if api._device.state != "connected":
             self._restart()
@@ -169,6 +169,10 @@ class LiveScheduler:
         if (getattr(api._device, "info", None) or {}).get("screenOn") is False:
             self.sent_key = None  # nothing is sent to a dark display; turning it on draws the live screen again
             return
+        if "sound" in (self.pinned, self.showing):
+            self.sound_snap()  # keeps the listener going while the sound screen is up
+        if self.sent_key and self.sent_key.startswith("sound-live") and not (self._stream and self._stream.is_alive()):
+            self.sent_key = None  # the stream stopped (a failed send, a short reconnect): start it again
         if self._party(now):
             return
         if self.pinned:
@@ -223,6 +227,8 @@ class LiveScheduler:
         today = self._today()
         if not options["party"] or not birthday.is_today(options, today):
             return False
+        if not self.pinned and (self.paused or not (self._live_steps() or self._api._resume_target())):
+            return False  # what is up now could not be given back after the party (a GIF shown by hand, a timer)
         minute = today.hour * 60 + today.minute
         slot = (today.date(), minute // birthday.EVERY_MINUTES)
         if self._party_day == today.date() and (slot == self._party_slot or minute % birthday.EVERY_MINUTES >= 2):
@@ -613,14 +619,26 @@ class LiveScheduler:
         return dance.tempo(snap["bpm"]), dance.energy(self._sound_level, snap["quiet"])
 
     def _sound_live(self) -> bool:
+        device = self._api._device
         return "sound" in (self.pinned, self.showing) and self.sound_options()["mode"] == "live" \
-            and self._api._device.state == "connected" and not self._stop.is_set() and not self._party_until
+            and device.state == "connected" and (getattr(device, "info", None) or {}).get("screenOn") is not False \
+            and not self._stop.is_set() and not self._party_until and not self._stream_halt.is_set()
 
     def _start_stream(self) -> None:
         if self._stream and self._stream.is_alive():
-            return
+            if not self._stream_halt.is_set():
+                return
+            self._stream.join(timeout=2)
+        self._stream_halt.clear()
         self._stream = threading.Thread(target=self._run_stream, name="sound-stream", daemon=True)
         self._stream.start()
+
+    def stop_stream(self) -> None:
+        """Stops the live sound stream and waits for the frame on its way, so a send of the user's goes next."""
+        self._stream_halt.set()
+        stream = self._stream
+        if stream and stream.is_alive() and stream is not threading.current_thread():
+            stream.join(timeout=2)
 
     def _run_stream(self) -> None:
         """Live sound mode: draws a frame from the sound right now and puts it on the display, as fast as the
@@ -629,7 +647,7 @@ class LiveScheduler:
         device = api._device
         count, since = 0, time.monotonic()
         lut = [round(255 * (i / 255) ** api._gamma()) for i in range(256)]
-        time.sleep(0.5)  # ensure() still holds the busy lock for this first send
+        self._stream_halt.wait(0.5)  # ensure() still holds the busy lock for this first send
         while self._sound_live():
             started = time.monotonic()
             if not api._busy.acquire(blocking=False):

@@ -139,3 +139,45 @@ def test_the_wolf_stands_with_the_foxs_head_box():
                            {"mood": "gaming", "period": "night", "weather": None, "game": "fire"})
     assert frames[0].size == (32, 32)
     assert "wolf" in characters.ORDER and characters.sprite("wolf").getbbox()
+
+
+def test_a_failed_capture_waits_before_trying_again_and_keeps_its_error():
+    now = [100.0]
+    tries = []
+
+    class Failing(audio.Listener):
+        def _run_windows(self, source, stop):
+            tries.append(source)
+            raise RuntimeError("no microphone")
+
+        _run_linux = _run_windows
+
+    listener = Failing(clock=lambda: now[0])
+    listener.start("mic")
+    listener._thread.join(2)
+    for _ in range(20):
+        listener.start("mic")
+    assert tries == ["mic"] and listener.snapshot()["error"] == "no microphone"
+    now[0] += audio.RETRY_SECONDS + 1
+    listener.start("mic")
+    listener._thread.join(2)
+    assert tries == ["mic", "mic"]
+
+
+def test_a_send_of_the_users_stops_the_live_stream_first(sound):
+    api, clock, live = sound
+    api.set_sound({"mode": "live"})
+    live.pinned = "sound"
+    live._stream_halt.clear()  # as when the sound screen was just sent (the fixture's playlist sync halted it)
+    assert live._sound_live()
+    api._take_busy()
+    try:
+        assert not live._sound_live()  # halted: no frame of the dance goes over what the user sends
+    finally:
+        api._busy.release()
+
+
+def test_quick_state_counts_only_the_gifs_of_the_playlist(sound):
+    api, clock, live = sound
+    api.set_playlist([{"live": "sound", "time": 30}])
+    assert api.quick_state()["playlist"] == 0

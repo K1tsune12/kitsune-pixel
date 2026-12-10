@@ -5,6 +5,7 @@ confetti falling, then "PARABÉNS" and the name scrolling under them. All drawn 
 """
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import random
 import re
@@ -72,7 +73,10 @@ def clean(options: dict | None) -> dict:
 
 
 def is_today(options: dict, now: dt.datetime) -> bool:
-    return bool(options["date"]) and options["date"] == now.strftime("%d/%m")
+    today = now.strftime("%d/%m")
+    if options["date"] == "29/02" and today == "28/02" and not calendar.isleap(now.year):
+        return True  # no 29th this year: the party is on the 28th
+    return bool(options["date"]) and options["date"] == today
 
 
 def _letters(text: str) -> list[tuple[str, bool]]:

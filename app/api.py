@@ -236,7 +236,7 @@ class Api:
             "gamer": self._live.gamer_options(),
             "machine": self._live.device(),
             "live": self._live.state(),
-            "playlist": sum(1 for entry in self._library.playlist if entry),
+            "playlist": sum(1 for entry in self._library.playlist if entry and entry.get("item")),
             "remote": server.info(qr=False) if server is not None else None,
             "version": VERSION,
         }
@@ -508,7 +508,7 @@ class Api:
 
     @_friendly
     def show_now(self, item_id: str) -> dict:
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             _, gif = self._library.output(item_id)
@@ -532,7 +532,7 @@ class Api:
         """
         if not wipe_empty and not any(entry and entry.get("item") for entry in self._library.playlist):
             raise UserError("A playlist não tem GIFs. Enviar apagaria os GIFs guardados na tela.")
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             result = self._sync_playlist(bool(force))
@@ -643,12 +643,20 @@ class Api:
         self._library.settings[key] = value
         self._library.save_settings()
 
+    def _take_busy(self) -> bool:
+        """A send of the user's: the live sound stream stops first, then it waits a little for any send under way."""
+        self._live.stop_stream()
+        return self._busy.acquire(timeout=3)
+
     def _run(self, action, timeout: float = 20, takeover: bool = True):
-        if self._busy.locked():
+        if not self._take_busy():
             raise UserError("Espere o envio terminar")
-        result = self._device.run(self._device.command(action), timeout=timeout)
-        if takeover:
-            self._live.took_over()
+        try:
+            result = self._device.run(self._device.command(action), timeout=timeout)
+            if takeover:
+                self._live.took_over()
+        finally:
+            self._busy.release()
         return result
 
     @staticmethod
@@ -726,7 +734,7 @@ class Api:
                                   self._library.effective({"resample": "pixel", "colors": "auto"}))
         if self._device.state != "connected":
             raise UserError("Conecte a tela primeiro")
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             seconds = self._device.run(self._device.upload(rendered.gif, None), timeout=180)
@@ -793,7 +801,7 @@ class Api:
 
     @_friendly
     def show_drawing(self, rgb_base64: str, width: int, height: int) -> dict:
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             gif = modes.drawing_gif(base64.b64decode(rgb_base64), int(width), int(height), self._gamma())
@@ -925,7 +933,7 @@ class Api:
             raise UserError("Conecte a tela primeiro")
         if options and kind in ("clock", "foxclock"):
             self._remember("clock", self._clean_clock(options, fox=kind == "foxclock"))
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             key = self._live.key(kind)
@@ -1067,7 +1075,7 @@ class Api:
             raise UserError("Escolha um tempo maior que zero")
         if self._device.state != "connected":
             raise UserError("Conecte a tela primeiro")
-        if not self._busy.acquire(blocking=False):
+        if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
             clock = self._library.settings.get("clock") or {}
