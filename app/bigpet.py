@@ -149,6 +149,10 @@ SPECIES = {
               "coats": [coat((120, 125, 140), white=(250, 250, 255), dark=(55, 58, 70), inner=(240, 220, 225),
                              extra={"E2": (150, 200, 255)}),
                         coat((150, 95, 60), white=(255, 245, 235), dark=(80, 50, 30))]},
+    "wolf": {"label": "Lobo", "ears": "fox", "face": "husky", "nose": "dog", "jaw": "v", "tail": "fox",
+             "chest": "W", "socks": None,
+             "coats": [coat((128, 132, 146), white=(222, 224, 232), dark=(70, 72, 85), inner=(90, 88, 100),
+                            tip=(70, 72, 85))]},
     "bunny": {"label": "Coelho", "ears": "bunny", "face": "plain", "nose": "small", "jaw": "round", "tail": "puff",
               "chest": None, "socks": None,
               "coats": [coat((245, 245, 252), white=(255, 255, 255), inner=(255, 170, 200), ear=(245, 245, 252)),
@@ -232,7 +236,8 @@ NAMES = ("Pipoca", "Biscoito", "Mel", "Paçoca", "Tofu", "Luna", "Nina", "Bolinh
 
 # The built-in characters on the same mold
 BUILTIN = {"fox": ("fox", 0), "arctic": ("fox", 1), "violet": ("fox", None), "fennec": ("fennec", 0),
-           "cat": ("cat", 1), "bunny": ("bunny", 0), "frog": ("frog", 0), "penguin": ("penguin", 0)}
+           "cat": ("cat", 1), "bunny": ("bunny", 0), "frog": ("frog", 0), "penguin": ("penguin", 0),
+           "wolf": ("wolf", 0)}
 VIOLET = coat((150, 80, 235), white=(235, 215, 255), dark=(60, 25, 110), inner=(255, 150, 220),
               extra={"K": (25, 8, 40)})
 

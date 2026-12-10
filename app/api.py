@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import characters, convert, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
+from . import characters, convert, dance, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -909,7 +909,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
-        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro"):
+        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
@@ -1000,6 +1000,31 @@ class Api:
         return {"options": live_.gamer_options(), "snap": dict(live_.snap),
                 "game": live_.game["name"] if live_.game else None, "preview": preview, "mascot": self._mascot_url(),
                 "machine": live_.device(), "detected": devices.resolve("auto"), "steam": bool(live_._steam_heard)}
+
+    @_friendly
+    def sound_options(self) -> dict:
+        return self._live.sound_options()
+
+    @_friendly
+    def set_sound(self, options: dict) -> dict:
+        """The sound page's choices (source, how it follows the music, scene, animals, colors, sensitivity),
+        merged into the saved ones; the playlist and the Decky panel use them as they are."""
+        clean = dance.clean({**self._live.sound_options(), **(options or {})})
+        self._remember("sound", clean)
+        self._live.sent_key = None
+        return clean
+
+    @_friendly
+    def sound_info(self, preview: bool = False) -> dict:
+        """What the listener hears (level, bands, tempo) and, when asked, the picture as it would go to the
+        display. The page asks a few times a second; listening stops a while after it stops asking."""
+        live_ = self._live
+        snap = live_.sound_snap()
+        out = {"options": live_.sound_options(), "snap": snap, "streamFps": live_.stream_fps,
+               "showing": "sound" in (live_.pinned, live_.showing)}
+        if preview:
+            _, out["preview"] = live_.render("sound")
+        return out
 
     @_friendly
     def weather_info(self, refresh: bool = False) -> dict:

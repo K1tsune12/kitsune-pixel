@@ -174,23 +174,27 @@ def metric(snap: dict, name: str) -> tuple[int | None, float]:
 
 # ---------- pieces ----------
 
-def _headset(img: Image.Image, step: int) -> None:
-    """A headband over the head and ear cups with a light that changes color, fox drawn at (0, -1)."""
+def _headset(img: Image.Image, step: int, ox: int = 0, oy: int = 0, glow=None) -> None:
+    """A headband over the head and ear cups with a light that changes color, fox drawn at (ox, oy - 1).
+    glow: the cups' color (by default it changes every frame)."""
+    def put(x, y, color):
+        _put(img, ox + x, oy + y, color)
+
     for x in range(4, 12):
-        _put(img, x, 2, HEADSET)
+        put(x, 2, HEADSET)
     for y in range(3, 9):
-        _put(img, 0, y, HEADSET)
-        _put(img, 15, y, HEADSET)
+        put(0, y, HEADSET)
+        put(15, y, HEADSET)
     for y in range(5, 9):
-        _put(img, 1, y, HEADSET)
-        _put(img, 14, y, HEADSET)
-    glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
-    _put(img, 0, 6, glow)
-    _put(img, 15, 6, glow)
+        put(1, y, HEADSET)
+        put(14, y, HEADSET)
+    glow = glow or [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
+    put(0, 6, glow)
+    put(15, 6, glow)
     # the microphone comes down from the left cup along the cheek and ends just under the mouth, its tip blinking
     for x, y in ((1, 9), (2, 10), (2, 11), (3, 12), (4, 12), (5, 12)):
-        _put(img, x, y, HEADSET)
-    _put(img, 6, 12, (255, 60, 50) if step % 2 == 0 else (90, 20, 20))
+        put(x, y, HEADSET)
+    put(6, 12, (255, 60, 50) if step % 2 == 0 else (90, 20, 20))
 
 
 def _reaction(img: Image.Image, kind: str, step: int) -> None:

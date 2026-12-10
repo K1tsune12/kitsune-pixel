@@ -41,6 +41,7 @@ if ((Get-FileHash $presentMon -Algorithm SHA256).Hash -ne $presentMonHash) {
     --collect-submodules winrt `
     --collect-all idotmatrix `
     --hidden-import pystray._win32 `
+    --hidden-import pyaudiowpatch `
     --distpath dist --workpath build\pyinstaller `
     run.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

@@ -92,6 +92,7 @@
       <button type="button" data-nav="weather"><svg class="icon"><use href="#i-cloud"/></svg>Clima</button>
       <button type="button" data-nav="pet"><svg class="icon"><use href="#i-fox"/></svg>Bichinho</button>
       <button type="button" data-nav="gamer"><svg class="icon"><use href="#i-gamepad"/></svg>Gamer</button>
+      <button type="button" data-nav="sound"><svg class="icon"><use href="#i-mic"/></svg>Som</button>
       <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
       <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
     </nav>
@@ -579,6 +580,58 @@
         <div class="page-foot">
           <button class="btn btn-big" id="petAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Com o app aberto</small></span></button>
           <button class="btn btn-big btn-accent" id="petShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar bichinho</b><small>Fica e vive sozinho</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- sound -->
+    <section class="page" data-page="sound">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="sound"></canvas><div class="device-glare"></div></div>
+        <div class="sound-meter">
+          <div class="sound-bars" id="soundBars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <b id="soundBpm">--</b>
+        </div>
+        <p class="hint center" id="soundHint">Toque uma música: a prévia dança com o que está tocando agora.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Som</h2><small>Bichos gamer dançando com a música do aparelho ou com o microfone</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Ouvir</label>
+            <div class="chip-grid two" id="soundSource"></div>
+            <p class="hint">Som do aparelho: o que toca no PC ou no Deck, até no fone. Nada é gravado: o som só é medido, e só enquanto esta tela está no painel ou esta página está aberta.</p>
+          </div>
+          <div class="field">
+            <label>Como dança</label>
+            <div class="chip-grid two" id="soundMode"></div>
+            <p class="hint" id="soundModeHint"></p>
+          </div>
+          <div class="field">
+            <label>Cena</label>
+            <div class="chip-grid" id="soundScene"></div>
+          </div>
+          <div class="field">
+            <label>Quem</label>
+            <div class="char-grid" id="soundChars"></div>
+          </div>
+          <div class="field" id="soundFriendField">
+            <label>Quem dança junto</label>
+            <div class="char-grid" id="soundFriend"></div>
+          </div>
+          <div class="field">
+            <label>Luzes</label>
+            <div class="chip-grid four" id="soundTheme"></div>
+          </div>
+          <div class="field">
+            <label>Sensibilidade <output id="soundSensOut"></output></label>
+            <input type="range" class="slider" id="soundSens" min="0" max="100" step="5">
+            <p class="hint">Mais alto escuta música baixinha; mais baixo ignora barulho de fundo.</p>
+          </div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big" id="soundAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Com estas escolhas</small></span></button>
+          <button class="btn btn-big btn-accent" id="soundShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar no painel</b><small>Fica dançando</small></span></button>
         </div>
       </div>
     </section>

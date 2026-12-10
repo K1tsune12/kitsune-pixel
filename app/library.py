@@ -21,7 +21,7 @@ from . import convert
 
 SLOT_COUNT = 12
 # live screens a playlist position can hold: the app shows them there while it runs (the device slot stays empty)
-LIVE_ENTRIES = ("clock", "weather", "pet")
+LIVE_ENTRIES = ("clock", "weather", "pet", "sound")
 DISPLAY_TIMES = (5, 10, 15, 30, 60, 300)
 DEFAULT_DISPLAY_TIME = 10
 SUPPORTED_EXTENSIONS = (".gif", ".webp", ".png", ".apng", ".jpg", ".jpeg", ".bmp")

@@ -866,7 +866,7 @@
 
   // ---------- playlist ----------
 
-  const LIVE_ENTRIES = { clock: ["clock", "Relógio"], weather: ["cloud", "Clima"], pet: ["fox", "Bichinho"] };
+  const LIVE_ENTRIES = { clock: ["clock", "Relógio"], weather: ["cloud", "Clima"], pet: ["fox", "Bichinho"], sound: ["mic", "Som"] };
 
   function slotStatus(index) {
     const entry = S.playlist[index];

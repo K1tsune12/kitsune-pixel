@@ -24,11 +24,14 @@ from idotmatrix.client import IDotMatrixClient
 from idotmatrix.connection_manager import ConnectionListener
 from idotmatrix.util.device_material import INDEX_SHOW_NOW, SLOTS
 
+STREAM_SHOW_NOW = INDEX_SHOW_NOW  # a streamed picture is shown now, not stored in a slot
+
 log = logging.getLogger(__name__)
 
 NAME_PREFIX = "IDM-"
 CONNECT_TIMEOUT = 25
 COMMAND_TIMEOUT = 10
+STREAM_SETTLE_SECONDS = 1.5
 HEARTBEAT_SECONDS = 20
 
 Emit = Callable[[str, dict], None]
@@ -53,6 +56,7 @@ class DeviceService:
         self.name: str | None = None
         self.info: dict | None = None
         self.state = "disconnected"  # disconnected | connecting | connected | reconnecting
+        self._settle_until = 0.0  # after streamed frames: their late acknowledgements must not meet the next send
 
     # ---------- plumbing ----------
 
@@ -158,8 +162,14 @@ class DeviceService:
 
     # ---------- commands ----------
 
+    async def _settle(self) -> None:
+        delay = self._settle_until - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+
     async def _command(self, action: Callable[[Any], Any]):
         async with self._guard():
+            await self._settle()
             client = self._require_client()
             try:
                 async with asyncio.timeout(COMMAND_TIMEOUT):
@@ -168,6 +178,20 @@ class DeviceService:
                 raise
             except Exception as error:
                 raise DeviceError(f"A tela não aceitou o comando ({error})") from None
+
+    async def stream_frame(self, png: bytes) -> None:
+        """Puts a picture on the display without waiting for the device to acknowledge it: about three times the
+        frames a second of an acknowledged send. The device answers anyway, a little later, so the next ordinary
+        send waits a moment for those answers to arrive first."""
+        async with self._guard():
+            client = self._require_client()
+            image = client.image
+            packets = image._create_static_image_data_packets(bytearray(png), index=STREAM_SHOW_NOW)
+            try:
+                async with asyncio.timeout(COMMAND_TIMEOUT):
+                    await image._send_packets(packets, response=False, wait_for_ack=False, sleep_after=0)
+            finally:
+                self._settle_until = time.monotonic() + STREAM_SETTLE_SECONDS
 
     async def command(self, action: Callable[[Any], Any]):
         """Runs one call on the connected client, like the built-in modes need."""
@@ -200,6 +224,7 @@ class DeviceService:
         if slot is not None and slot not in SLOTS:
             raise DeviceError(f"Slot inválido: {slot}")
         async with self._guard():
+            await self._settle()
             client = self._require_client()
             packets = client.gif.create_gif_data_packets(
                 gif_data=gif,

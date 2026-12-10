@@ -40,6 +40,14 @@ there. The fox sweats at low FPS, burns when the PC runs hot and can take turns 
   <img src="docs/app-gamer.png" alt="The gamer page with live readings of the PC" width="100%">
 </p>
 
+### Animals dancing to your music
+
+The Sound page listens to what plays on the PC or the Deck (headphones too) or to the microphone, and puts a fox and
+friends with gamer headsets on the display, dancing to it: alone, as a duo over a big equalizer, or at the DJ decks,
+with RGB, neon, fire or ice lights. "To the beat" sends a two-beat loop at the song's tempo and a new one when the
+tempo or the volume changes; "Live (experimental)" streams frames drawn from the sound right now. Nothing is recorded:
+the sound is only measured, and only while that screen is up or its page is open. It can go in the playlist too.
+
 ### Ready-made models
 
 One click puts an animation in the library: the fox's face as emoji for every mood, and little looping scenes.
@@ -303,6 +311,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/bigpet.py` | The big pet drawing (whole body or face) and the real animals the generator draws from |
 | `app/gamer.py` | The gamer fox drawings |
 | `app/devices.py` | Which machine the games run on, its battery, and the fox playing on it |
+| `app/audio.py` | Listening to the machine's sound or the microphone: level, bands, beats and tempo |
+| `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |

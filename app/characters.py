@@ -130,6 +130,30 @@ CHARACTERS = {
                    "D": (30, 110, 45), "L": (190, 240, 150)},
         "eyes": (4, 3, 11), "skin": "W", "eye": "K", "hat": 2, "neck": 11,
     },
+    "wolf": {
+        "name": "Lobo cinza",
+        "art": [
+            "................",
+            ".D............D.",
+            ".DD..........DD.",
+            ".DPD........DPD.",
+            ".DPPDOOOOOODPPD.",
+            ".DOOOODDDDOOOOD.",
+            "OOOOOOODDOOOOOOO",
+            "OOOKKOOOOOOKKOOO",
+            "OOOKKOOOOOOKKOOO",
+            "WOOOOOOWWOOOOOOW",
+            "WWOOOOWWWWOOOOWW",
+            ".WWWOWWWWWWOWWW.",
+            "..WWWWWNNWWWWW..",
+            "...WWWWWWWWWW...",
+            ".....WWWWWW.....",
+            "................",
+        ],
+        "colors": {"O": (128, 132, 146), "D": (78, 80, 94), "P": (55, 52, 62), "W": (222, 224, 232),
+                   "K": (255, 185, 60), "N": (24, 24, 30)},
+        "eyes": (7, 3, 11), "skin": "O", "eye": "K", "hat": 5, "neck": 13,
+    },
     "penguin": {
         "name": "Pinguim",
         "art": [
@@ -155,7 +179,7 @@ CHARACTERS = {
         "eyes": (7, 3, 11), "skin": "W", "eye": "E", "hat": 4, "neck": 12,
     },
 }
-ORDER = ("fox", "arctic", "violet", "fennec", "cat", "bunny", "frog", "penguin")
+ORDER = ("fox", "arctic", "violet", "fennec", "wolf", "cat", "bunny", "frog", "penguin")
 MASCOT = "mascot"
 # the frame the lightning strikes on every fox screen (it shows on this one and the next)
 BOLT_STEP = 4
@@ -175,6 +199,7 @@ def clean(value) -> str:
 SMALL = {"fox": ("pointy", "muzzle", "none", "nose"), "fennec": ("pointy", "muzzle", "none", "nose"),
          "cat": ("pointy", "cheeks", "none", "cat"), "dog": ("round", "muzzle", "none", "nose"),
          "shiba": ("pointy", "muzzle", "none", "nose"), "husky": ("pointy", "muzzle", "mask", "nose"),
+         "wolf": ("pointy", "muzzle", "none", "nose"),
          "bunny": ("long", "plain", "none", "cat"), "lop": ("round", "plain", "none", "cat"),
          "bear": ("round", "muzzle", "none", "nose"), "panda": ("round", "muzzle", "mask", "nose"),
          "redpanda": ("round", "cheeks", "mask", "nose"), "raccoon": ("round", "muzzle", "mask", "nose"),

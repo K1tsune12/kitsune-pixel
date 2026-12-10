@@ -176,7 +176,7 @@ function Content() {
   // the core's labels are in Portuguese: name the screen in the panel's own language
   const kind = live?.pinned || live?.showing || "";
   const screens: Record<string, string> = {
-    clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro,
+    clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro, sound: t.sound,
   };
   const now = screens[kind] || live?.label || (live?.paused ? "" : t.playlist);
   const machines: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: t.laptop, desktop: t.desktop };
@@ -258,7 +258,7 @@ function Content() {
           <PanelSectionRow>
             <Field label={t.now} description={live?.game ? `${t.game}: ${live.game}` : undefined}>{now}</Field>
           </PanelSectionRow>
-          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet], ["scene", t.scene]] as const)
+          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet], ["scene", t.scene], ["sound", t.sound]] as const)
             .filter(([kind]) => kind !== "weather" || quick.weatherPlace)  // the weather needs a place first
             .map(([kind, label]) => (
               <PanelSectionRow key={kind}>

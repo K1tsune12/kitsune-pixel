@@ -20,19 +20,23 @@ real game counts there (no process scanning).
 from __future__ import annotations
 
 import datetime as dt
+import io
 import logging
 import threading
 import time
 
 from PIL import Image
 
-from . import characters, devices, gamer, live, modes, pet, telemetry, weather
+from . import audio, characters, dance, devices, gamer, live, modes, pet, telemetry, weather
 
 log = logging.getLogger(__name__)
 
-KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene")
+KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene", "sound")
 LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Raposa com clima",
-          "gamer": "Raposa gamer", "pet": "Bichinho", "scene": "Raposa no aparelho", "intro": "Abertura do jogo"}
+          "gamer": "Raposa gamer", "pet": "Bichinho", "scene": "Raposa no aparelho", "intro": "Abertura do jogo",
+          "sound": "Som"}
+SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a send takes a few seconds)
+STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leaves it some room
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
@@ -67,6 +71,11 @@ class LiveScheduler:
         self._intro: float | None = None  # 0: the opening waits to be sent; later: when it is over
         self.steam_game: dict | None = None  # {"appid", "name"} that Steam runs, told by the Decky plugin
         self._steam_heard = 0.0  # when the plugin last said it; 0 = it never did, so processes are scanned
+        self.listener = audio.Listener()
+        self._sound_level = 0.0
+        self._sound_sent_at = 0.0
+        self._stream: threading.Thread | None = None
+        self.stream_fps = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
@@ -80,6 +89,7 @@ class LiveScheduler:
     def stop(self) -> None:
         self._stop.set()
         self.telemetry.stop_fps()
+        self.listener.stop()
 
     def _loop(self) -> None:
         while not self._stop.wait(1.0):
@@ -143,6 +153,9 @@ class LiveScheduler:
 
     def tick(self) -> None:
         api = self._api
+        if "sound" in (self.pinned, self.showing):
+            self.sound_snap()  # keeps the listener going while the sound screen is up
+        self.listener.idle_check()
         if api._device.state != "connected":
             self._restart()
             return
@@ -417,6 +430,15 @@ class LiveScheduler:
             return gamer.key(self.read_telemetry(), options, self.device())
         if kind in ("scene", "intro"):
             return f"{kind}:{self.device()}"
+        if kind == "sound":
+            options = self.sound_options()
+            if options["mode"] == "live":
+                return "sound-live:" + str(sorted(options.items()))  # sent once: the stream does the rest
+            if self.sent_key and self.sent_key.startswith("sound:") and \
+                    self._clock() - self._sound_sent_at < SOUND_RESEND_SECONDS:
+                return self.sent_key
+            bpm, level = self.sound_groove()
+            return f"sound:{round(bpm / 4) * 4 if level else 0}:{level}:{sorted(options.items())}"
         return None
 
     def ensure(self, kind: str) -> bool:
@@ -457,6 +479,11 @@ class LiveScheduler:
 
             device.run(device.command(action), timeout=20)
             return
+        if kind == "sound":
+            self._sound_sent_at = self._clock()  # also when the page's Show button sends it
+            if self.sound_options()["mode"] == "live":
+                self._start_stream()
+                return
         gif, _ = self.render(kind)
         device.run(device.upload(gif, None), timeout=120)
 
@@ -498,6 +525,14 @@ class LiveScheduler:
             result = live.encode(frames, durations, tuple(api._library.panel), api._gamma())
             self._gamer_render = (same, result)
             return result
+        elif kind == "sound":
+            options = self.sound_options()
+            mascot = self.gamer_mascot() if characters.MASCOT in (options["character"], options["friend"]) else None
+            if options["mode"] == "live":
+                frames, durations = [dance.live_frame(options, self.sound_snap(), self._clock(), mascot)], [1000]
+            else:
+                bpm, level = self.sound_groove()
+                frames, durations = dance.rhythm_frames(options, bpm, level, mascot)
         elif kind == "scene":
             frames, durations = devices.scene_frames(self.device())
         elif kind == "intro":
@@ -505,6 +540,69 @@ class LiveScheduler:
         else:
             raise ValueError(f"Tela ao vivo desconhecida: {kind}")
         return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
+
+    # ---------- sound ----------
+
+    def sound_options(self) -> dict:
+        return dance.clean(self._api._library.settings.get("sound"))
+
+    def sound_snap(self) -> dict:
+        """What the listener hears now (it starts listening, or keeps at it, with the saved source)."""
+        options = self.sound_options()
+        self.listener.start(options["source"], options["sensitivity"])
+        return self.listener.snapshot()
+
+    def sound_groove(self) -> tuple[float, int]:
+        """The tempo and how loud it has been lately (0 quiet to 3 loud), for the dance loop."""
+        snap = self.sound_snap()
+        level = snap["level"]
+        # quick to rise, slow to fall: one loud second is enough, a short break is not silence
+        self._sound_level = level if level > self._sound_level else self._sound_level * 0.7 + level * 0.3
+        return dance.tempo(snap["bpm"]), dance.energy(self._sound_level, snap["quiet"])
+
+    def _sound_live(self) -> bool:
+        return "sound" in (self.pinned, self.showing) and self.sound_options()["mode"] == "live" \
+            and self._api._device.state == "connected" and not self._stop.is_set()
+
+    def _start_stream(self) -> None:
+        if self._stream and self._stream.is_alive():
+            return
+        self._stream = threading.Thread(target=self._run_stream, name="sound-stream", daemon=True)
+        self._stream.start()
+
+    def _run_stream(self) -> None:
+        """Live sound mode: draws a frame from the sound right now and puts it on the display, as fast as the
+        display acknowledges, while the sound screen is up. Other sends wait for a frame to finish."""
+        api = self._api
+        device = api._device
+        count, since = 0, time.monotonic()
+        lut = [round(255 * (i / 255) ** api._gamma()) for i in range(256)]
+        time.sleep(0.5)  # ensure() still holds the busy lock for this first send
+        while self._sound_live():
+            started = time.monotonic()
+            if not api._busy.acquire(blocking=False):
+                time.sleep(0.05)
+                continue
+            try:
+                options = self.sound_options()
+                mascot = self.gamer_mascot() if characters.MASCOT in (options["character"], options["friend"]) else None
+                frame = dance.live_frame(options, self.sound_snap(), self._clock(), mascot)
+                frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
+                buffer = io.BytesIO()
+                frame.save(buffer, "PNG", optimize=True)
+                device.run(device.stream_frame(buffer.getvalue()), timeout=10)
+                count += 1
+            except Exception:
+                log.exception("sound stream frame failed")
+                time.sleep(1)
+            finally:
+                api._busy.release()
+            elapsed = time.monotonic() - since
+            if elapsed >= 2:
+                self.stream_fps = round(count / elapsed, 1)
+                count, since = 0, time.monotonic()
+            time.sleep(max(0.01, 1 / STREAM_FPS - (time.monotonic() - started)))
+        self.stream_fps = 0.0
 
     # ---------- weather ----------
 

@@ -266,3 +266,9 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .mascot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mascot-row img { width: 48px; height: 48px; image-rendering: pixelated; border-radius: 8px;
   background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
+
+/* sound page: the level of each band and the tempo, live */
+.sound-meter { display: flex; align-items: flex-end; gap: 12px; }
+.sound-bars { display: flex; align-items: flex-end; gap: 3px; height: 34px; }
+.sound-bars i { width: 7px; height: 4%; border-radius: 2px; background: linear-gradient(to top, #ff7a1a, #ff3fa4 60%, #7a5cff); transition: height .12s linear; }
+.sound-meter b { font-variant-numeric: tabular-nums; min-width: 76px; font-size: 14px; }
