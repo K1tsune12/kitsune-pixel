@@ -13,7 +13,7 @@ import random
 
 from PIL import Image
 
-from . import samples
+from . import couple, samples
 
 S = 32
 
@@ -349,6 +349,9 @@ def _decode(gif_builder):
 
 
 SCENES = (
+    ("love-hug", "Kitsune & Fodyum: juntinhos", couple.hug),
+    ("love-kiss", "Kitsune & Fodyum: beijinho", couple.kiss),
+    ("love-names", "Kitsune & Fodyum: nomes", couple.names),
     ("campfire", "Fogueira", campfire), ("rain", "Chuva", rain), ("stars", "Céu estrelado", stars),
     ("fireworks", "Fogos de artifício", fireworks), ("sea", "Pôr do sol no mar", sea),
     ("aquarium", "Aquário", aquarium), ("equalizer", "Equalizador", equalizer), ("lava", "Lâmpada de lava", lava_lamp),
