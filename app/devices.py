@@ -149,16 +149,17 @@ def _sprite(img: Image.Image, rows: list[str], x: int, y: int, colors: dict) -> 
 
 
 def _headset(img: Image.Image, fx: int, fy: int, step: int) -> None:
-    """A gaming headset on the fox head drawn at (fx, fy), its cups glowing in turns."""
-    band = (70, 70, 90)
+    """A gaming headset on the fox head drawn at (fx, fy): a band between the ears and cups with a light strip
+    glowing in turns."""
+    band, shine, cup = (62, 62, 80), (120, 120, 145), (34, 34, 46)
     for x in range(fx + 4, fx + 12):
+        _put(img, x, fy + 2, shine if fx + 6 <= x <= fx + 9 else band)
         _put(img, x, fy + 3, band)
-    for y in range(fy + 4, fy + 10):
-        _put(img, fx, y, band)
-        _put(img, fx + 15, y, band)
     glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][(step // 2) % 4]
-    _put(img, fx, fy + 7, glow)
-    _put(img, fx + 15, fy + 7, glow)
+    for side, outer in ((fx, fx - 1), (fx + 15, fx + 16)):
+        for y in range(fy + 5, fy + 10):
+            _put(img, side, y, band)
+            _put(img, outer, y, glow if fy + 6 <= y <= fy + 8 else cup)
 
 
 def _screen_light(img: Image.Image, fx: int, fy: int, color, amount: float, rows: int = 6) -> None:
@@ -292,34 +293,36 @@ def prop(img: Image.Image, kind: str, cx: int, top: int, step: int, small: bool 
 
 # ---------- the fox playing on it: a full screen scene and its opening ----------
 
-# the tiny platformer on the Deck's screen (x 9..22, y 17..25): 8 frames, the world scrolls 1 px a frame
+# the tiny platformer on the Deck's screen, 14 x 9: 8 frames, the world scrolls 1 px a frame
+DECK_SCREEN = (9, 18)  # its top left corner on the panel
 DECK_JUMP = {4: 1, 5: 2, 6: 2, 7: 1}  # the runner's height while it jumps for the coin
-DECK_HILLS = {9: 23, 10: 22, 11: 22, 12: 23, 15: 23, 16: 22, 17: 21, 18: 21, 19: 22, 20: 23}  # top row of each column
+DECK_HILLS = {0: 6, 1: 5, 2: 5, 3: 6, 6: 6, 7: 5, 8: 4, 9: 4, 10: 5, 11: 6}  # top row of each column
 
 
-def _deck_game(img: Image.Image, step: int) -> None:
-    for y in range(17, 24):  # night sky
-        for x in range(9, 23):
-            _put(img, x, y, _mix((14, 18, 60), (60, 95, 175), (y - 17) / 6))
-    for i, (x, y) in enumerate(((11, 18), (17, 17), (21, 19))):  # stars, twinkling in turns
+def _deck_game(step: int) -> Image.Image:
+    img = Image.new("RGB", (14, 9))
+    for y in range(7):  # night sky
+        for x in range(14):
+            _put(img, x, y, _mix((14, 18, 60), (60, 95, 175), y / 6))
+    for i, (x, y) in enumerate(((2, 1), (8, 0), (12, 2))):  # stars, twinkling in turns
         if (step + i * 3) % 8 < 5:
             _put(img, x, y, (230, 235, 255) if (step + i) % 2 else (150, 160, 210))
     for x, top in DECK_HILLS.items():  # far hills, still
-        for y in range(top, 24):
+        for y in range(top, 7):
             _put(img, x, y, (34, 70, 96) if y == top else (26, 54, 78))
-    for x in range(9, 23):  # grass and dirt scroll under the runner
-        _put(img, x, 24, (150, 240, 120) if (x + step) % 4 == 0 else (70, 200, 90))
-        _put(img, x, 25, (110, 62, 36) if (x + step) % 4 == 2 else (150, 92, 52))
+    for x in range(14):  # grass and dirt scroll under the runner
+        _put(img, x, 7, (150, 240, 120) if (x + step) % 4 == 3 else (70, 200, 90))
+        _put(img, x, 8, (110, 62, 36) if (x + step) % 4 == 1 else (150, 92, 52))
     lift = DECK_JUMP.get(step, 0)
     if step < 7:  # the coin comes in from the right, spinning; the runner grabs it at the top of the jump
-        cx = 21 - step
-        _put(img, cx, 19, (255, 215, 60) if step % 2 == 0 else (255, 245, 150))
-        _put(img, cx, 20, (220, 150, 30) if step % 2 == 0 else (255, 215, 60))
+        cx = 12 - step
+        _put(img, cx, 2, (255, 215, 60) if step % 2 == 0 else (255, 245, 150))
+        _put(img, cx, 3, (220, 150, 30) if step % 2 == 0 else (255, 215, 60))
     else:  # a little sparkle where it was
-        for x, y in ((15, 18), (14, 19), (16, 19), (15, 20)):
+        for x, y in ((6, 1), (5, 2), (7, 2), (6, 3)):
             _put(img, x, y, (255, 230, 120))
-        _put(img, 15, 19, (255, 255, 255))
-    hx, hy = 12, 21 - lift  # a little fox runner, 2 x 3
+        _put(img, 6, 2, (255, 255, 255))
+    hx, hy = 3, 4 - lift  # a little fox runner, 2 x 3
     _put(img, hx, hy, (255, 120, 30))
     _put(img, hx + 1, hy, (255, 150, 60))
     _put(img, hx, hy + 1, (255, 120, 30))
@@ -330,47 +333,59 @@ def _deck_game(img: Image.Image, step: int) -> None:
         _put(img, hx + 1, hy + 2, legs)
     else:
         _put(img, hx + step % 2, hy + 2, legs)
+    return img
 
 
 def _deck(img: Image.Image, step: int, power: float) -> None:
+    on = power >= 0.6
     fx = 8
-    fy = 1 if power >= 0.6 and step in (5, 6) else 0  # leans into the jump with the runner
+    fy = 1 if on and step in (5, 6) else 0  # leans into the jump with the runner
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
     _headset(img, fx, fy, step)
-    body, edge = (60, 60, 72), (42, 42, 52)
-    for y in range(16, 27):
+    body, edge, bezel = (62, 62, 74), (40, 40, 50), (14, 14, 18)
+    for y in range(16, 29):  # the body, rounded corners
         for x in range(1, 31):
-            if (x, y) in ((1, 16), (30, 16), (1, 26), (30, 26)):
+            if (x, y) in ((1, 16), (30, 16), (1, 28), (30, 28)):
                 continue
-            _put(img, x, y, edge if y in (16, 26) or x in (1, 30) else body)
-    for x0 in (2, 24):  # the grips under the hands
-        for x in range(x0, x0 + 6):
-            _put(img, x, 27, edge)
-    for x, y in ((4, 18), (3, 19), (4, 19), (5, 19), (4, 20)):  # d-pad
-        _put(img, x, y, LIGHT)
-    for x, y in ((27, 18), (26, 19), (28, 19), (27, 20)):  # face buttons
-        _put(img, x, y, LIGHT)
-    for sx in (4, 26):  # sticks
-        for x in range(sx, sx + 3):
+            _put(img, x, y, edge if y in (16, 28) or x in (1, 30) else body)
+    for x0, x1 in ((2, 8), (24, 30)):  # the grips under the hands
+        for x in range(x0, x1):
+            _put(img, x, 29, edge)
+        for x in range(x0 + 1, x1 - 1):
+            _put(img, x, 30, edge)
+    for y in range(17, 28):  # the black frame around the screen
+        for x in range(8, 24):
+            _put(img, x, y, bezel)
+    for cx in (4, 27):  # d-pad and face buttons, sticks, trackpads
+        for x, y in ((cx, 18), (cx - 1, 19), (cx + 1, 19), (cx, 20)):
+            _put(img, x, y, LIGHT)
+        if cx == 4:
+            _put(img, 4, 19, LIGHT)
+        for x in range(cx - 1, cx + 2):
             for y in range(22, 25):
-                _put(img, x, y, (35, 35, 44))
-        _put(img, sx + 1, 23, (130, 130, 145))
+                _put(img, x, y, (34, 34, 44))
+            for y in (26, 27):
+                _put(img, x, y, (50, 50, 62))
+        _put(img, cx, 23, (130, 130, 145))
     # the screen: off, a flash as it wakes, then a tiny platformer where a fox runner jumps for a coin
-    if power < 0.6:
-        fill = (8, 8, 12) if power < 0.35 else (200, 220, 255)
-        for y in range(17, 26):
-            for x in range(9, 23):
-                _put(img, x, y, fill)
-    else:
-        _deck_game(img, step)
+    sx, sy = DECK_SCREEN
+    if on:
+        img.paste(_deck_game(step), (sx, sy))
         _screen_light(img, fx, fy, (150, 190, 255), 0.35 if step % 2 == 0 else 0.2, rows=7)
-    _put(img, 29, 25, (70, 255, 110) if power >= 0.35 else (20, 60, 30))  # power light
-    for x0 in (0, 29):  # the fox's paws hold the sides; the right one presses jump
-        press = 1 if power >= 0.6 and x0 == 29 and step in (3, 4) else 0
-        for x in range(x0, x0 + 3):
-            for y in range(19 + press, 22 + press):
-                _put(img, x, y, (255, 120, 30))
-        _put(img, x0 + 1, 22 + press, FOX_WHITE)
+    else:
+        fill = (8, 8, 12) if power < 0.35 else (200, 220, 255)
+        for y in range(sy, sy + 9):
+            for x in range(sx, sx + 14):
+                _put(img, x, y, fill)
+    orange, toe = (255, 120, 30), FOX_WHITE
+    for x0, thumb, sign in ((0, 3, 1), (30, 28, -1)):  # the paws hold the sides, thumbs on the sticks
+        press = 1 if on and sign < 0 and step in (3, 4) else 0  # the right thumb presses jump
+        for y in range(21, 28):
+            _put(img, x0, y, orange)
+            _put(img, x0 + sign, y, orange if y not in (23, 25) else toe)
+        _put(img, thumb - sign, 21 + press, orange)
+        _put(img, thumb, 21 + press, orange)
+        _put(img, thumb, 22 + press, toe)
 
 
 def _ps5(img: Image.Image, step: int, power: float) -> None:
