@@ -253,19 +253,34 @@ def test_show_live_clock_is_the_clock_chosen_on_the_clock_page(api):
     assert api.show_live("clock")["pinned"] == "clock"
 
 
-def test_display_sleeps_with_the_system_and_wakes_once_connected(tmp_path):
-    api = Api(Library(tmp_path), device_factory=PowerDevice)
+def test_display_sleeps_with_the_system_and_wakes_connected_again(tmp_path):
+    library = Library(tmp_path)
+    library.settings["deviceAddress"] = "AA"
+    api = Api(library, device_factory=PowerDevice)
     device = api._device
-    api._sleep_changed(True)  # the Deck's power button: dark before it sleeps
-    assert device.power == [False]
-    device.state = "reconnecting"  # waking: the link comes back a moment later
+    connects = []
+
+    def connect(address, name):
+        connects.append(address)
+        device.state = "connected"
+    api._connect = connect
+    api._sleep_changed(True)  # the Deck's power button: dark, then the link is let go before it sleeps
+    assert device.power == [False] and device.state == "disconnected"
     api._sleep_changed(False)
-    device.state = "connected"
     for _ in range(40):
         if device.power == [False, True]:
             break
         time.sleep(0.1)
-    assert device.power == [False, True]
+    assert connects == ["AA"] and device.power == [False, True]
+
+
+def test_waking_without_a_link_before_stays_disconnected(tmp_path):
+    api = Api(Library(tmp_path), device_factory=PowerDevice)
+    api._device.state = "disconnected"  # the user let it go by hand
+    api._sleep_changed(True)
+    api._sleep_changed(False)
+    time.sleep(0.2)
+    assert api._device.power == [] and api._device.state == "disconnected"
 
 
 def test_waking_leaves_a_display_turned_off_by_hand(tmp_path):

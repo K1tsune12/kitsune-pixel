@@ -135,9 +135,9 @@ class DeviceService:
             self._set_state("connected")
             return self.snapshot()
 
-    async def disconnect(self) -> dict:
+    async def disconnect(self, patience: float = 8) -> dict:
         async with self._guard():
-            await self._drop_client()
+            await self._drop_client(patience=patience)
             self._set_state("disconnected")
             return self.snapshot()
 

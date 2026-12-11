@@ -88,6 +88,7 @@ class Api:
         self._dark_by_monitor = False  # the app turned the display off because the system turned the monitor off
         self._monitor_lock = threading.Lock()
         self._shutdown_lock = threading.Lock()
+        self._wake_link: tuple[str | None, str | None] | None = None  # the display to connect again after sleeping
         self._shut = False
         self._events = remote.EventHub()  # browsers of the remote listen here
         self._remote: remote.RemoteServer | None = None  # set by main when running as the real app
@@ -164,24 +165,42 @@ class Api:
             self._device.shutdown()
 
     def _sleep_changed(self, asleep: bool) -> None:
-        """The system is about to sleep (the Deck's power button) or woke up: the display goes dark with it, as it does
-        with the monitor, and lights again once the link is back after waking."""
+        """The system is about to sleep (the Deck's power button) or woke up. Before sleeping the display goes dark, as
+        with the monitor, and the Bluetooth link is let go, so a phone or a PC can take the display meanwhile; after
+        waking the app connects again and lights the display it darkened."""
+        device = self._device
         if asleep:
+            linked = device.state in ("connected", "reconnecting")
             self._monitor_changed(False)
+            if linked:
+                settings = self._library.settings
+                self._wake_link = (settings.get("deviceAddress"), settings.get("deviceName"))
+                try:
+                    device.run(device.disconnect(patience=2), timeout=3)
+                except Exception as error:
+                    log.warning("sleep: could not let the link go (%s)", error or type(error).__name__)
+                log.info("sleep: display dark, Bluetooth link let go")
             return
-        if not self._dark_by_monitor:
+        link, self._wake_link = self._wake_link, None
+        if not link or not link[0]:
             return
 
-        def relight() -> None:
+        def wake() -> None:
             deadline = time.monotonic() + 90
-            while time.monotonic() < deadline:
-                if self._device.state == "connected":
-                    self._monitor_changed(True)
+            while time.monotonic() < deadline and device.state != "connected":
+                if self._shut:
                     return
-                time.sleep(1)
-            log.info("woke up: the display did not come back, it stays as it is")
+                try:
+                    self._connect(*link)
+                except Exception as error:  # the radio is still waking, or another device took the display
+                    log.info("woke up: connecting again failed (%s)", error)
+                    time.sleep(3)
+            if device.state != "connected":
+                log.info("woke up: the display did not come back")
+                return
+            self._monitor_changed(True)
 
-        threading.Thread(target=relight, name="wake", daemon=True).start()
+        threading.Thread(target=wake, name="wake", daemon=True).start()
 
     def _connect(self, address: str, name: str | None) -> dict:
         snapshot = self._device.run(self._device.connect(address, name), timeout=40)
@@ -512,7 +531,13 @@ class Api:
             screen_on = (getattr(device, "info", None) or {}).get("screenOn") is not False
             try:
                 if not on and screen_on:
-                    device.run(device.set_power(False), timeout=15)
+                    # the live sound stream stops first and other sends wait: a frame on its way would light it again
+                    busy = self._take_busy()
+                    try:
+                        device.run(device.set_power(False), timeout=15)
+                    finally:
+                        if busy:
+                            self._busy.release()
                     self._dark_by_monitor = True
                     log.info("monitor off: display turned off")
                 elif on and self._dark_by_monitor:

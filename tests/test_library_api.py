@@ -36,7 +36,8 @@ class FakeDevice:
     async def connect(self, address, name=None):
         return self.snapshot()
 
-    async def disconnect(self):
+    async def disconnect(self, patience=8):
+        self.state = "disconnected"
         return self.snapshot()
 
     def shutdown(self):
