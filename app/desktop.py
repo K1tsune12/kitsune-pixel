@@ -372,6 +372,74 @@ def _watch_display_drm(callback, drm: Path = Path("/sys/class/drm")) -> None:
     threading.Thread(target=run, name="display-watch", daemon=True).start()
 
 
+def watch_sleep(callback) -> None:
+    """Calls back with True just before the system sleeps and False once it woke up. On Linux, logind is asked for a
+    short delay before sleeping (a delay inhibitor), so the callback has time to put the display out; on Windows the
+    monitor turning off already does that."""
+    if LINUX:
+        threading.Thread(target=_watch_sleep_logind, args=(callback,), name="sleep-watch", daemon=True).start()
+
+
+def _watch_sleep_logind(callback) -> None:
+    import asyncio
+
+    try:
+        from dbus_fast import BusType, Message, MessageType
+        from dbus_fast.aio import MessageBus
+    except ImportError:
+        log.info("sleep watch: no dbus_fast")
+        return
+
+    login1 = dict(destination="org.freedesktop.login1", path="/org/freedesktop/login1",
+                  interface="org.freedesktop.login1.Manager")
+
+    async def inhibit(bus) -> int | None:
+        reply = await bus.call(Message(**login1, member="Inhibit", signature="ssss",
+                                       body=["sleep", APP_NAME, "Turns the LED display off", "delay"]))
+        if reply.message_type != MessageType.METHOD_RETURN or not reply.unix_fds:
+            log.info("sleep watch: no delay lock (%s)", reply.body)
+            return None
+        value = reply.body[0]
+        return reply.unix_fds[value] if isinstance(value, int) and value < len(reply.unix_fds) else reply.unix_fds[0]
+
+    def release(fd: int | None) -> None:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    async def run() -> None:
+        bus = await MessageBus(bus_type=BusType.SYSTEM, negotiate_unix_fd=True).connect()
+        lock = {"fd": await inhibit(bus)}
+        loop = asyncio.get_running_loop()
+
+        async def changed(asleep: bool) -> None:
+            await loop.run_in_executor(None, _safe_call, callback, asleep)
+            if asleep:
+                fd, lock["fd"] = lock["fd"], None
+                release(fd)  # done: the system may sleep now
+            elif lock["fd"] is None:
+                lock["fd"] = await inhibit(bus)
+
+        def handler(message) -> None:
+            if message.message_type == MessageType.SIGNAL and message.member == "PrepareForSleep" and message.body:
+                loop.create_task(changed(bool(message.body[0])))
+
+        bus.add_message_handler(handler)
+        await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                               interface="org.freedesktop.DBus", member="AddMatch", signature="s",
+                               body=["type='signal',interface='org.freedesktop.login1.Manager',"
+                                     "member='PrepareForSleep'"]))
+        log.info("sleep watch: listening to logind (delay lock %s)", "held" if lock["fd"] is not None else "not held")
+        await bus.wait_for_disconnect()
+
+    try:
+        asyncio.run(run())
+    except Exception as error:
+        log.info("sleep watch: off (%s)", error)
+
+
 def _watch_display_windows(callback) -> None:
     from ctypes import wintypes
 

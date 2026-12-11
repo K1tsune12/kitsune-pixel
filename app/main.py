@@ -144,10 +144,16 @@ def main() -> None:
     window.events.closed += api._shutdown
     desktop.listen_for_show(keeper.show)
     desktop.watch_display(api._monitor_changed)
+    desktop.watch_sleep(api._sleep_changed)
     tray.start()
     keeper.tray_ok = tray.running
     webview.start(debug=bool(os.environ.get("KITSUNE_PIXEL_DEBUG")), private_mode=False, http_port=_http_port(),
                   storage_path=str(folder / "webview"), icon=_window_icon(folder))
+    # the window is gone: the Bluetooth link is let go (or the closed event's call to this finishes), then the process
+    # ends for good, so no leftover thread keeps the display taken
+    api._shutdown()
+    logging.shutdown()
+    os._exit(0)
 
 
 if __name__ == "__main__":

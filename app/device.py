@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 
 NAME_PREFIX = "IDM-"
 CONNECT_TIMEOUT = 25
+QUIT_PATIENCE = 6  # seconds the app waits, on quitting, for the display to let the link go
 COMMAND_TIMEOUT = 10
 STREAM_SETTLE_SECONDS = 1.5
 HEARTBEAT_SECONDS = 20
@@ -150,7 +151,7 @@ class DeviceService:
             async with asyncio.timeout(patience):
                 await client.disconnect()
         except Exception as error:
-            log.warning("disconnect failed: %s", error)
+            log.warning("disconnect failed: %s", error or type(error).__name__)
 
     async def _on_connected(self) -> None:
         if self._client is not None and self.state == "reconnecting":
@@ -243,13 +244,14 @@ class DeviceService:
             return time.monotonic() - started
 
     def shutdown(self) -> None:
+        # quitting: the link is let go and waited for, or the display stays taken after the app is gone (BlueZ keeps
+        # an LE link after the process ends, and Windows can too), and the phone or the Deck cannot connect to it
+        started = time.monotonic()
         try:
-            # quitting: Windows drops the link with the process anyway, so a quick goodbye is enough there; BlueZ keeps
-            # an LE link after the process ends, which would keep the display from the next app, so wait for it
-            patience = 1.5 if sys.platform == "win32" else 6
-            self.run(self._drop_client(patience=patience), timeout=patience + 1)
-        except Exception:
-            pass
+            self.run(self._drop_client(patience=QUIT_PATIENCE), timeout=QUIT_PATIENCE + 1)
+            log.info("quit: Bluetooth link let go in %.1f s", time.monotonic() - started)
+        except Exception as error:
+            log.warning("quit: could not let the Bluetooth link go (%s)", error or type(error).__name__)
         self._loop.call_soon_threadsafe(self._loop.stop)
 
 

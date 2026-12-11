@@ -78,6 +78,7 @@ def main(environ=os.environ) -> int:
     signal.signal(signal.SIGINT, stop)
     desktop.listen_for_show(step_aside)
     desktop.watch_display(api._monitor_changed)
+    desktop.watch_sleep(api._sleep_changed)
     api._on_loaded()
     print(f"ready {server.config.port}", flush=True)
     parent = os.getppid()

@@ -85,7 +85,9 @@ function Content() {
   const [working, setWorking] = useState("");
   const [brightness, setBrightness] = useState<number | null>(null);
   const [city, setCity] = useState("");
-  const brightTimer = useRef<number | undefined>(undefined);
+  // brightness: the slider shows the value being dragged, sends the newest one as soon as the last send is done, and
+  // keeps showing it a moment after, so it never jumps back to the old value while the panel catches up
+  const bright = useRef<{ busy: boolean; next: number | null; release?: number }>({ busy: false, next: null });
   const t = words(quick?.language);
 
   const refresh = useCallback(async () => {
@@ -144,13 +146,32 @@ function Content() {
     setFound(null);
   });
 
+  const sendBrightness = async () => {
+    const state = bright.current;
+    if (state.busy || state.next == null) return;
+    const value = state.next;
+    state.next = null;
+    state.busy = true;
+    window.clearTimeout(state.release);
+    try {
+      await api("set_brightness", value);
+    } catch (error) {
+      complain(error);
+    } finally {
+      state.busy = false;
+    }
+    if (state.next != null) return sendBrightness();
+    await refresh();
+    state.release = window.setTimeout(() => setBrightness(null), 1500);
+  };
+
   const onBrightness = (value: number) => {
     setBrightness(value);
-    window.clearTimeout(brightTimer.current);
-    brightTimer.current = window.setTimeout(() => {
-      api("set_brightness", value).catch(complain).finally(() => setBrightness(null));
-    }, 350);
+    bright.current.next = value;
+    sendBrightness();
   };
+
+  const disconnect = () => run("disconnect", () => api("disconnect"));
 
   const showLive = (kind: string) => run(kind, () => api("show_live", kind));
 
@@ -223,6 +244,11 @@ function Content() {
                   step={5} showValue={(brightness ?? quick.brightness) != null} valueSuffix="%"
                   description={(brightness ?? quick.brightness) == null ? t.brightnessUnknown : undefined}
                   onChange={onBrightness} />
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem layout="below" disabled={!!working} description={t.disconnectHelp} onClick={disconnect}>
+                  {working === "disconnect" ? "…" : t.disconnect}
+                </ButtonItem>
               </PanelSectionRow>
             </>
           ) : (

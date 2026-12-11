@@ -87,6 +87,8 @@ class Api:
         self._headless = False  # the windowless core of the Decky plugin
         self._dark_by_monitor = False  # the app turned the display off because the system turned the monitor off
         self._monitor_lock = threading.Lock()
+        self._shutdown_lock = threading.Lock()
+        self._shut = False
         self._events = remote.EventHub()  # browsers of the remote listen here
         self._remote: remote.RemoteServer | None = None  # set by main when running as the real app
         self._share_lock = threading.Lock()
@@ -150,10 +152,36 @@ class Api:
             log.info("auto connect failed: %s", error)
 
     def _shutdown(self) -> None:
-        if self._remote is not None:
-            self._remote.stop()
-        self._live.stop()
-        self._device.shutdown()
+        """Lets everything go before the process ends. Called from the window's closed event and again by main once
+        the window loop returns: the second call waits for the first one to finish."""
+        with self._shutdown_lock:
+            if self._shut:
+                return
+            self._shut = True
+            if self._remote is not None:
+                self._remote.stop()
+            self._live.stop()
+            self._device.shutdown()
+
+    def _sleep_changed(self, asleep: bool) -> None:
+        """The system is about to sleep (the Deck's power button) or woke up: the display goes dark with it, as it does
+        with the monitor, and lights again once the link is back after waking."""
+        if asleep:
+            self._monitor_changed(False)
+            return
+        if not self._dark_by_monitor:
+            return
+
+        def relight() -> None:
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                if self._device.state == "connected":
+                    self._monitor_changed(True)
+                    return
+                time.sleep(1)
+            log.info("woke up: the display did not come back, it stays as it is")
+
+        threading.Thread(target=relight, name="wake", daemon=True).start()
 
     def _connect(self, address: str, name: str | None) -> dict:
         snapshot = self._device.run(self._device.connect(address, name), timeout=40)
