@@ -489,9 +489,9 @@ def test_the_portable_copy_keeps_its_data_beside_the_exe(tmp_path, monkeypatch):
 
 
 def test_a_12_hour_fox_clock_says_am_or_pm():
-    morning, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=False)
-    evening, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 21, 5), hour24=False)
-    assert morning[0].tobytes() != evening[0].tobytes()  # 09:05 A and 09:05 P
+    morning, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=False, react=False)
+    evening, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 21, 5), hour24=False, react=False)
+    assert morning[0].tobytes() != evening[0].tobytes()  # 09:05 and 09:05 with the PM dot
     day, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 9, 5), hour24=True)
     night, _ = live.fox_clock_frames(dt.datetime(2026, 12, 8, 21, 5), hour24=True)
     assert day[0].tobytes() != night[0].tobytes()

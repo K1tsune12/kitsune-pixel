@@ -86,16 +86,16 @@ def _dim(color, factor: float):
 
 
 def _time_digits(img: Image.Image, digits: str, y: int, color, colon: bool, suffix: str | None = None) -> None:
-    """Four big digits with a colon in the middle, centered (25 px wide). suffix: "A" or "P" for a 12 hour clock,
-    a small letter after the minutes (the digits move 2 columns left to make room)."""
-    x0 = (BASE - 25) // 2 + 1 - (2 if suffix else 0)
+    """Four big digits with a colon in the middle, centered (25 px wide). suffix: "A" or "P" for a 12 hour clock:
+    like an old digital watch, a small dot at the top right means PM and nothing means AM."""
+    x0 = (BASE - (27 if suffix else 25)) // 2 + 1
     for i, d in enumerate(digits):
         _glyph(img, BIG[d], x0 + i * 6 + (2 if i >= 2 else 0), y, color)
     if colon:
         _put(img, x0 + 12, y + 2, color)
         _put(img, x0 + 12, y + 4, color)
-    if suffix:
-        _glyph(img, LETTERS[suffix], x0 + 26, y + 2, _blend(color, (255, 255, 255), 0.35))
+    if suffix == "P":
+        _put(img, x0 + 26, y, _blend(color, (255, 255, 255), 0.35))
 
 
 # ---------- fox weather ----------
