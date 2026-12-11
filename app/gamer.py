@@ -52,6 +52,7 @@ TALL = {
     "9": ["1111", "1001", "1001", "1111", "0001", "0001", "1111"],
     "-": ["0000", "0000", "0000", "1111", "0000", "0000", "0000"],
 }
+BOLT = ["..##", ".##.", "####", ".##.", "##.."]  # charging
 LABELS = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM", "vram": "VRAM", "gputemp": "GPU°", "cputemp": "CPU°", "bat": "BAT"}
 
 PALETTES = {
@@ -246,11 +247,17 @@ def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segm
     value, fill = metric(snap, name)
     if name in TEMPS and value is not None:
         color = (255, 60, 50) if value > FIRE_ABOVE else (255, 160, 40) if value >= FIRE_ABOVE - 5 else color
+    charging = name == "bat" and value is not None and (snap.get("battery") or {}).get("charging")
     if name == "bat" and value is not None:
-        charging = (snap.get("battery") or {}).get("charging")
-        color = (70, 255, 110) if charging and step % 2 == 0 else (255, 60, 50) if value <= 15 \
-            else (255, 200, 40) if value <= 35 else color
+        color = (255, 60, 50) if value <= 15 else (255, 200, 40) if value <= 35 else color
     _text(img, LABELS[name], FONT, 0, y, color)
+    if charging:  # a lightning bolt after the label, slowly going white and almost dark
+        bolt = (235, 235, 245) if step < 2 else (45, 45, 55)
+        bx = _text_width(LABELS[name], FONT) + 2
+        for dy, row in enumerate(BOLT):
+            for dx, ch in enumerate(row):
+                if ch == "#":
+                    _put(img, bx + dx, y + dy, bolt)
     text = "--" if value is None else str(value)
     _text(img, text, FONT, BASE - _text_width(text, FONT), y, (235, 235, 245) if value is not None else (90, 90, 110))
     filled = round(BASE * fill)
