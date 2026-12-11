@@ -50,7 +50,13 @@ the sound is only measured, and only while that screen is up or its page is open
 
 ### Ready-made models
 
-One click puts an animation in the library: the fox's face as emoji for every mood, and little looping scenes.
+One click puts an animation in the library: the fox's face as emoji for every mood, the gray wolf standing, Kitsune
+& Fodyum (the fox and the wolf in love) and little looping scenes.
+
+### Your birthday
+
+Set the day and a name in the settings, and on that day the display throws a surprise party on its own, then goes
+back to what it was showing.
 
 <p align="center">
   <img src="docs/models.gif" alt="Models on the panel: a campfire, an aquarium, a sunset at sea and a lava lamp" width="100%">
@@ -119,9 +125,13 @@ One click puts an animation in the library: the fox's face as emoji for every mo
   deer, sheep, owl, penguin, frog and more) in one of their coats, with a name. The same animal shows up small on
   the fox clock and the weather, and can be deleted again.
 - **Models**: a gallery of ready-made animations, added to the library with one click: the fox's face as emoji
-  (happy, in love, asleep, angry, sad, surprised, party, gamer, coffee, chilling, cold, rain) and little looping
-  scenes (campfire, rain, starry sky, fireworks, sunset at sea, aquarium, equalizer, lava lamp, rainbow, code
-  rain, snow, plasma, heart, the little fox).
+  (happy, in love, asleep, angry, sad, surprised, party, gamer, coffee, chilling, cold, rain), the gray wolf
+  standing in nine moods, its little head, dancing with the fox and at the DJ decks, Kitsune & Fodyum (the fox and
+  the wolf cuddling, a little kiss, their names scrolling) and little looping scenes (campfire, rain, starry sky,
+  fireworks, sunset at sea, aquarium, equalizer, lava lamp, rainbow, code rain, snow, plasma, heart, the little fox).
+- **Birthday**: a day and a name in the settings; on that day the display shows a surprise party for a minute when
+  the app first sees the day and every half hour after, then gives the screen back. The pet's birthday mood uses
+  the same day.
 - **Fox timer**: a countdown drawn into a single GIF, so it runs on the display even with the PC off.
 - **Show now**: puts any item on the display right away, pausing the playlist until it is sent again.
 - **Built-in modes**: 8 clock styles (date, 12/24 h, any color), scrolling text with 16 pixel fonts, 9 animations
@@ -307,6 +317,9 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/telemetry.py` | CPU, RAM, NVIDIA and AMD GPU, RivaTuner FPS, CPU temperature, game detection (Windows and Linux) |
 | `app/pet.py` | The virtual pet screen: moods, routine, time of day, weather and gaming reactions |
 | `app/standfox.py` | The fox standing (whole body) and its diamond face |
+| `app/standwolf.py` | The gray wolf standing (whole body) and its face |
+| `app/couple.py` | Kitsune & Fodyum, the fox and the wolf in love |
+| `app/birthday.py` | The birthday settings and its surprise party |
 | `app/models.py` | The Models gallery's ready-made animations |
 | `app/bigpet.py` | The big pet drawing (whole body or face) and the real animals the generator draws from |
 | `app/gamer.py` | The gamer fox drawings |

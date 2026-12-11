@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = "Kitsune Pixel"
 APP_ID = "kitsune-pixel"  # folder and file names on Linux
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 WINDOWS = sys.platform == "win32"
 LINUX = sys.platform.startswith("linux")
