@@ -92,6 +92,7 @@
       <button type="button" data-nav="weather"><svg class="icon"><use href="#i-cloud"/></svg>Clima</button>
       <button type="button" data-nav="pet"><svg class="icon"><use href="#i-fox"/></svg>Bichinho</button>
       <button type="button" data-nav="gamer"><svg class="icon"><use href="#i-gamepad"/></svg>Gamer</button>
+      <button type="button" data-nav="monitor"><svg class="icon"><use href="#i-gauge"/></svg>Monitor</button>
       <button type="button" data-nav="sound"><svg class="icon"><use href="#i-mic"/></svg>Som</button>
       <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
       <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
@@ -669,11 +670,6 @@
               <span><b>Selinho do aparelho</b><small>Um ícone do aparelho no lugar da palavra FPS</small></span>
               <i class="switch"></i>
             </button>
-            <button class="toggle-row" id="gamerScene" type="button">
-              <svg class="icon"><use href="#i-fox"/></svg>
-              <span><b>Intercalar com a raposa no aparelho</b><small>A raposa jogando no seu aparelho entra na vez do FPS</small></span>
-              <i class="switch"></i>
-            </button>
           </div>
           <div class="field">
             <div class="mascot-row">
@@ -681,10 +677,15 @@
               <button type="button" class="btn" id="gamerSceneShow">Mostrar a raposa no aparelho</button>
             </div>
           </div>
+          <div class="field">
+            <label>Intercalar o FPS com</label>
+            <div class="chip-grid" id="gamerExtras"></div>
+            <p class="hint">Marque o que entra na vez do FPS durante o jogo, na ordem em que aparece. Nada marcado: só o FPS.</p>
+          </div>
           <div class="field toggles">
-            <button class="toggle-row" id="gamerPet" type="button">
-              <svg class="icon"><use href="#i-fox"/></svg>
-              <span><b>Intercalar com o bichinho</b><small>A tela alterna entre o FPS e o bichinho de headset, jogando junto</small></span>
+            <button class="toggle-row" id="gamerAlert" type="button">
+              <svg class="icon"><use href="#i-alert"/></svg>
+              <span><b>Alerta volta pro FPS</b><small>Se o jogo esquentar ou o FPS cair, o FPS volta na hora, fora da vez</small></span>
               <i class="switch"></i>
             </button>
           </div>
@@ -710,7 +711,7 @@
           <div class="field">
             <label>Medidores <output id="gamerRowsOut"></output></label>
             <div class="chip-grid" id="gamerRows"></div>
-            <p class="hint" id="gamerRowsHint">Escolha até 3. A temperatura da CPU precisa do MSI Afterburner aberto. No PS5, a bateria é a do controle.</p>
+            <p class="hint" id="gamerRowsHint">Escolha até 3. No Windows, a temperatura da CPU vem do MSI Afterburner, se estiver aberto, ou do sensor do Windows. No PS5, a bateria é a do controle.</p>
           </div>
           <div class="field">
             <label>Atualizar a tela a cada</label>
@@ -725,6 +726,36 @@
         </div>
         <div class="page-foot">
           <button class="btn btn-big btn-accent" id="gamerShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar agora</b><small>Fica na tela até você trocar</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" data-page="monitor">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="monitor"></canvas><div class="device-glare"></div></div>
+        <p class="hint center">Leituras reais deste aparelho agora. O gráfico mostra o último minuto do primeiro medidor.</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Monitor</h2><small>Uso e temperatura do aparelho, a qualquer hora</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Medidores <output id="monitorRowsOut"></output></label>
+            <div class="chip-grid" id="monitorRows"></div>
+            <p class="hint">Escolha até 3. O primeiro também vira o gráfico. Quando um jogo abre, o Modo Game troca para o FPS sozinho.</p>
+          </div>
+          <div class="field">
+            <label>Tema</label>
+            <div class="chip-grid" id="monitorThemes"></div>
+          </div>
+          <div class="field">
+            <label>Atualizar a tela a cada</label>
+            <div class="chips" id="monitorEvery"></div>
+          </div>
+          <div class="source-list" id="monitorSources"></div>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big" id="monitorAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Entra na vez dele</small></span></button>
+          <button class="btn btn-big btn-accent" id="monitorShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar agora</b><small>Fica na tela até você trocar</small></span></button>
         </div>
       </div>
     </section>

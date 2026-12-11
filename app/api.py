@@ -970,7 +970,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
-        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound"):
+        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound", "monitor"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
@@ -1014,7 +1014,16 @@ class Api:
     @_friendly
     def set_gamer(self, options: dict) -> dict:
         """Merges a change into the saved options, so a page with an old copy cannot undo another's change."""
-        clean = gamer.clean({**gamer.clean(self._library.settings.get("gamer")), **(options or {})})
+        previous = gamer.clean(self._library.settings.get("gamer"))
+        options = dict(options or {})
+        if "extras" not in options and ("pet" in options or "scene" in options):
+            # the two old switches (an older page, the Decky panel): they add or take one extra off the list
+            extras = list(previous["extras"])
+            for name in ("scene", "pet"):
+                if name in options and bool(options[name]) != (name in extras):
+                    extras = extras + [name] if options[name] else [k for k in extras if k != name]
+            options["extras"] = extras
+        clean = gamer.clean({**previous, **options})
         self._remember("gamer", clean)
         self._live.sent_key = None  # the gamer screen, if up, is drawn again with the new options
         return clean
@@ -1086,6 +1095,23 @@ class Api:
         clean = dance.clean({**self._live.sound_options(), **(options or {})})
         self._remember("sound", clean)
         self._live.sent_key = None
+        return clean
+
+    @_friendly
+    def monitor_info(self) -> dict:
+        """Fresh readings, where they come from, and the picture as it would go to the display, for the Monitor page."""
+        live_ = self._live
+        _, preview = live_.render("monitor")
+        return {"options": live_.monitor_options(), "snap": dict(live_.snap), "preview": preview,
+                "showing": "monitor" in (live_.pinned, live_.showing, live_._pin_kind if live_.pinned == "gamer" else None)}
+
+    @_friendly
+    def set_monitor(self, options: dict) -> dict:
+        """The Monitor page's choices (meters, look, how often it changes), merged into the saved ones."""
+        from . import monitor
+        clean = monitor.clean({**self._live.monitor_options(), **(options or {})})
+        self._remember("monitor", clean)
+        self._live.sent_key = None  # the monitor, if up, is drawn again with the new options
         return clean
 
     @_friendly

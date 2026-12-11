@@ -18,7 +18,7 @@ METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp", "bat")
 TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
            "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20,
-           "device": "auto", "badge": False, "intro": True, "scene": False}
+           "device": "auto", "badge": False, "intro": True, "scene": False, "extras": [], "alert": True}
 PET_SECONDS = (5, 10, 15, 20, 30)
 GAMER_SECONDS = (10, 20, 30, 60)
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
@@ -26,6 +26,7 @@ FIRE_ABOVE = 80  # °C, GPU or CPU: laptop GPUs throttle at 83-84, so above 80 i
 PARTY_ABOVE = 100  # FPS
 SWEAT_BELOW = 60  # FPS
 EVERY = (2, 3, 5, 10)
+EXTRAS = ("monitor", "clock", "weather", "pet", "scene")  # what can take turns with the FPS during a game
 
 LETTERS = {
     "A": ["010", "101", "111", "101", "101"], "C": ["011", "100", "100", "100", "011"],
@@ -443,13 +444,18 @@ def clean(options: dict | None) -> dict:
     every = int(o.get("every", 3))
     games = [str(g).strip()[:60] for g in (o.get("games") or []) if str(g).strip()][:30]
     pet_seconds = int(o.get("petSeconds") or 10)
+    if isinstance((options or {}).get("extras"), list):
+        extras = [k for k in dict.fromkeys(o["extras"]) if k in EXTRAS]
+    else:  # before the list: two switches, the fox on the machine and the pet
+        extras = [k for k in ("scene", "pet") if o.get(k)]
     gamer_seconds = int(o.get("gamerSeconds") or 20)
     return {"theme": o["theme"] if o.get("theme") in THEMES else "arcade", "rows": rows, "auto": bool(o.get("auto")),
             "every": every if every in EVERY else 3, "games": games, "mascot": bool(o.get("mascot")),
-            "pet": bool(o.get("pet")), "petSeconds": pet_seconds if pet_seconds in PET_SECONDS else 10,
+            "pet": "pet" in extras, "petSeconds": pet_seconds if pet_seconds in PET_SECONDS else 10,
             "gamerSeconds": gamer_seconds if gamer_seconds in GAMER_SECONDS else 20,
             "device": o.get("device") if o.get("device") in devices.CHOICES else "auto",
-            "badge": bool(o.get("badge")), "intro": bool(o.get("intro", True)), "scene": bool(o.get("scene"))}
+            "badge": bool(o.get("badge")), "intro": bool(o.get("intro", True)), "scene": "scene" in extras,
+            "extras": extras, "alert": bool(o.get("alert", True))}
 
 
 assert BASE == 32

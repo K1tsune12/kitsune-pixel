@@ -1101,7 +1101,7 @@
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, extras: [], alert: true, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -1115,9 +1115,17 @@
     $("#gamerRows").innerHTML = GAMER_ROWS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
     $("#gamerEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
     $$("#gamerThemes button").forEach((b) => b.addEventListener("click", () => saveGamer({ ...gamerOptions(), theme: b.dataset.v })));
-    $("#gamerPet").addEventListener("click", () => saveGamer({ ...gamerOptions(), pet: !gamerOptions().pet }));
+    $("#gamerExtras").innerHTML = GAMER_EXTRAS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $$("#gamerExtras button").forEach((b) => b.addEventListener("click", () => {
+      const o = gamerOptions();
+      const v = b.dataset.v;
+      const picked = o.extras.includes(v) ? o.extras.filter((k) => k !== v) : [...o.extras, v];
+      const extras = GAMER_EXTRAS.map(([k]) => k).filter((k) => picked.includes(k));  // the rotation goes in the page's order
+      saveGamer({ ...o, extras });
+    }));
+    $("#gamerAlert").addEventListener("click", () => saveGamer({ ...gamerOptions(), alert: !gamerOptions().alert }));
     chips($("#gamerDevice"), GAMER_DEVICES, () => gamerOptions().device, (v) => saveGamer({ ...gamerOptions(), device: v }));
-    for (const name of ["intro", "badge", "scene"]) {
+    for (const name of ["intro", "badge"]) {
       $(`#gamer${name[0].toUpperCase()}${name.slice(1)}`).addEventListener("click", () => saveGamer({ ...gamerOptions(), [name]: !gamerOptions()[name] }));
     }
     $("#gamerIntroTest").addEventListener("click", () => activate("Abertura do jogo", () => core().call("play_intro")));
@@ -1164,12 +1172,16 @@
     $$("#gamerRows button").forEach((b) => b.classList.toggle("active", o.rows.includes(b.dataset.v)));
     $("#gamerRowsOut").textContent = `${o.rows.length}/3`;
     $("#gamerAuto").classList.toggle("on", !!o.auto);
-    $("#gamerPet").classList.toggle("on", !!o.pet);
+    $$("#gamerExtras button").forEach((b) => {
+      const at = o.extras.indexOf(b.dataset.v);
+      b.classList.toggle("active", at >= 0);
+      b.dataset.order = at >= 0 ? String(at + 1) : "";
+    });
+    $("#gamerAlert").classList.toggle("on", !!o.alert);
     $("#gamerIntro").classList.toggle("on", !!o.intro);
     $("#gamerBadge").classList.toggle("on", !!o.badge);
-    $("#gamerScene").classList.toggle("on", !!o.scene);
     $("#gamerDevice")._sync?.();
-    $("#gamerPetTimes").hidden = !(o.pet || o.scene);
+    $("#gamerPetTimes").hidden = !o.extras.length;
     $("#gamerSeconds")._sync?.();
     $("#gamerPetSeconds")._sync?.();
     if (document.activeElement !== $("#gamerGames")) $("#gamerGames").value = o.games.join(", ");
@@ -1199,7 +1211,9 @@
         : src.presentmonBundled ? row(true, "FPS: o PresentMon mede quando um jogo estiver aberto")
         : row(false, "FPS: abra o RivaTuner Statistics Server, que vem com o MSI Afterburner"),
       row(src.nvidia, src.nvidia ? "GPU: placa NVIDIA encontrada" : "GPU: por enquanto só placas NVIDIA"),
-      row(src.afterburner, src.afterburner ? "Temperatura da CPU: MSI Afterburner aberto" : "Temperatura da CPU: abra o MSI Afterburner, o Windows não informa ela sozinho"),
+      src.afterburner && info.snap.cpuTemp != null ? row(true, "Temperatura da CPU: MSI Afterburner aberto")
+        : src.thermalZone ? row(true, "Temperatura da CPU: sensor do Windows")
+        : row(false, "Temperatura da CPU: o Windows não informa neste aparelho. Abra o MSI Afterburner"),
     ].join("");
   }
 
@@ -1221,6 +1235,91 @@
       $("#gamerMascotOff").hidden = !on;
       $("#gamerMascotPick").textContent = on ? "Trocar imagem" : "Usar uma imagem minha";
     } catch (error) { console.warn(error); } finally { M.gamerBusy = false; }
+  }
+
+  // ---------- monitor: the machine's meters without a game ----------
+
+  const MONITOR_THEMES = GAMER_THEMES.filter(([v]) => v !== "purple" && v !== "ghost");
+  const GAMER_EXTRAS = [["monitor", "Monitor"], ["clock", "Relógio"], ["weather", "Clima"], ["pet", "Bichinho"], ["scene", "Raposa no aparelho"]];
+
+  function monitorOptions() {
+    return { theme: "arcade", rows: ["cpu", "cputemp", "gputemp"], every: 3, ...(core().S.settings.monitor || {}) };
+  }
+
+  async function saveMonitor(next) {
+    try { core().S.settings.monitor = await core().call("set_monitor", next); } catch (_) { /* toast */ }
+    syncMonitor();
+    refreshMonitor();
+  }
+
+  function initMonitor() {
+    $("#monitorThemes").innerHTML = MONITOR_THEMES.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $("#monitorRows").innerHTML = GAMER_ROWS.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $("#monitorEvery").innerHTML = GAMER_EVERY.map((s) => `<button type="button" data-v="${s}">${s} s</button>`).join("");
+    $$("#monitorThemes button").forEach((b) => b.addEventListener("click", () => saveMonitor({ ...monitorOptions(), theme: b.dataset.v })));
+    $$("#monitorEvery button").forEach((b) => b.addEventListener("click", () => saveMonitor({ ...monitorOptions(), every: Number(b.dataset.v) })));
+    $$("#monitorRows button").forEach((b) => b.addEventListener("click", () => {
+      const o = monitorOptions();
+      const v = b.dataset.v;
+      let rows = [...o.rows];
+      if (rows.includes(v)) {
+        if (rows.length === 1) { core().toast("info", "Deixe pelo menos um medidor"); return; }
+        rows = rows.filter((r) => r !== v);
+      } else {
+        if (rows.length >= 3) { core().toast("info", "Cabem 3 medidores. Tire um antes de pôr outro."); return; }
+        rows.push(v);
+      }
+      saveMonitor({ ...o, rows });
+    }));
+    $("#monitorShow").addEventListener("click", () => activate("Monitor", () => core().call("show_live", "monitor")));
+    $("#monitorAdd").addEventListener("click", () => core().addLive("monitor"));
+    syncMonitor();
+  }
+
+  function syncMonitor() {
+    const o = monitorOptions();
+    $$("#monitorThemes button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.theme));
+    $$("#monitorEvery button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === o.every));
+    $$("#monitorRows button").forEach((b) => {
+      const at = o.rows.indexOf(b.dataset.v);
+      b.classList.toggle("active", at >= 0);
+      b.title = at === 0 ? "Também vira o gráfico" : "";
+    });
+    $("#monitorRowsOut").textContent = `${o.rows.length}/3`;
+  }
+
+  function renderMonitorSources(snap) {
+    const src = (snap && snap.sources) || {};
+    const row = (ok, text) => `<div class="source-row${ok ? " ok" : ""}"><i class="dot"></i><span>${text}</span></div>`;
+    const gpu = src.nvidia ? row(true, "GPU: placa NVIDIA encontrada")
+      : src.amd ? row(true, "GPU: placa AMD encontrada") : row(false, "GPU: placa NVIDIA ou AMD não encontrada");
+    let cpu;
+    if (src.platform === "linux") cpu = row(src.sensors, src.sensors ? "Temperatura da CPU: sensor do sistema" : "Temperatura da CPU: sensor não encontrado");
+    else if (src.afterburner && snap.cpuTemp != null) cpu = row(true, "Temperatura da CPU: MSI Afterburner aberto");
+    else if (src.thermalZone) cpu = row(true, "Temperatura da CPU: sensor do Windows");
+    else cpu = row(false, "Temperatura da CPU: o Windows não informa neste aparelho. Abra o MSI Afterburner");
+    $("#monitorSources").innerHTML = [gpu, cpu].join("");
+  }
+
+  async function refreshMonitor() {
+    if (M.page !== "monitor" || M.monitorBusy) return;
+    M.monitorBusy = true;
+    try {
+      const info = await window.pywebview.api.monitor_info();
+      if (info.options && JSON.stringify(info.options) !== JSON.stringify(core().S.settings.monitor)) {
+        core().S.settings.monitor = info.options;  // changed elsewhere (the Decky panel, a phone): show it
+        syncMonitor();
+      }
+      M.monitorPreview = core().LED.decodePreview(info.preview);
+      renderMonitorSources(info.snap);
+    } catch (error) { console.warn(error); } finally { M.monitorBusy = false; }
+  }
+
+  function enterMonitor() {
+    syncMonitor();
+    refreshMonitor();
+    clearInterval(M.monitorTimer);
+    M.monitorTimer = setInterval(refreshMonitor, 2000);
   }
 
   // ---------- sound: animals dancing to the music ----------
@@ -1865,6 +1964,8 @@
     else clearInterval(M.petTimer);
     if (page === "gamer") enterGamer();
     else clearInterval(M.gamerTimer);
+    if (page === "monitor") enterMonitor();
+    else clearInterval(M.monitorTimer);
     if (page === "sound") enterSound();
     else clearInterval(M.soundTimer);
     $$(".page-led").forEach((c) => { c._dirty = true; });
@@ -1883,6 +1984,7 @@
       initWeather();
       initPet();
       initGamer();
+      initMonitor();
       initSound();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
@@ -1929,8 +2031,8 @@
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
-      else if (M.page === "weather" || M.page === "gamer" || M.page === "pet" || M.page === "sound") {
-        const p = { weather: M.weatherPreview, pet: M.petPreview, sound: M.soundPreview, gamer: M.gamerPreview }[M.page];
+      else if (M.page === "weather" || M.page === "gamer" || M.page === "pet" || M.page === "sound" || M.page === "monitor") {
+        const p = { weather: M.weatherPreview, pet: M.petPreview, sound: M.soundPreview, gamer: M.gamerPreview, monitor: M.monitorPreview }[M.page];
         if (p) core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
         else core().LED.drawLeds(canvas, null, w, h, style);
         return;

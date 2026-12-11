@@ -3,6 +3,21 @@
    exact match; each captured group is looked up in strings before it is substituted. */
 window.KP_I18N = {
   en: {
+    "Monitor": "Monitor",
+    "Intercalar o FPS com": "Take turns with the FPS",
+    "Marque o que entra na vez do FPS durante o jogo, na ordem em que aparece. Nada marcado: só o FPS.": "Pick what takes the FPS's turn during a game, in the order shown. Nothing picked: only the FPS.",
+    "Alerta volta pro FPS": "Alert brings back the FPS",
+    "Se o jogo esquentar ou o FPS cair, o FPS volta na hora, fora da vez": "If the game runs hot or the FPS drops, the FPS comes back at once, out of turn",
+    "Escolha até 3. No Windows, a temperatura da CPU vem do MSI Afterburner, se estiver aberto, ou do sensor do Windows. No PS5, a bateria é a do controle.": "Pick up to 3. On Windows, the CPU temperature comes from MSI Afterburner when it is open, or from the Windows sensor. On the PS5, the battery is the controller's.",
+    "Leituras reais deste aparelho agora. O gráfico mostra o último minuto do primeiro medidor.": "Real readings of this machine now. The graph shows the last minute of the first meter.",
+    "Uso e temperatura do aparelho, a qualquer hora": "The machine's use and temperature, any time",
+    "Escolha até 3. O primeiro também vira o gráfico. Quando um jogo abre, o Modo Game troca para o FPS sozinho.": "Pick up to 3. The first one is also the graph. When a game opens, Game Mode switches to the FPS on its own.",
+    "Entra na vez dele": "Plays in its turn",
+    "Também vira o gráfico": "Also the graph",
+    "Monitor ao vivo": "Live monitor",
+    "Uso e temperatura do aparelho": "The machine's use and temperature",
+    "Temperatura da CPU: sensor do Windows": "CPU temperature: the Windows sensor",
+    "Temperatura da CPU: o Windows não informa neste aparelho. Abra o MSI Afterburner": "CPU temperature: Windows does not report it on this machine. Open MSI Afterburner",
     strings: {
       "Estúdio de GIFs para telas iDotMatrix": "GIF studio for iDotMatrix displays",
       "Relógio": "Clock",
@@ -813,6 +828,21 @@ window.KP_I18N = {
     ],
   },
   es: {
+    "Monitor": "Monitor",
+    "Intercalar o FPS com": "Alternar el FPS con",
+    "Marque o que entra na vez do FPS durante o jogo, na ordem em que aparece. Nada marcado: só o FPS.": "Marca lo que entra en el turno del FPS durante el juego, en el orden en que aparece. Nada marcado: solo el FPS.",
+    "Alerta volta pro FPS": "La alerta vuelve al FPS",
+    "Se o jogo esquentar ou o FPS cair, o FPS volta na hora, fora da vez": "Si el juego se calienta o el FPS cae, el FPS vuelve enseguida, fuera de turno",
+    "Escolha até 3. No Windows, a temperatura da CPU vem do MSI Afterburner, se estiver aberto, ou do sensor do Windows. No PS5, a bateria é a do controle.": "Elige hasta 3. En Windows, la temperatura de la CPU viene de MSI Afterburner si está abierto, o del sensor de Windows. En la PS5, la batería es la del mando.",
+    "Leituras reais deste aparelho agora. O gráfico mostra o último minuto do primeiro medidor.": "Lecturas reales de este aparato ahora. El gráfico muestra el último minuto del primer medidor.",
+    "Uso e temperatura do aparelho, a qualquer hora": "Uso y temperatura del aparato, a cualquier hora",
+    "Escolha até 3. O primeiro também vira o gráfico. Quando um jogo abre, o Modo Game troca para o FPS sozinho.": "Elige hasta 3. El primero también es el gráfico. Cuando se abre un juego, el Modo Juego cambia al FPS solo.",
+    "Entra na vez dele": "Entra en su turno",
+    "Também vira o gráfico": "También es el gráfico",
+    "Monitor ao vivo": "Monitor en vivo",
+    "Uso e temperatura do aparelho": "Uso y temperatura del aparato",
+    "Temperatura da CPU: sensor do Windows": "Temperatura de la CPU: sensor de Windows",
+    "Temperatura da CPU: o Windows não informa neste aparelho. Abra o MSI Afterburner": "Temperatura de la CPU: Windows no la informa en este aparato. Abre MSI Afterburner",
     strings: {
       "Estúdio de GIFs para telas iDotMatrix": "Estudio de GIFs para pantallas iDotMatrix",
       "Relógio": "Reloj",

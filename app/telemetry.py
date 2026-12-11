@@ -6,7 +6,8 @@ On Windows:
 - GPU use, temperature, memory and power: the NVIDIA driver's own library (nvml.dll), when there is an NVIDIA GPU,
 - FPS: RivaTuner Statistics Server's shared memory, when RTSS runs (it already measures every game); without it,
   Intel's PresentMon (bundled) watches the game's frames through Windows' event tracing while a game is played,
-- CPU temperature: MSI Afterburner's shared memory, when Afterburner runs (Windows has no plain API for it).
+- CPU temperature: MSI Afterburner's shared memory, when Afterburner runs; without it, the ACPI thermal zone that
+  Windows publishes as a performance counter (on laptops it sits by the processor; desktops may not have one).
 
 On Linux:
 - CPU and RAM use: /proc/stat and /proc/meminfo,
@@ -527,6 +528,7 @@ class Telemetry:
         self._nvml = _Nvml()
         self._amd = AmdGpu() if LINUX else None
         self._sensors = CpuSensor() if LINUX else None
+        self._zones = ThermalZones() if WINDOWS else None
         self.last: dict = {}
         self._cpu()  # the first CPU reading only sets the starting point
 
@@ -595,6 +597,9 @@ class Telemetry:
         snap["sources"]["afterburner"] = mahm is not None
         if mahm:
             snap["cpuTemp"] = cpu_temp_from(parse_mahm(mahm))
+        if snap["cpuTemp"] is None and self._zones is not None:
+            snap["cpuTemp"] = self._zones.read()
+            snap["sources"]["thermalZone"] = snap["cpuTemp"] is not None
         if self._sensors is not None:
             snap["cpuTemp"] = self._sensors.read()
             snap["sources"]["sensors"] = snap["cpuTemp"] is not None
@@ -641,6 +646,67 @@ def _read_int(path: Path) -> int | None:
         return int(path.read_text().strip())
     except (OSError, ValueError):
         return None
+
+
+def zone_celsius(tenths_kelvin: float) -> float | None:
+    """A thermal zone's "High Precision Temperature" (tenths of a kelvin) in degrees C; None when not believable."""
+    celsius = tenths_kelvin / 10 - 273.15
+    return round(celsius, 1) if 0 < celsius < 130 else None
+
+
+class ThermalZones:
+    """Windows' ACPI thermal zones, read through the performance counters (no admin, no extra program)."""
+    COUNTER = r"\Thermal Zone Information(*)\High Precision Temperature"
+
+    def __init__(self):
+        self._pdh = None
+        self._query = None
+        self._counter = None
+        self.failed = False
+
+    def _open(self) -> bool:
+        if self._query is not None:
+            return True
+        if self.failed:
+            return False
+        try:
+            pdh = ctypes.WinDLL("pdh")
+            query, counter = ctypes.c_void_p(), ctypes.c_void_p()
+            if pdh.PdhOpenQueryW(None, None, ctypes.byref(query)) != 0:
+                raise OSError("PdhOpenQuery")
+            if pdh.PdhAddEnglishCounterW(query, self.COUNTER, None, ctypes.byref(counter)) != 0:
+                pdh.PdhCloseQuery(query)
+                raise OSError("no thermal zone counter")
+            self._pdh, self._query, self._counter = pdh, query, counter
+            return True
+        except (OSError, AttributeError) as error:
+            log.info("thermal zones: %s", error)
+            self.failed = True
+            return False
+
+    def read(self) -> float | None:
+        """The hottest zone, in degrees C."""
+        if not self._open():
+            return None
+
+        class Item(ctypes.Structure):  # PDH_FMT_COUNTERVALUE_ITEM_W with a double value
+            _fields_ = [("name", ctypes.c_wchar_p), ("status", ctypes.c_uint32), ("value", ctypes.c_double)]
+
+        pdh = self._pdh
+        if pdh.PdhCollectQueryData(self._query) != 0:
+            return None
+        size, count = ctypes.c_uint32(0), ctypes.c_uint32(0)
+        pdh.PdhGetFormattedCounterArrayW(self._counter, 0x200, ctypes.byref(size), ctypes.byref(count), None)
+        if not size.value:
+            return None
+        buffer = ctypes.create_string_buffer(size.value)
+        if pdh.PdhGetFormattedCounterArrayW(self._counter, 0x200, ctypes.byref(size), ctypes.byref(count),
+                                            buffer) != 0:
+            return None
+        items = ctypes.cast(buffer, ctypes.POINTER(Item))
+        temps = [zone_celsius(items[i].value) for i in range(count.value) if items[i].status in (0, 1)]
+        temps = [t for t in temps if t is not None]
+        return max(temps) if temps else None
 
 
 class AmdGpu:

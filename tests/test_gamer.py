@@ -95,7 +95,7 @@ def test_options_are_cleaned():
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
                      "games": ["a.exe", "3"], "mascot": False, "pet": False,
                      "petSeconds": 10, "gamerSeconds": 20, "device": "auto", "badge": False, "intro": True,
-                     "scene": False}
+                     "scene": False, "extras": [], "alert": True}
     assert gamer.clean({"device": "ps5", "badge": 1, "intro": 0, "scene": 1, "theme": "desktop"})["device"] == "ps5"
     assert gamer.clean({"device": "toaster"})["device"] == "auto"
     assert gamer.clean({"theme": "deck", "rows": ["bat"]})["rows"] == ["bat"]
@@ -217,14 +217,14 @@ def test_the_gamer_screen_takes_turns_with_the_pet_in_its_gaming_look(game):
     live = api._live
     api.set_gamer({"auto": True, "pet": True, "gamerSeconds": 20, "petSeconds": 10, "intro": False})
     api.set_pet({"character": "cat", "source": "mood", "mood": "sad"})
-    clock.now = 1_000_000.0  # 1_000_000 % 30 = 10: the gamer part of the cycle
+    clock.now = 1_000_000.0
     state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
-    live.tick()
+    live.tick()  # the game starts: the FPS has the first 20 s
     clock.advance(2)
     live.tick()
     assert live.pinned == "gamer" and live._pin_kind == "gamer"
     sent = len(api._device.uploads)
-    clock.advance(8)  # now % 30 = 20: the pet's turn
+    clock.advance(18)  # 20 s in: the pet's turn
     live.tick()
     assert live._pin_kind == "pet" and len(api._device.uploads) == sent + 1
     assert live.pet_state()["mood"] == "gaming"  # it plays along, whatever its own page says
@@ -347,3 +347,33 @@ def test_in_list_matches_with_or_without_exe():
     assert telemetry.in_list("/usr/bin/retroarch", ["RetroArch.exe"])
     assert telemetry.in_list(r"C:\Games\x\retroarch.exe", ["retroarch"])
     assert not telemetry.in_list("/usr/bin/steam", ["retroarch"])
+
+
+def test_old_switches_become_extras_and_the_list_wins():
+    assert gamer.clean({"scene": True, "pet": True})["extras"] == ["scene", "pet"]
+    clean = gamer.clean({"extras": ["monitor", "clock", "toaster", "clock"], "pet": True})
+    assert clean["extras"] == ["monitor", "clock"] and clean["pet"] is False
+
+
+def test_an_alert_brings_the_fps_back_during_the_extras(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True, "extras": ["monitor", "clock"], "gamerSeconds": 20, "petSeconds": 10,
+                   "intro": False, "alert": True})
+    clock.now = 1_000_000.0
+    state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
+    live.tick()
+    assert live._pin_kind == "gamer"
+    clock.advance(21)
+    live.tick()
+    assert live._pin_kind == "monitor"
+    live._alerting = lambda: True  # the GPU went over 80 C
+    clock.advance(1)
+    live.tick()
+    assert live._pin_kind == "gamer"
+    clock.advance(19)  # a whole FPS turn, then the extras again even if it stays hot
+    live.tick()
+    assert live._pin_kind == "gamer"
+    clock.advance(2)
+    live.tick()
+    assert live._pin_kind == "monitor"

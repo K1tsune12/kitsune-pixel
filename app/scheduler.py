@@ -19,6 +19,7 @@ real game counts there (no process scanning).
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import io
 import logging
@@ -27,15 +28,15 @@ import time
 
 from PIL import Image
 
-from . import audio, birthday, characters, dance, devices, gamer, live, modes, pet, telemetry, weather
+from . import audio, birthday, characters, dance, devices, gamer, live, modes, monitor, pet, telemetry, weather
 
 log = logging.getLogger(__name__)
 
-KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene", "sound")
+KINDS = ("clock", "foxclock", "weather", "gamer", "pet", "scene", "sound", "monitor")
 LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Raposa com clima",
           "gamer": "Raposa gamer", "pet": "Bichinho", "scene": "Raposa no aparelho", "intro": "Abertura do jogo",
           "birthday": "Aniversário",
-          "sound": "Som"}
+          "sound": "Som", "monitor": "Monitor"}
 SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a send takes a few seconds)
 STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leaves it some room
 GAME_CHECK_SECONDS = 2
@@ -68,6 +69,11 @@ class LiveScheduler:
         self._before: dict | None = None
         self._game_checked = 0.0
         self._gamer_sent_at = 0.0
+        self._cycle_start = 0.0  # when the FPS's turn began (the game started, or an alert brought it back)
+        self._alert_on = False  # the FPS needs to be seen (too hot, too slow): it was brought back for it
+        self._monitor_sent_at = 0.0
+        self._monitor_sampled_at = 0.0
+        self.monitor_history: collections.deque = collections.deque(maxlen=monitor.GRAPH_WIDTH)
         self._pin_kind: str | None = None  # gamer, scene or pet, while the gamer screen takes turns
         self._intro: float | None = None  # 0: the opening waits to be sent; later: when it is over
         self.steam_game: dict | None = None  # {"appid", "name"} that Steam runs, told by the Decky plugin
@@ -193,15 +199,45 @@ class LiveScheduler:
             kind = "intro"
         else:
             self._intro = None
-            extras = [k for k, on in (("scene", options.get("scene")), ("pet", options.get("pet"))) if on]
+            places = self._api._library.settings.get("weatherPlace")
+            extras = [self.live_kind(k) for k in options["extras"] if k != "weather" or places]
             if extras:
+                if options["alert"] and self._alerting():
+                    if not self._alert_on:  # it just got hot or slow: the FPS comes back now, for a whole turn
+                        self._alert_on = True
+                        self._cycle_start = now
+                else:
+                    self._alert_on = False
                 cycle = options["gamerSeconds"] + options["petSeconds"] * len(extras)
-                at = now % cycle - options["gamerSeconds"]
+                at = (now - self._cycle_start) % cycle - options["gamerSeconds"]
                 kind = "gamer" if at < 0 else extras[min(len(extras) - 1, int(at // options["petSeconds"]))]
         if kind != self._pin_kind:
             self._pin_kind = kind
             self.sent_key = None
         return kind
+
+    def _alerting(self) -> bool:
+        """The game runs too hot or too slow (the fox burns or sweats on the gamer screen)."""
+        snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 3 else self.read_telemetry()
+        return gamer.mood(snap) in ("fire", "sweat")
+
+    # ---------- the monitor ----------
+
+    def monitor_options(self) -> dict:
+        return monitor.clean(self._api._library.settings.get("monitor"))
+
+    def monitor_snap(self) -> dict:
+        """A fresh reading for the monitor, and a graph column every few seconds."""
+        options = self.monitor_options()
+        snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 1.5 else \
+            self.read_telemetry(options["rows"])
+        if "bat" in options["rows"] and "battery" not in snap:
+            snap = self.read_telemetry(options["rows"])
+        now = self._clock()
+        if now - self._monitor_sampled_at >= monitor.SAMPLE_SECONDS or not self.monitor_history:
+            self._monitor_sampled_at = now
+            self.monitor_history.append(monitor.sample(snap))
+        return snap
 
     # ---------- the birthday ----------
 
@@ -317,6 +353,7 @@ class LiveScheduler:
         self.took_over(pinned="gamer")
         self._intro = 0
         self._pin_kind = None
+        self._alert_on = False
 
     def pet_options(self) -> dict:
         options = pet.clean(self._api._library.settings.get("pet"))
@@ -424,6 +461,8 @@ class LiveScheduler:
         self.game_pinned = True
         self._gamer_sent_at = 0.0
         self._intro = 0 if self.gamer_options()["intro"] else None
+        self._cycle_start = self._clock()
+        self._alert_on = False
         self._pin_kind = None
         self._emit()
 
@@ -448,9 +487,9 @@ class LiveScheduler:
                     self.paused = bool(before.get("paused"))
         self._emit()
 
-    def read_telemetry(self) -> dict:
+    def read_telemetry(self, rows: list[str] | None = None) -> dict:
         snap = self.telemetry.read(self.game["pid"] if self.game else None)
-        if "bat" in self.gamer_options()["rows"]:
+        if "bat" in (rows if rows is not None else self.gamer_options()["rows"]):
             try:
                 snap["battery"] = devices.battery(self.device())
             except Exception:  # noqa: BLE001 - no battery reading is just "--"
@@ -479,6 +518,13 @@ class LiveScheduler:
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
             return gamer.key(self.read_telemetry(), options, self.device())
+        if kind == "monitor":
+            options = self.monitor_options()
+            snap = self.monitor_snap()
+            if self.sent_key and self.sent_key.startswith("monitor:") and \
+                    self._clock() - self._monitor_sent_at < options["every"]:
+                return self.sent_key  # too soon for another send
+            return monitor.key(snap, list(self.monitor_history), options)
         if kind in ("scene", "intro"):
             return f"{kind}:{self.device()}"
         if kind == "birthday":
@@ -510,8 +556,11 @@ class LiveScheduler:
             self.sent_key = key
             if kind == "gamer":
                 self._gamer_sent_at = self._clock()
+            elif kind == "monitor":
+                self._monitor_sent_at = self._clock()
             elif kind == "intro" and self._intro == 0:
                 self._intro = self._clock() + INTRO_SECONDS  # it plays once, then the gamer screen takes over
+                self._cycle_start = self._intro  # the FPS's first turn starts after it
             return True
         finally:
             api._busy.release()
@@ -587,6 +636,9 @@ class LiveScheduler:
             else:
                 bpm, level = self.sound_groove()
                 frames, durations = dance.rhythm_frames(options, bpm, level, mascot)
+        elif kind == "monitor":
+            snap = self.monitor_snap()
+            frames, durations = monitor.frames(snap, list(self.monitor_history), self.monitor_options())
         elif kind == "scene":
             frames, durations = devices.scene_frames(self.device())
         elif kind == "intro":
