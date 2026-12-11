@@ -343,30 +343,33 @@ def _deck(img: Image.Image, step: int, power: float) -> None:
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
     _headset(img, fx, fy, step)
     body, edge, bezel = (62, 62, 74), (40, 40, 50), (14, 14, 18)
-    for y in range(16, 29):  # the body, rounded corners
+    cut = {(1, 16), (2, 16), (1, 17), (30, 16), (29, 16), (30, 17),
+           (1, 28), (2, 28), (1, 27), (30, 28), (29, 28), (30, 27)}  # the wide, round ends
+    for y in range(16, 29):  # the body: one long slab, no tabs under it
         for x in range(1, 31):
-            if (x, y) in ((1, 16), (30, 16), (1, 28), (30, 28)):
+            if (x, y) in cut:
                 continue
-            _put(img, x, y, edge if y in (16, 28) or x in (1, 30) else body)
-    for x0, x1 in ((2, 8), (24, 30)):  # the grips under the hands
-        for x in range(x0, x1):
-            _put(img, x, 29, edge)
-        for x in range(x0 + 1, x1 - 1):
-            _put(img, x, 30, edge)
+            rim = y in (16, 28) or x in (1, 30) or (x, y) in ((2, 17), (29, 17), (2, 27), (29, 27))
+            _put(img, x, y, edge if rim else body)
     for y in range(17, 28):  # the black frame around the screen
         for x in range(8, 24):
             _put(img, x, y, bezel)
-    for cx in (4, 27):  # d-pad and face buttons, sticks, trackpads
-        for x, y in ((cx, 18), (cx - 1, 19), (cx + 1, 19), (cx, 20)):
+    ring, dip, pad, small = (110, 110, 126), (36, 36, 46), (48, 48, 60), (92, 92, 106)
+    for sx, cx in ((6, 3), (25, 28)):  # like the real one: sticks up by the screen, d-pad and ABXY outside, square trackpads under them
+        for x, y in ((sx, 17), (sx - 1, 18), (sx + 1, 18), (sx, 19)):
+            _put(img, x, y, ring)
+        _put(img, sx, 18, dip)
+        _put(img, cx, 17, small)  # the view and menu buttons
+        for x, y in ((cx, 19), (cx - 1, 20), (cx + 1, 20), (cx, 21)):
             _put(img, x, y, LIGHT)
-        if cx == 4:
-            _put(img, 4, 19, LIGHT)
-        for x in range(cx - 1, cx + 2):
-            for y in range(22, 25):
-                _put(img, x, y, (34, 34, 44))
-            for y in (26, 27):
-                _put(img, x, y, (50, 50, 62))
-        _put(img, cx, 23, (130, 130, 145))
+        if cx == 3:
+            _put(img, 3, 20, LIGHT)
+        px = 3 if cx == 3 else 25
+        for x in range(px, px + 4):
+            for y in range(23, 27):
+                if (x in (px, px + 3)) and y in (23, 26):
+                    continue
+                _put(img, x, y, pad)
     # the screen: off, a flash as it wakes, then a tiny platformer where a fox runner jumps for a coin
     sx, sy = DECK_SCREEN
     if on:
