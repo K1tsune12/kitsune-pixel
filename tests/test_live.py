@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import io
+import time
 
 import pytest
 from PIL import Image
@@ -64,6 +65,45 @@ def test_current_weather_maps_codes():
         ["clear", "partly", "cloudy", "fog", "snow", "rain", "storm"]
     with pytest.raises(ValueError, match="clima"):
         weather.current(0, 0, fake_fetch({"https://api.open-meteo.com": OSError("offline")}))
+
+
+def metar(icao, lat, lon, age=600, wx=None, clouds=(("FEW", 3000),), temp=27, now=1_000_000):
+    report = {"icaoId": icao, "lat": lat, "lon": lon, "obsTime": now - age, "temp": temp,
+              "clouds": [{"cover": c, "base": b} for c, b in clouds]}
+    if wx:
+        report["wxString"] = wx
+    return report
+
+
+def test_the_nearest_airport_says_what_the_sky_is_now():
+    # the forecast model says rain for this hour, the airport 3 km away sees a few clouds and 27 degrees
+    now = time.time()
+    near = metar("SBBI", -25.40, -49.23, now=now)
+    far = metar("SBCT", -25.53, -49.18, wx="RA", clouds=(("OVC", 800),), now=now)
+    fetch = fake_fetch({"https://api.open-meteo.com": CURRENT, "https://aviationweather.gov": [far, near]})
+    data = weather.current(-25.4278, -49.2731, fetch)
+    assert data["kind"] == "partly" and data["label"] == "Poucas nuvens" and data["temp"] == 27
+    assert data["observed"] == "SBBI" and data["code"] == CURRENT["current"]["weather_code"]
+    assert any(url.startswith("https://aviationweather.gov/api/data/metar?bbox=-25.778,-49.623,") for url in fetch.calls)
+
+
+def test_airport_reports_that_are_old_far_or_silent_leave_the_forecast_alone():
+    now = 1_000_000
+    for report in (metar("OLD", -25.43, -49.27, age=3 * 3600), metar("FAR", -26.0, -49.27),
+                   metar("MUTE", -25.43, -49.27, clouds=())):
+        assert weather.observed(-25.4278, -49.2731, lambda url: [report], now=now) is None
+    assert weather.observed(0, 0, lambda url: {"not": "a list"}) is None
+    data = weather.current(-25.4, -49.3, fake_fetch({"https://api.open-meteo.com": CURRENT,
+                                                    "https://aviationweather.gov": OSError("offline")}))
+    assert data["kind"] == "rain" and "observed" not in data or data.get("observed") is None
+
+
+def test_metar_weather_groups_map_to_the_screen_icons():
+    kind = lambda wx="", clouds=(): weather.metar_kind({"wxString": wx, "clouds": [{"cover": c} for c in clouds]})
+    assert kind("-RA") == "rain" and kind("+TSRA") == "storm" and kind("SHSN") == "snow" and kind("FG") == "fog"
+    assert kind("VCSH", ["SCT"]) == "partly"  # showers nearby are not here
+    assert kind("BR", ["OVC"]) == "cloudy" and kind("", ["BKN"]) == "cloudy"
+    assert kind("", ["CAVOK"]) == "clear" and kind("", ["NSC"]) == "clear" and kind() is None
 
 
 # ---------- drawing ----------

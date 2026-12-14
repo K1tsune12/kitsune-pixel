@@ -237,8 +237,10 @@ device chip in the top right corner to search for it. No pairing in the system s
 followed by six characters.
 
 The weather is the only feature that goes online. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
-[Open-Meteo](https://open-meteo.com) geocoding, and the current conditions on the Open-Meteo forecast API. Both are
-free and need no account. Nothing else leaves the PC.
+[Open-Meteo](https://open-meteo.com) geocoding, and the forecast on the Open-Meteo forecast API. The sky right now
+comes from the nearest airport's weather report ([aviationweather.gov](https://aviationweather.gov/data/api/)) when
+one is within 30 km, since a forecast model can show a storm while the sun is out. All of them are free and need no
+account. Nothing else leaves the PC.
 
 ## Build from source
 

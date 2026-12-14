@@ -1,12 +1,15 @@
 """
 Current weather for the fox weather screen. Free services without keys:
 - ViaCEP turns a Brazilian postal code (CEP) into a city and state,
-- Open-Meteo geocoding turns a city name into coordinates, and Open-Meteo forecast gives the current conditions.
+- Open-Meteo geocoding turns a city name into coordinates, and Open-Meteo forecast gives the current conditions,
+- the nearest airport's weather report (METAR, from aviationweather.gov) says what the sky really is right now: a
+  forecast model can show a storm for this hour while the sun is out.
 Only the location the user typed (or its coordinates) leaves the PC.
 """
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 import unicodedata
@@ -134,7 +137,77 @@ def current(lat: float, lon: float, fetch: Fetch = http_json) -> dict:
                     "sunrise": _hhmm(column("sunrise")[0] if column("sunrise") else None),
                     "sunset": _hhmm(column("sunset")[0] if column("sunset") else None)})
         out["days"] = days[1:4]
+    seen = observed(lat, lon, fetch)
+    if seen:
+        out.update(kind=seen["kind"], label=LABELS[seen["kind"]], observed=seen["station"])
+        if seen.get("temp") is not None:
+            out["temp"] = seen["temp"]
     return out
+
+
+METAR_URL = "https://aviationweather.gov/api/data/metar"
+METAR_RANGE_KM = 30
+METAR_MAX_AGE = 2 * 3600
+
+
+def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    a = (math.sin(math.radians(lat2 - lat1) / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
+         * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+def metar_kind(report: dict) -> str | None:
+    """What a METAR says about the sky at the station: its weather group first (vicinity groups are left out,
+    they are not here), then the clouds. None when the report says neither."""
+    weather = [w for w in str(report.get("wxString") or "").split() if not w.startswith("VC")]
+    text = " ".join(weather)
+    if "TS" in text:
+        return "storm"
+    if any(k in text for k in ("SN", "SG", "PL", "GR", "GS")) and "RA" not in text:
+        return "snow"
+    if any(k in text for k in ("RA", "DZ", "SH", "UP")):
+        return "rain"
+    if "FG" in text:
+        return "fog"
+    covers = [str(c.get("cover", "")) for c in report.get("clouds") or [] if isinstance(c, dict)]
+    covers.append(str(report.get("cover") or ""))
+    if any(c in ("OVC", "OVX", "BKN") for c in covers):
+        return "cloudy"
+    if any(c in ("FEW", "SCT") for c in covers):
+        return "partly"
+    if any(c in ("SKC", "CLR", "NSC", "NCD", "CAVOK", "CAVU") for c in covers):
+        return "clear"
+    return None
+
+
+def observed(lat: float, lon: float, fetch: Fetch = http_json, now: float | None = None) -> dict | None:
+    """The newest report of the nearest airport within METAR_RANGE_KM, if it is recent and readable. Any failure
+    means no report: the forecast's own idea of now is used then."""
+    box = 0.35  # degrees, a little more than the range
+    corners = ",".join(f"{v:.3f}" for v in (lat - box, lon - box, lat + box, lon + box))
+    query = urllib.parse.urlencode({"bbox": corners, "format": "json"}, safe=",")  # the service wants plain commas
+    try:
+        reports = fetch(f"{METAR_URL}?{query}")
+    except Exception:
+        return None
+    if not isinstance(reports, list):
+        return None
+    now = time.time() if now is None else now
+    best = None
+    for report in reports:
+        try:
+            distance = _km(lat, lon, float(report["lat"]), float(report["lon"]))
+            age = now - float(report["obsTime"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        kind = metar_kind(report)
+        if distance > METAR_RANGE_KM or age > METAR_MAX_AGE or kind is None:
+            continue
+        if best is None or distance < best[0]:
+            temp = report.get("temp")
+            best = (distance, {"kind": kind, "station": str(report.get("icaoId") or ""),
+                               "temp": round(float(temp)) if isinstance(temp, (int, float)) else None})
+    return best[1] if best else None
 
 
 def kind_of(code: int) -> str:
