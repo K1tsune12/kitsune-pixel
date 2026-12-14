@@ -453,7 +453,27 @@ def place(img: Image.Image, name: str, x: int, y: int, blink: bool = False, masc
     img.paste(art.convert("RGB"), (x, y), art)
 
 
-def sunglasses(img: Image.Image, name: str, x: int, y: int) -> None:
+GLINT, GLINT_TRAIL, GLINT_STAR = (255, 255, 255), (205, 205, 220), (185, 185, 205)
+
+
+def glint(put, lenses: list, top: int, step: int, star: tuple[int, int]) -> None:
+    """
+    The sun catching the sunglasses: a light runs across the top of every lens at once, one pixel a step, then a
+    little star blinks at the outer corner. Steps past that leave the lenses alone until the loop comes back.
+    """
+    for xs in lenses:
+        if step < len(xs):
+            put(xs[step], top, GLINT)
+            if step:
+                put(xs[step - 1], top + 1, GLINT_TRAIL)
+    if step == len(lenses[0]):
+        sx, sy = star
+        put(sx, sy, GLINT)
+        for ax, ay in ((sx - 1, sy), (sx + 1, sy), (sx, sy - 1), (sx, sy + 1)):
+            put(ax, ay, GLINT_STAR)
+
+
+def sunglasses(img: Image.Image, name: str, x: int, y: int, step: int | None = None) -> None:
     eyes = info(name)["eyes"]
     if not eyes:
         return
@@ -466,6 +486,9 @@ def sunglasses(img: Image.Image, name: str, x: int, y: int) -> None:
         _put(img, x + x0 - 1, y + row, shine)
     for bx in range(left + 3, right - 1):
         _put(img, x + bx, y + row, lens)
+    if step is not None:  # the star on the left, away from the sweat drop
+        glint(lambda px, py, c: _put(img, x + px, y + py, c), [range(left - 1, left + 3), range(right - 1, right + 3)],
+              row, step % 8, (left - 2, row - 1))
 
 
 def beanie(img: Image.Image, name: str, x: int, y: int, color=(230, 60, 80)) -> None:
@@ -492,11 +515,15 @@ def scarf(img: Image.Image, name: str, x: int, y: int, step: int, color=(60, 150
     _put(img, x + tail, y + neck + 2, light)
 
 
-def sweat(img: Image.Image, x: int, y: int, step: int) -> None:
-    drop = (120, 200, 255)
-    dy = step % 3
-    _put(img, x + 14, y + 3 + dy, drop)
-    _put(img, x + 14, y + 4 + dy, (200, 235, 255))
+def sweat(img: Image.Image, name: str, x: int, y: int, step: int) -> None:
+    """A drop running down the forehead, over the right eye, and stopping above it."""
+    eyes = info(name)["eyes"]
+    if not eyes:
+        return
+    row, _left, right = eyes
+    dy = step % 2
+    _put(img, x + right, y + row - 3 + dy, (200, 235, 255))
+    _put(img, x + right, y + row - 2 + dy, (120, 200, 255))
 
 
 def sleeping(img: Image.Image, x: int, y: int, step: int, color=(170, 190, 255)) -> None:
@@ -572,13 +599,13 @@ def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, ma
     closed = flags.get("sleep") or scared or (blink if blink is not None else step % 8 == 7)
     place(img, name, x, y, closed, mascot)
     if flags.get("glasses") and not flags.get("sleep"):
-        sunglasses(img, name, x, y)
+        sunglasses(img, name, x, y, step)
     if flags.get("beanie"):
         beanie(img, name, x, y)
     if flags.get("scarf"):
         scarf(img, name, x, y, step)
     if flags.get("sweat") and not flags.get("sleep"):
-        sweat(img, x, y, step)
+        sweat(img, name, x, y, step)
     if flags.get("umbrella") and room_above:
         umbrella(img, x, y)
     if flags.get("sleep"):

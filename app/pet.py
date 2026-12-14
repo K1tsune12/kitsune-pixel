@@ -507,7 +507,7 @@ def _tear(img, hx, hy, step) -> None:
 
 # ---------- the standing fox (standfox): head box at x 0..17, eyes at rows hy+7..8, ground on the right ----------
 
-def _st_sunglasses(img, hy) -> None:
+def _st_sunglasses(img, hy, step: int | None = None) -> None:
     lens, shine = (20, 20, 30), (120, 120, 150)
     for x0 in (4, 10):
         for dx in range(4):
@@ -518,6 +518,22 @@ def _st_sunglasses(img, hy) -> None:
     _put(img, 11, hy + 7, shine)
     for x in (2, 3, 8, 9, 14, 15):
         _put(img, x, hy + 7, lens)
+    if step is not None:  # half speed: the pet runs twice the frames of the clock
+        characters.glint(lambda px, py, c: _put(img, px, py, c), [range(4, 8), range(10, 14)], hy + 7,
+                         (step // 2) % 8, (3, hy + 6))
+
+
+def _st_sky(img, kind: str, is_day: bool, step: int) -> None:
+    """The weather in the free corner over the standing fox's back, between its head and its tail."""
+    sway = 1 if step % 8 in (2, 3, 4, 5) else 0
+    if kind in ("clear", "partly"):
+        if is_day:
+            live._sun_disk(img, 23, 2, step // 2, 2)
+        else:
+            live._moon_disk(img, 23, 2)
+    if kind in ("partly", "cloudy"):
+        light = (205, 210, 225) if is_day else (130, 135, 155)
+        live._puff(img, 16 + sway, 5 if kind == "partly" else 3, light, live._dim(light, 0.6), wide=False)
 
 
 def _st_beanie(img, hy, color=(230, 60, 80)) -> None:
@@ -730,7 +746,7 @@ def _gaming_prop(img, device, look, hy, dy, step) -> None:
 
 def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, device=None) -> None:
     if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
-        _st_sunglasses(img, hy)
+        _st_sunglasses(img, hy, step)
     if flags.get("beanie") and mood not in ("gaming", "chill", "party", "workout"):
         _st_beanie(img, hy)
     if flags.get("scarf"):
@@ -740,9 +756,9 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
     if mood == "sad":
         _put(img, 5, hy + 9 + (step // 3) % 4, (110, 170, 255))
     if (flags.get("sweat") or mood == "workout" or game in ("sweat", "fire")) and mood != "sleep":
-        y = hy + 3 + (step // 4) % 4
-        for ddx, ddy, c in ((0, 0, (160, 215, 255)), (0, 1, (110, 180, 255)), (-1, 1, (160, 215, 255))):
-            _put(img, 18 + ddx, y + ddy, c)
+        y = hy + 4 + (step // 4) % 2  # down the forehead, over the right eye
+        _put(img, 11, y, (200, 235, 255))
+        _put(img, 11, y + 1, (120, 200, 255))
     if mood == "workout":
         _st_headband(img, hy)
         _st_dumbbell(img, dy)
@@ -813,6 +829,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             live._snow(img, step, 0, 32, 0, 32)
         if kind == "storm" and step in (5, 6):
             live._bolt(img, 20 if stand else 2, 6)
+        if stand and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
+            _st_sky(img, kind, bool(weather_data.get("isDay", True)), step)
         breath = 1 if step in BREATH else 0
         sway = (1 if step % 4 < 2 else 0) if mood == "play" else (1 if step in (2, 3, 4, 5) else 0)
         eyes = EYES.get(mood, "open")
