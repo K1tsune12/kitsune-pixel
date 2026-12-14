@@ -155,7 +155,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   .nav button { padding: 0 10px; }
   .device-chip-text small { display: none; }
 }
-/* measured with ten nav buttons: what goes first as the window narrows, so nothing is ever cut in half */
+/* measured with eleven nav buttons: what goes first as the window narrows, so nothing is ever cut in half */
 @media (max-width: 1860px) {
   .topbar { gap: 14px; }
   .nav button { padding: 0 10px; }
@@ -170,11 +170,11 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 @media (max-width: 1690px) {
   .brand-text { display: none; }
 }
-@media (max-width: 1340px) {
+@media (max-width: 1420px) {
   .top-bright output { display: none; }
   .top-bright .slider { width: 76px; }
 }
-@media (max-width: 1300px) {
+@media (max-width: 1360px) {
   .device-chip-text { display: none; }
   .device-chip { padding: 9px 12px; }
 }
@@ -186,7 +186,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   .device-chip-text { display: none; }
   .device-chip { padding: 9px 12px; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1280px) {
   .nav button { padding: 0 7px; }
   .nav button .icon { display: none; }
   .nav button.active .icon { display: block; }
