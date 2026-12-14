@@ -1,7 +1,7 @@
 """
 The fox standing, three quarters to the right with the head turned to the viewer: the whole-body look of the fox
-(the other animals sit). A V face with white cheeks that flare out, a white bib, slim legs with dark socks (the far
-ones darker) and a bushy tail curving up to a white tip.
+(the other animals sit). A V face with white cheeks that flare out, a white bib, slim legs fading into brown socks, paws
+included (the far ones darker) and a bushy tail curving up to a white tip.
 
 Its head box is 14 wide: ears at rows 1-5, eyes at rows 7-8 (columns 5-6 and 11-12), the nose at row 13. The space
 to the right of the head (columns 18-23, rows 1-8) is free for what floats, and the ground at the bottom right
@@ -24,10 +24,15 @@ def _mix(a, b, t):
 def palette(pal: dict) -> dict:
     """The standing fox's colors from a bigpet coat."""
     main, shade, dark = pal["O"], pal["S"], pal["N"]
+    sock = _mix(dark, (0, 0, 0), 0.3)
+    far_leg = _mix(shade, dark, 0.45)
     return {"O": main, "D": shade, "d": _mix(dark, shade, 0.3), "L": pal["C"], "W": pal["W"],
             "G": _mix(pal["W"], (120, 115, 125), 0.3), "K": pal["K"], "H": (255, 255, 255), "N": pal["K"],
-            "B": _mix(dark, (0, 0, 0), 0.3), "b": _mix(dark, main, 0.25), "R": _mix(shade, dark, 0.45),
-            "P": pal["B"], "Y": pal.get("Y", (255, 190, 40))}
+            "R": far_leg, "P": pal["B"], "Y": pal.get("Y", (255, 190, 40)),
+            # brown socks, the paw the same tone as the sock; the far legs one step darker. "m" is the one row
+            # where the leg fades into the sock.
+            "s": _mix(sock, far_leg, 0.12), "S": _mix(sock, (0, 0, 0), 0.22),
+            "m": far_leg, "M": _mix(far_leg, sock, 0.5)}
 
 
 def _span(g, y, x0, x1, ch):
@@ -133,13 +138,14 @@ def _tail(g, sway: int) -> None:
 
 def _legs(g, specs) -> None:
     for x0, far, y0 in specs:
-        for y in range(y0, 27):
+        for y in range(y0, 26):
             _span(g, y, x0, x0 + 1, "R" if far else "O")
         if not far:
             g[(x0 + 1, y0)] = "D"
+        _span(g, 26, x0, x0 + 1, "M" if far else "m")
         for y in (27, 28, 29):
-            _span(g, y, x0, x0 + 1, "B")
-        _span(g, 30, x0 - 1, x0 + 1, "B" if far else "b")
+            _span(g, y, x0, x0 + 1, "S" if far else "s")
+        _span(g, 30, x0 - 1, x0 + 1, "S" if far else "s")
 
 
 def grid(eyes: str = "open", breath: int = 0, sway: int = 0, rosy: bool = False) -> dict:
