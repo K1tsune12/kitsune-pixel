@@ -478,13 +478,15 @@ def sunglasses(img: Image.Image, name: str, x: int, y: int, step: int | None = N
     if not eyes:
         return
     row, left, right = eyes
-    lens, shine = (55, 50, 80), (170, 220, 255)
+    lens, shine = (20, 20, 30), (120, 120, 150)  # the same black lenses as the standing fox's
     for x0 in (left, right):
         for dx in (-1, 0, 1, 2):
             for dy in (0, 1):
                 _put(img, x + x0 + dx, y + row + dy, lens)
         _put(img, x + x0 - 1, y + row, shine)
     for bx in range(left + 3, right - 1):
+        _put(img, x + bx, y + row, lens)
+    for bx in (left - 2, right + 3):  # the arms, out to the sides of the head
         _put(img, x + bx, y + row, lens)
     if step is not None:  # the star on the left, away from the sweat drop
         glint(lambda px, py, c: _put(img, x + px, y + py, c), [range(left - 1, left + 3), range(right - 1, right + 3)],
@@ -515,15 +517,11 @@ def scarf(img: Image.Image, name: str, x: int, y: int, step: int, color=(60, 150
     _put(img, x + tail, y + neck + 2, light)
 
 
-def sweat(img: Image.Image, name: str, x: int, y: int, step: int) -> None:
-    """A drop running down the forehead, over the right eye, and stopping above it."""
-    eyes = info(name)["eyes"]
-    if not eyes:
-        return
-    row, _left, right = eyes
-    dy = step % 2
-    _put(img, x + right, y + row - 3 + dy, (200, 235, 255))
-    _put(img, x + right, y + row - 2 + dy, (120, 200, 255))
+def sweat(img: Image.Image, x: int, y: int, step: int) -> None:
+    drop = (120, 200, 255)
+    dy = step % 3
+    _put(img, x + 14, y + 3 + dy, drop)
+    _put(img, x + 14, y + 4 + dy, (200, 235, 255))
 
 
 def sleeping(img: Image.Image, x: int, y: int, step: int, color=(170, 190, 255)) -> None:
@@ -605,7 +603,7 @@ def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, ma
     if flags.get("scarf"):
         scarf(img, name, x, y, step)
     if flags.get("sweat") and not flags.get("sleep"):
-        sweat(img, name, x, y, step)
+        sweat(img, x, y, step)
     if flags.get("umbrella") and room_above:
         umbrella(img, x, y)
     if flags.get("sleep"):

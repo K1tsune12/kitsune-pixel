@@ -328,7 +328,7 @@ def _party_hat(img, hx, hy) -> None:
 
 # --- things it wears or holds (head origin hx, hy; body pieces depend on the look) ---
 
-def _sunglasses(img, hx, hy) -> None:
+def _sunglasses(img, hx, hy, step: int | None = None) -> None:
     lens, shine = (20, 20, 30), (120, 120, 150)
     for x0 in (4, 15):
         for dx in range(5):
@@ -338,6 +338,9 @@ def _sunglasses(img, hx, hy) -> None:
         _put(img, hx + x0 + 1, hy + 9, shine)
     for x in list(range(9, 15)) + [2, 3, 20, 21]:
         _put(img, hx + x, hy + 9, lens)
+    if step is not None:  # half speed, like the standing fox
+        characters.glint(lambda px, py, c: _put(img, hx + px, py, c), [range(4, 9), range(15, 20)], hy + 9,
+                         (step // 2) % 8, (2, hy + 8))
 
 
 def _beanie(img, hx, hy, color=(230, 60, 80)) -> None:
@@ -756,9 +759,9 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
     if mood == "sad":
         _put(img, 5, hy + 9 + (step // 3) % 4, (110, 170, 255))
     if (flags.get("sweat") or mood == "workout" or game in ("sweat", "fire")) and mood != "sleep":
-        y = hy + 4 + (step // 4) % 2  # down the forehead, over the right eye
-        _put(img, 11, y, (200, 235, 255))
-        _put(img, 11, y + 1, (120, 200, 255))
+        y = hy + 4 + (step // 4) % 2  # down the side of the face, at the corner over the glasses' arm
+        _put(img, 14, y, (200, 235, 255))
+        _put(img, 14, y + 1, (120, 200, 255))
     if mood == "workout":
         _st_headband(img, hy)
         _st_dumbbell(img, dy)
@@ -857,7 +860,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
                 out.append(img)
                 continue
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
-                _sunglasses(img, hx, hy)
+                _sunglasses(img, hx, hy, step)
             if flags.get("beanie") and mood not in ("gaming", "chill", "party"):
                 _beanie(img, hx, hy - (3 if foxface else 0))  # on top of the fox's head, between its ears
             if flags.get("scarf"):
