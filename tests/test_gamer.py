@@ -95,7 +95,7 @@ def test_options_are_cleaned():
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
                      "games": ["a.exe", "3"], "mascot": False, "pet": False,
                      "petSeconds": 10, "gamerSeconds": 20, "device": "auto", "badge": False, "intro": True,
-                     "scene": False, "extras": [], "alert": True}
+                     "scene": False, "extras": [], "alert": True, "skip": True}
     assert gamer.clean({"device": "ps5", "badge": 1, "intro": 0, "scene": 1, "theme": "desktop"})["device"] == "ps5"
     assert gamer.clean({"device": "toaster"})["device"] == "auto"
     assert gamer.clean({"theme": "deck", "rows": ["bat"]})["rows"] == ["bat"]
@@ -178,13 +178,13 @@ def test_showing_something_by_hand_during_a_game_stays(game):
     assert live.game is None and live.pinned is None and live.paused  # the lamp stays
 
 
-def test_game_mode_off_ignores_games(game):
+def test_game_mode_off_leaves_the_screen_alone(game):
     api, clock, state = game
     api.set_gamer({"auto": False})
     state["front"] = (42, r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", True)
     clock.advance(2)
     api._live.tick()
-    assert api._live.pinned is None and api._live.game is None
+    assert api._live.pinned is None and api._live.game  # known, for the characters and the playlist
 
 
 def test_gamer_info_for_the_page(game):
@@ -261,7 +261,7 @@ def test_the_gamer_screen_takes_turns_with_the_fox_on_the_machine_and_the_pet(ga
     assert live._pin_kind == "gamer"
     clock.advance(20)  # 20 s in: the fox on the machine
     live.tick()
-    assert live._pin_kind == "scene" and live.sent_key == "scene:ps5"
+    assert live._pin_kind == "scene" and live.sent_key.startswith("scene:ps5")
     clock.advance(10)  # 30 s in: the pet, holding the same machine
     live.tick()
     assert live._pin_kind == "pet" and live.pet_state()["device"] == "ps5"
@@ -302,13 +302,13 @@ def test_a_quiet_plugin_ends_its_game(game):
     assert live.game is None and live._steam_heard == 0.0
 
 
-def test_steam_game_is_off_while_auto_is_off(game):
+def test_a_steam_game_does_not_take_the_screen_while_auto_is_off(game):
     api, clock, state = game
     live = api._live
     api.set_gamer({"auto": False})
     api.set_steam_game({"appid": 10, "name": "Game"})
     live.tick()
-    assert live.game is None and live.pinned is None
+    assert live.game["appid"] == 10 and live.pinned is None
 
 
 def test_a_change_merges_so_an_old_page_cannot_undo_another(game):

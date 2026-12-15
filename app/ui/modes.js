@@ -1101,7 +1101,7 @@
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, extras: [], alert: true, ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, extras: [], alert: true, skip: true, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -1154,6 +1154,8 @@
       saveGamer({ ...o, rows });
     }));
     $("#gamerAuto").addEventListener("click", () => saveGamer({ ...gamerOptions(), auto: !gamerOptions().auto }));
+    $("#gamerSkip").addEventListener("click", () => saveGamer({ ...gamerOptions(), skip: !gamerOptions().skip }));
+    $("#gamerAdd").addEventListener("click", () => core().addLive("gamer"));
     const games = $("#gamerGames");
     const saveGames = () => {
       const list = games.value.split(",").map((g) => g.trim()).filter(Boolean);
@@ -1172,6 +1174,7 @@
     $$("#gamerRows button").forEach((b) => b.classList.toggle("active", o.rows.includes(b.dataset.v)));
     $("#gamerRowsOut").textContent = `${o.rows.length}/3`;
     $("#gamerAuto").classList.toggle("on", !!o.auto);
+    $("#gamerSkip").classList.toggle("on", !!o.skip);
     $$("#gamerExtras button").forEach((b) => {
       const at = o.extras.indexOf(b.dataset.v);
       b.classList.toggle("active", at >= 0);
@@ -1327,7 +1330,7 @@
   const SPOTIFY_SCENES = [["duo", "Dupla"], ["cover", "Capa"], ["vinyl", "Vinil"]];
 
   function spotifyOptions() {
-    return { scene: "duo", react: true, ...(core().S.settings.spotify || {}) };
+    return { scene: "duo", react: true, skip: false, ...(core().S.settings.spotify || {}) };
   }
 
   async function saveSpotify(next) {
@@ -1340,6 +1343,7 @@
     $("#spotifyScenes").innerHTML = SPOTIFY_SCENES.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
     $$("#spotifyScenes button").forEach((b) => b.addEventListener("click", () => saveSpotify({ ...spotifyOptions(), scene: b.dataset.v })));
     $("#spotifyReactToggle").addEventListener("click", () => saveSpotify({ ...spotifyOptions(), react: !spotifyOptions().react }));
+    $("#spotifySkip").addEventListener("click", () => saveSpotify({ ...spotifyOptions(), skip: !spotifyOptions().skip }));
     $("#spotifyShow").addEventListener("click", () => activate("Spotify", () => core().call("show_live", "spotify")));
     $("#spotifyAdd").addEventListener("click", () => core().addLive("spotify"));
     syncSpotify();
@@ -1349,6 +1353,7 @@
     const o = spotifyOptions();
     $$("#spotifyScenes button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.scene));
     $("#spotifyReactToggle").classList.toggle("on", o.react);
+    $("#spotifySkip").classList.toggle("on", !!o.skip);
   }
 
   function renderSpotifyNow(info) {
@@ -1391,7 +1396,7 @@
   const SOUND_SCENES = [["solo", "Solo"], ["band", "Dupla"], ["dj", "DJ"]];
   const SOUND_THEMES = [["rgb", "RGB"], ["neon", "Neon"], ["fire", "Fogo"], ["ice", "Gelo"]];
   const SOUND_IDLE = "Toque uma música: a prévia dança com o que está tocando agora.";
-  const soundOptions = () => ({ source: "system", mode: "rhythm", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, ...(core().S.settings.sound || {}) });
+  const soundOptions = () => ({ source: "system", mode: "rhythm", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, skip: false, ...(core().S.settings.sound || {}) });
 
   let soundSeq = 0;
   async function setSound(change) {
@@ -1415,6 +1420,7 @@
     const sens = $("#soundSens");
     sens.addEventListener("input", () => { $("#soundSensOut").textContent = sens.value + "%"; });
     sens.addEventListener("change", () => setSound({ sensitivity: Number(sens.value) }));
+    $("#soundSkip").addEventListener("click", () => setSound({ skip: !soundOptions().skip }));
     $("#soundAdd").addEventListener("click", () => core().addLive("sound"));
     $("#soundShow").addEventListener("click", () => activate("Som", () => core().call("show_live", "sound")));
     core().call("sound_options").then((o) => { core().S.settings.sound = o; syncSound(); }).catch(() => {});
@@ -1424,6 +1430,7 @@
   function syncSound() {
     const o = soundOptions();
     ["#soundSource", "#soundScene", "#soundTheme", "#soundChars", "#soundFriend"].forEach((id) => $(id)?._sync?.());
+    $("#soundSkip").classList.toggle("on", !!o.skip);
     $("#soundFriendField").hidden = o.scene !== "band";
     const sens = $("#soundSens");
     if (document.activeElement !== sens) sens.value = o.sensitivity;

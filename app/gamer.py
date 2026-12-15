@@ -18,7 +18,8 @@ METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp", "bat")
 TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
            "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20,
-           "device": "auto", "badge": False, "intro": True, "scene": False, "extras": [], "alert": True}
+           "device": "auto", "badge": False, "intro": True, "scene": False, "extras": [], "alert": True,
+           "skip": True}  # skip: no turn in the playlist while no game runs
 PET_SECONDS = (5, 10, 15, 20, 30)
 GAMER_SECONDS = (10, 20, 30, 60)
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
@@ -387,8 +388,9 @@ def _mascot(img: Image.Image, mascot: Image.Image, step: int) -> None:
 
 
 def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None = None,
-           device: str | None = None) -> tuple[list[Image.Image], list[int]]:
-    """device: the machine, for its badge (drawn only when the badge option is on)."""
+           device: str | None = None, music: bool = False) -> tuple[list[Image.Image], list[int]]:
+    """device: the machine, for its badge (drawn only when the badge option is on). music: a song plays too, so the
+    headset's lights beat in its green."""
     opts = {**DEFAULT, **(options or {})}
     theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
     badge = device if opts.get("badge") and device in devices.KINDS else None
@@ -398,6 +400,7 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
     out, durations = [], []
     for step in range(4):
         pal = _rgb_palette(step) if theme == "desktop" else PALETTES[theme]
+        glow = devices.MUSIC_GLOW[step % 2] if music else None
         img = _canvas()
         if own is not None:
             if theme in ("ghost", "purple"):
@@ -409,10 +412,10 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
         elif theme == "purple":
             _gradient(img)
             _purple_fox(img, blink=step == 3)
-            _headset(img, step)
+            _headset(img, step, glow=glow)
         else:
             _fox(img, 0, -1, blink=step == 3, classic=True)  # the first fox: its headset was drawn for it
-            _headset(img, step)
+            _headset(img, step, glow=glow)
         if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
         _reaction(img, react, step)
@@ -428,14 +431,15 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
     return out, durations
 
 
-def key(snap: dict, options: dict | None = None, device: str | None = None) -> str:
+def key(snap: dict, options: dict | None = None, device: str | None = None,
+        music: bool = False) -> str:
     """Changes when the picture would change."""
     opts = {**DEFAULT, **(options or {})}
     rows = clean_rows(opts.get("rows"))
     values = [metric(snap, r)[0] for r in rows]
     charging = "bat" in rows and (snap.get("battery") or {}).get("charging")
     badge = device if opts.get("badge") else None
-    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}:{badge}:{charging}"
+    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}:{badge}:{charging}:{music}"
 
 
 def clean_rows(rows) -> list[str]:
@@ -462,7 +466,8 @@ def clean(options: dict | None) -> dict:
             "gamerSeconds": gamer_seconds if gamer_seconds in GAMER_SECONDS else 20,
             "device": o.get("device") if o.get("device") in devices.CHOICES else "auto",
             "badge": bool(o.get("badge")), "intro": bool(o.get("intro", True)), "scene": "scene" in extras,
-            "extras": extras, "alert": bool(o.get("alert", True))}
+            "extras": extras, "alert": bool(o.get("alert", True)),
+            "skip": bool(o.get("skip", True))}
 
 
 assert BASE == 32

@@ -14,7 +14,7 @@ import math
 
 from PIL import Image
 
-from . import characters, convert, samples, weather
+from . import characters, convert, night, samples, weather
 
 BASE = 32
 
@@ -443,17 +443,22 @@ def _corner_text(img, rows_list, color) -> None:
         x += len(g[0]) + 1
 
 
+# where the fireflies fly while the clock's character sleeps: the free corners around it, away from the digits
+CLOCK_FIREFLIES = {"classic": ((3, 4), (28, 10), (2, 12), (28, 3)), "sky": ((19, 12), (29, 7)),
+                   "peek": ((3, 21), (28, 28), (3, 29)), "full": ((21, 4), (28, 9), (20, 12), (27, 2))}
+
+
 def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
                      month_first: bool = False, character: str = "fox", scene: str = "classic",
                      extra: str | None = None, react: bool = True, weather_data: dict | None = None,
                      unit: str = "C", mascot=None, lang: str = "pt",
-                     music: bool = False) -> tuple[list[Image.Image], list[int]]:
+                     music: bool = False, game: bool = False) -> tuple[list[Image.Image], list[int]]:
     """
     The character with the time. Scenes: classic (character over the time), sky (character beside a little window
     of sky where the sun and the moon cross for the hour, with the weather in it), peek (the time on top and the
     character peeking up from the bottom) and full (character, weather icon and temperature, the time, and the day of
     the week with the date). With react on, it sleeps late at night, throws a party on the full hour and dresses for
-    the weather.
+    the weather. music and game: a song plays, a game runs; either keeps it awake with headphones on.
     """
     hours = now.hour if hour24 else (now.hour % 12 or 12)
     digits = f"{hours:02d}{now.minute:02d}"
@@ -467,8 +472,9 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
     flags = characters.reaction(weather_data if react else None, now.hour if react else None, is_day)
     flags["umbrella"] = False  # no room over the head on the clock
     flags["music"] = music  # a song plays: headphones on
-    if music:
-        flags["sleep"] = False  # the music woke it up: late at night it listens along instead of sleeping
+    flags["game"] = game and react  # the gaming headset, with the song's light while one plays too
+    if music or game:
+        flags["sleep"] = False  # the music or the game woke it up: late at night it keeps the user company
     party = react and now.minute == 0 and not flags["sleep"]
     hour = now.hour + now.minute / 60
     sunrise = _hour_of((weather_data or {}).get("sunrise"), 6.0)
@@ -482,11 +488,15 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
         elif extra == "temp":
             _bottom_temp(img, temp, (BASE - _bottom_temp_width(temp)) // 2 + 1, y, soft)
 
+    corner = (0, 0) if scene in ("full", "sky") else (8, 17) if scene == "peek" else (8, 0)  # where the character is
+    dry = flags["sleep"] and kind not in ("rain", "storm", "snow")  # fireflies keep it company
     frames, durations = [], []
     for step in range(8):
         img = _canvas()
         colon = step % 2 == 0
         blink = step == 6
+        if dry:
+            night.fireflies(img, step, 8, CLOCK_FIREFLIES[scene] if not (scene == "full" and weather_data) else ())
         if scene == "full":
             characters.draw(img, character, 0, 0, step, flags, mascot, blink=blink)
             if party:
@@ -538,6 +548,8 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
                     characters.sparkles(img, 8, 1, step)
             _time_digits(img, digits, 17 if extra != "none" else 20, color, colon, suffix)
             bottom(img, 26)
+        if dry:  # one of them sits on its nose for a while
+            night.visitor(img, step * 2 + 1, (corner[0] + 7, corner[1] + characters.info(character)["neck"]))
         frames.append(img)
         durations.append(500)
     return frames, durations
@@ -664,7 +676,7 @@ def _weather_scene(img, data: dict, character: str, flags: dict, step: int, masc
 
 
 def fox_weather_frames(weather_data: dict, look: dict | None = None,
-                       mascot=None, music: bool = False) -> tuple[list[Image.Image], list[int]]:
+                       mascot=None, music: bool = False, game: bool = False) -> tuple[list[Image.Image], list[int]]:
     """
     Layouts: scene (the character in a little landscape with the weather falling around it), fox (the character,
     the weather icon and the temperature) and info (the same, then the day's range, feels like, rain chance,
@@ -680,6 +692,7 @@ def fox_weather_frames(weather_data: dict, look: dict | None = None,
     color = _temp_color(temp)
     flags = characters.reaction(weather_data if look.get("react", True) else None, None, is_day)
     flags["music"] = music
+    flags["game"] = game and bool(look.get("react", True))
     layout = look.get("layout") if look.get("layout") in weather.LAYOUTS else "scene"
     frames, durations = [], []
 

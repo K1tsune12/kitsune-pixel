@@ -27,6 +27,7 @@ INTRO_FRAMES = 12
 INTRO_MS = 250  # 3 s in all
 SCENE_FRAMES = 8
 SCENE_MS = 220
+MUSIC_GLOW = ((30, 215, 96), (12, 90, 40))  # the headset's lights while a song plays
 
 FOX_WHITE = (255, 240, 225)
 
@@ -148,14 +149,16 @@ def _sprite(img: Image.Image, rows: list[str], x: int, y: int, colors: dict) -> 
                 _put(img, x + rx, y + ry, color(rx, ry) if callable(color) else color)
 
 
-def _headset(img: Image.Image, fx: int, fy: int, step: int) -> None:
+def _headset(img: Image.Image, fx: int, fy: int, step: int, music: bool = False) -> None:
     """A gaming headset on the fox head drawn at (fx, fy): a band between the ears and cups with a light strip
-    glowing in turns."""
+    glowing in turns. music: a song plays too, so the lights beat in its green, like on the other characters."""
     band, shine, cup = (62, 62, 80), (120, 120, 145), (34, 34, 46)
     for x in range(fx + 4, fx + 12):
         _put(img, x, fy + 2, shine if fx + 6 <= x <= fx + 9 else band)
         _put(img, x, fy + 3, band)
     glow = [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][(step // 2) % 4]
+    if music:
+        glow = MUSIC_GLOW[step % 2]
     for side, outer in ((fx, fx - 1), (fx + 15, fx + 16)):
         for y in range(fy + 5, fy + 10):
             _put(img, side, y, band)
@@ -336,12 +339,12 @@ def _deck_game(step: int) -> Image.Image:
     return img
 
 
-def _deck(img: Image.Image, step: int, power: float) -> None:
+def _deck(img: Image.Image, step: int, power: float, music: bool = False) -> None:
     on = power >= 0.6
     fx = 8
     fy = 1 if on and step in (5, 6) else 0  # leans into the jump with the runner
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
-    _headset(img, fx, fy, step)
+    _headset(img, fx, fy, step, music)
     body, edge, bezel = (62, 62, 74), (40, 40, 50), (14, 14, 18)
     cut = {(1, 16), (2, 16), (1, 17), (30, 16), (29, 16), (30, 17),
            (1, 28), (2, 28), (1, 27), (30, 28), (29, 28), (30, 27)}  # the wide, round ends
@@ -391,7 +394,7 @@ def _deck(img: Image.Image, step: int, power: float) -> None:
         _put(img, thumb, 22 + press, toe)
 
 
-def _ps5(img: Image.Image, step: int, power: float) -> None:
+def _ps5(img: Image.Image, step: int, power: float, music: bool = False) -> None:
     # the console stands at the right: white wings around a black core with a blue light
     core, stand = (22, 22, 30), (45, 45, 55)
     for y in range(3, 30):
@@ -412,7 +415,7 @@ def _ps5(img: Image.Image, step: int, power: float) -> None:
         _put(img, x, 30, stand)
     fx, fy = 3, 2
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
-    _headset(img, fx, fy, step)
+    _headset(img, fx, fy, step, music)
     for y in range(17, 21):
         for x in range(6, 18):
             _put(img, x, y, FOX_WHITE if 8 <= x <= 15 else (255, 120, 30))
@@ -434,10 +437,10 @@ def _ps5(img: Image.Image, step: int, power: float) -> None:
                 _put(img, x, y, (255, 120, 30))
 
 
-def _laptop(img: Image.Image, step: int, power: float) -> None:
+def _laptop(img: Image.Image, step: int, power: float, music: bool = False) -> None:
     fx, fy = 8, 0
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
-    _headset(img, fx, fy, step)
+    _headset(img, fx, fy, step, music)
     for y in range(15, 26):
         for x in range(10, 22):
             _put(img, x, y, FOX_WHITE if 12 <= x <= 19 else (255, 120, 30))
@@ -461,7 +464,7 @@ def _laptop(img: Image.Image, step: int, power: float) -> None:
             _put(img, x, 26, (255, 60, 50))
 
 
-def _desktop(img: Image.Image, step: int, power: float) -> None:
+def _desktop(img: Image.Image, step: int, power: float, music: bool = False) -> None:
     chair, stripe = (40, 40, 52), (200, 30, 50)
     for y in range(0, 22):
         for x in range(5, 27):
@@ -470,7 +473,7 @@ def _desktop(img: Image.Image, step: int, power: float) -> None:
             _put(img, x, y, stripe if x in (7, 8, 23, 24) else chair)
     fx, fy = 8, 1
     _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 7)
-    _headset(img, fx, fy, step)
+    _headset(img, fx, fy, step, music)
     for y in range(16, 22):
         for x in range(10, 22):
             _put(img, x, y, FOX_WHITE if 13 <= x <= 18 else (255, 120, 30))
@@ -502,16 +505,29 @@ def _desktop(img: Image.Image, step: int, power: float) -> None:
     _put(img, 24, 28, (200, 200, 220) if power >= 1 else (40, 40, 50))
 
 
+def _scene_notes(img: Image.Image, kind: str, step: int) -> None:
+    """A note rising on each side of the fox in turns (with the PS5, both in the gap between the two)."""
+    t = step % 4
+    left, right = ((21, 20), (20, 21)) if kind == "ps5" else ((1, 0), (28, 29))
+    x, color = (left[t // 2], (30, 215, 96)) if step < 4 else (right[t // 2], (255, 110, 200))
+    for ry, row in enumerate(("011", "010", "110", "110")):
+        for rx, bit in enumerate(row):
+            if bit == "1":
+                _put(img, x + rx, 9 - t * 2 + ry, color)
+
+
 SCENES = {"deck": _deck, "ps5": _ps5, "laptop": _laptop, "desktop": _desktop}
 
 
-def scene_frames(kind: str) -> tuple[list[Image.Image], list[int]]:
-    """The fox playing on the machine, as a loop."""
+def scene_frames(kind: str, music: bool = False) -> tuple[list[Image.Image], list[int]]:
+    """The fox playing on the machine, as a loop. music: a song plays meanwhile, so it listens along."""
     draw = SCENES.get(kind, _desktop)
     frames = []
     for step in range(SCENE_FRAMES):
         img = _canvas()
-        draw(img, step, 1.0)
+        draw(img, step, 1.0, music)
+        if music:
+            _scene_notes(img, kind, step)
         frames.append(img)
     return frames, [SCENE_MS] * SCENE_FRAMES
 

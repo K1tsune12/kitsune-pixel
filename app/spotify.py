@@ -26,15 +26,15 @@ from PIL import Image, ImageEnhance
 from . import birthday, characters
 
 SCENES = ("duo", "cover", "vinyl")
-DEFAULT = {"scene": "duo", "react": True}
+DEFAULT = {"scene": "duo", "react": True, "skip": False}  # skip: no turn in the playlist while Spotify is closed
 GREEN = (30, 215, 96)
 PINK = (255, 110, 200)
 WHITE = (255, 255, 255)
 GRAY = (150, 150, 165)
 TRACK = (40, 40, 48)
 STEP_SECONDS = 0.09  # the animations' beat: the fox nods, the record spins, the equalizer jumps
-SCROLL_STEP = 5  # pixels the line moves on each frame sent: 2.5 pictures a second, about 12 px a second as approved
-PREVIEW_SECONDS_A_FRAME = 1 / 2.5  # the page shows it at the panel's pace
+SCROLL_STEP = 5  # pixels the line moves on each frame sent: 2.2 pictures a second, about 11 px a second
+PREVIEW_SECONDS_A_FRAME = 1 / 2.2  # the page shows it at the panel's pace
 PREVIEW_FRAMES = 30
 FONT = {**birthday.FONT,
         "(": [".X", "X.", "X.", "X.", ".X"], ")": ["X.", ".X", ".X", ".X", "X."],
@@ -51,7 +51,8 @@ ZZ = ["111", "001", "010", "100", "111"]
 
 def clean(options: dict | None) -> dict:
     o = {**DEFAULT, **(options if isinstance(options, dict) else {})}
-    return {"scene": o["scene"] if o.get("scene") in SCENES else "duo", "react": bool(o.get("react", True))}
+    return {"scene": o["scene"] if o.get("scene") in SCENES else "duo", "react": bool(o.get("react", True)),
+            "skip": bool(o.get("skip"))}
 
 
 def short_title(title: str) -> str:

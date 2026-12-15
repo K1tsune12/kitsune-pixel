@@ -11,8 +11,8 @@ SONG = {"app": "spotify", "title": "DARE (feat. Shaun Ryder & Roses Gabor)", "ar
 
 
 def test_options_are_cleaned():
-    assert spotify.clean(None) == {"scene": "duo", "react": True}
-    assert spotify.clean({"scene": "disco", "react": 0}) == {"scene": "duo", "react": False}
+    assert spotify.clean(None) == {"scene": "duo", "react": True, "skip": False}
+    assert spotify.clean({"scene": "disco", "react": 0}) == {"scene": "duo", "react": False, "skip": False}
     assert spotify.clean({"scene": "vinyl"})["scene"] == "vinyl"
 
 

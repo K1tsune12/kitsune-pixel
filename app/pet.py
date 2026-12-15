@@ -18,7 +18,7 @@ import re
 
 from PIL import Image
 
-from . import bigpet, characters, devices, live
+from . import bigpet, characters, devices, live, night
 
 SOURCES = ("auto", "routine", "time", "weather", "mood")
 PERIODS = ("now", "morning", "afternoon", "evening", "night")
@@ -265,6 +265,12 @@ def _fireflies(img, step: int) -> None:
                 _put(img, x + dx, y + dy, _fade((120, 170, 40), 0.45))
 
 
+# where the fireflies fly around a sleeper: the standing fox lies in a ball, with the whole sky over it
+NIGHT_SPOTS = {"curled": ((4, 9), (20, 9), (29, 13), (11, 4), (23, 14)),
+               "body": ((2, 9), (29, 10), (3, 20), (27, 4), (5, 28)),
+               "face": ((3, 3), (28, 4), (15, 3), (1, 28), (30, 29))}
+
+
 def _confetti(img, step: int) -> None:
     rnd = random.Random(7)
     colors = ((255, 90, 120), (255, 220, 70), (90, 220, 255), (150, 255, 120), (200, 120, 255))
@@ -397,11 +403,16 @@ def _umbrella(img, color=(255, 90, 120)) -> None:
 MUSIC_SET = (70, 70, 90)
 MUSIC_LIGHT = ((30, 215, 96), (20, 140, 60))
 MUSIC_NOTES = ((30, 215, 96), (255, 110, 200))
-MUSIC_SKIPS = ("sleep", "gaming", "workout", "party")  # moods that keep their own look while a song plays
+MUSIC_SKIPS = ("sleep", "workout", "party")  # moods that keep their own look while a song plays
 
 
 def _music_light(step):
     return MUSIC_LIGHT[0] if step % 4 < 2 else MUSIC_LIGHT[1]
+
+
+def _gamer_light(step, music: bool):
+    """The gaming headset's blue light; with a song playing too, it beats in the song's green."""
+    return _music_light(step) if music else (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
 
 
 def _headphones(img, hx, hy, step, gamer: bool, music: bool = False) -> None:
@@ -415,11 +426,11 @@ def _headphones(img, hx, hy, step, gamer: bool, music: bool = False) -> None:
         for dx in range(2):
             for y in range(8, 13):
                 _put(img, hx + x0 + dx, hy + y, cup)
-    if music:
+    if music and not gamer:
         _put(img, hx + 0, hy + 10, _music_light(step))
         _put(img, hx + 23, hy + 10, _music_light(step))
     if gamer:
-        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        light = _gamer_light(step, music)
         _put(img, hx + 0, hy + 10, light)
         _put(img, hx + 23, hy + 10, light)
         for i, (x, y) in enumerate(((2, 13), (3, 14), (4, 14), (5, 15), (6, 15))):
@@ -588,11 +599,11 @@ def _st_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
         for x in (x0, x0 + 1):
             for y in range(7, 11):
                 _put(img, x, hy + y, cup)
-    if music:
+    if music and not gamer:
         _put(img, 0, hy + 8, _music_light(step))
         _put(img, 17, hy + 8, _music_light(step))
     if gamer:
-        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        light = _gamer_light(step, music)
         _put(img, 0, hy + 8, light)
         _put(img, 17, hy + 8, light)
         for x, y in ((2, 11), (3, 12), (4, 13)):
@@ -672,11 +683,11 @@ def _face_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
             for y in range(9, 16):
                 rim = y in (9, 15) or x == (x0 if x0 == 0 else x0 + 2)
                 _put(img, x, y0 + y, live._dim(cup, 0.7) if rim else cup)
-    if music:
+    if music and not gamer:
         _put(img, 1, y0 + 12, _music_light(step))
         _put(img, 30, y0 + 12, _music_light(step))
     if gamer:
-        light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
+        light = _gamer_light(step, music)
         _put(img, 1, y0 + 12, light)
         _put(img, 30, y0 + 12, light)
         # the mic: from the bottom of the left cup down to beside the mouth
@@ -803,12 +814,13 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
     elif mood == "coffee":
         _st_mug(img, dy, step)
     if music and mood not in MUSIC_SKIPS:
-        _st_headphones(img, hy, step, gamer=False, music=True)
+        if mood != "gaming":  # playing, it keeps the gaming headset on, with the song's light
+            _st_headphones(img, hy, step, gamer=False, music=True)
         _st_notes(img, hy, step)
     elif mood == "chill":
         _st_headphones(img, hy, step, gamer=False)
     if mood == "gaming":
-        _st_headphones(img, hy, step, gamer=True)
+        _st_headphones(img, hy, step, gamer=True, music=music)
         _st_gaming_prop(img, device, dy, step)
         if game == "fire":
             _flames(img, step)
@@ -854,10 +866,19 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         dy = 4  # its ears would poke into the umbrella
     else:
         dy = (3 if stand else 4) if umbrella and look == "body" else 0
+    sleeping = mood == "sleep"
+    curl = sleeping and stand and not umbrella  # it lies down to sleep; under the umbrella it stays on its feet
+    if curl:
+        flags = {**flags, "scarf": False}  # its tail keeps the neck warm
+    dry = sleeping and kind not in ("rain", "storm", "snow")
+    clear = dry and kind in (None, "clear") and not (o["background"] == "scene" and period in ("morning", "afternoon")) \
+        and not (kind and weather_data.get("isDay"))
     out = []
     for step in range(FRAMES):
         img = Image.new("RGB", (32, 32), (0, 0, 0))
         _background(img, o["background"], period, weather_data, step)
+        if clear:
+            night.sky(img, step, (26, 5) if curl else None, stars=o["background"] == "none" or period != "night")
         if mood == "calm" and period in ("evening", "night"):
             _fireflies(img, step)
         if mood == "party":
@@ -868,10 +889,11 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             live._snow(img, step, 0, 32, 0, 32)
         if kind == "storm" and step in (5, 6):
             live._bolt(img, 20 if stand else 2, 6)
-        if stand and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
+        if stand and not (curl and clear) and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
             _st_sky(img, kind, bool(weather_data.get("isDay", True)), step)
         breath = 1 if step in BREATH else 0
-        sway = (1 if step % 4 < 2 else 0) if mood == "play" else (1 if step in (2, 3, 4, 5) else 0)
+        sway = (1 if step % 4 < 2 else 0) if mood == "play" or (music and mood == "gaming") \
+            else (1 if step in (2, 3, 4, 5) else 0)
         eyes = EYES.get(mood, "open")
         if mood == "gaming":
             eyes = {"fire": "half", "sweat": "wide", "party": "happy"}.get(game, "open")
@@ -885,6 +907,20 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             _st_umbrella_shaft(img)
         if foxface and umbrella:
             _face_umbrella_shaft(img)
+        if curl:
+            spec = bigpet.spec_for(name) or bigpet.spec_for("fox")
+            if dry:
+                night.fireflies(img, step, FRAMES, NIGHT_SPOTS["curled"])
+            night.curled(img, spec.get("kind"), spec["palette"], breath, step)
+            if flags.get("beanie"):
+                _st_beanie(img, night.CURLED_HEAD)
+            night.zeds(img, step, 17, 13)
+            if dry:
+                night.visitor(img, step, night.CURLED_NOSE)
+            out.append(img)
+            continue
+        if dry:
+            night.fireflies(img, step, FRAMES, NIGHT_SPOTS[look])
         if name == characters.MASCOT and mascot is not None:
             _mascot(img, mascot, look, breath)
             hx, hy = 4, (8 if look == "face" else 0) + breath
@@ -920,14 +956,17 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         elif mood == "chill" and not music:
             (_face_headphones(img, hy, step, gamer=False) if foxface else _headphones(img, hx, hy, step, gamer=False))
         elif mood == "gaming":
-            (_face_headphones(img, hy, step, gamer=True) if foxface else _headphones(img, hx, hy, step, gamer=True))
+            (_face_headphones(img, hy, step, gamer=True, music=music) if foxface
+             else _headphones(img, hx, hy, step, gamer=True, music=music))
             _gaming_prop(img, state.get("device"), look, hy + low, dy, step)
             if game == "fire":
                 _flames(img, step)
-        if music and mood not in MUSIC_SKIPS:  # with whatever it holds, it listens along
+        if music and mood not in MUSIC_SKIPS and mood != "gaming":  # with whatever it holds, it listens along
             (_face_headphones(img, hy, step, gamer=False, music=True) if foxface
              else _headphones(img, hx, hy, step, gamer=False, music=True))
         if not umbrella:
             _between(img, hx, 2 if foxface else hy, mood, step, game, music=music)
+        if dry and not own_picture:
+            night.visitor(img, step, (hx + 11, hy + (17 if foxface else 13)))
         out.append(img)
     return out, [FRAME_MS] * FRAMES

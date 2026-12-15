@@ -46,7 +46,8 @@ The Sound page listens to what plays on the PC or the Deck (headphones too) or t
 friends with gamer headsets on the display, dancing to it: alone, as a duo over a big equalizer, or at the DJ decks,
 with RGB, neon, fire or ice lights. The display plays a two-beat loop at the song's tempo and gets a new one when the
 tempo or the volume changes, and the animals nap a moment after the music stops. Nothing is recorded: the sound is only
-measured, and only while that screen is up or its page is open. It can go in the playlist too.
+measured, and only while that screen is up or its page is open. It can go in the playlist too, where it can skip its turn
+in silence (to know, the app then measures the sound all the time the playlist runs).
 
 ### What plays on Spotify (Windows)
 
@@ -54,7 +55,8 @@ The Spotify page shows the song playing now on the display, read from Windows' m
 the title, the artist and the album scroll at the bottom over a green bar of how far into the song it is. Three
 scenes: the cover and the fox in headphones side by side over an equalizer in the cover's color, the cover on the
 whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with Spotify closed or playing nothing,
-Spotify's sign takes the cover's place, "ABRA O SPOTIFY" (in the app's language) scrolls over an empty green bar and the fox naps. While a song plays, the characters of the other screens can put headphones on too.
+Spotify's sign takes the cover's place, "ABRA O SPOTIFY" (in the app's language) scrolls over an empty green bar and the fox naps. While a song plays, the characters of the other screens can put headphones on too. In the playlist, it can skip its
+turn while Spotify is closed (paused still shows).
 The screen is streamed a few pictures a second: the panel garbles a picture that comes before it has drawn the last.
 
 ### Ready-made models
@@ -102,11 +104,13 @@ back to what it was showing.
 - **Fox clock**: three scenes (the character over the time, the character beside a window of sky where the sun and
   the moon cross for the hour with the weather in it, or the character peeking up under the time), with the date,
   the temperature or nothing under the time. With reactions on, it sleeps late at night, throws a little party on
-  the full hour and dresses for the weather.
+  the full hour and dresses for the weather. A song or a game keeps it up, with headphones on.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
   neon arcade, RPG, green retro, cyber, purple fox, purple ghost, Steam Deck, PS5, notebook or RGB desktop look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
   FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
+  It can also sit in the playlist, where its turn is skipped while no game runs: with game mode off, that is the only
+  place it shows. While a song plays during the game, the headset lights up in the song's green.
   It knows the machine it runs on (Steam Deck, PS5 running Linux, notebook or desktop, found by the hardware, or
   picked by hand), and can open each game with that machine powering up for 3 seconds, show a little badge of it in
   place of the word FPS, take turns with the fox playing on it, and add a battery meter (on a PS5, the
@@ -129,6 +133,8 @@ back to what it was showing.
   controller, sweating at low FPS, flames when the PC runs hot) and have surprises (a party on your birthday and on
   Friday nights). No background, a patch of ground or a little landscape. The gamer screen can take turns with it
   during a game (the FPS for some seconds, then the pet). It can be pinned or placed in the playlist.
+  At night it sleeps under the moon with fireflies around (the fox and the wolf curl up), and one of them comes to sit on
+  its nose; a song or a game wakes it up.
 - **Generated pets**: one click draws a real animal at random: one of 26 species (fox, fennec, cat, dog, shiba,
   husky, bunny, bear, panda, red panda, raccoon, hamster, mouse, koala, pig, cow, lion, tiger, monkey, squirrel,
   deer, sheep, owl, penguin, frog and more) in one of their coats, with a name. The same animal shows up small on
@@ -338,6 +344,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/audio.py` | Listening to the machine's sound or the microphone: level, bands, beats and tempo |
 | `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
 | `app/nowplaying.py` | What plays now on Spotify, from Windows' media controls |
+| `app/night.py` | The night around a sleeping character: moon, stars, fireflies and the curled-up fox |
 | `app/spotify.py` | The Spotify screen: the song, its cover and the fox listening along |
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |

@@ -22,7 +22,7 @@ MODES = ("rhythm",)  # the live mode was taken out: the panel garbles frames tha
 SCENES = ("solo", "band", "dj")
 THEMES = ("rgb", "neon", "fire", "ice")
 DEFAULT = {"source": "system", "mode": "rhythm", "scene": "solo", "character": "fox", "friend": "wolf",
-           "theme": "rgb", "sensitivity": 60}
+           "theme": "rgb", "sensitivity": 60, "skip": False}  # skip: no turn in the playlist while nothing plays
 FRAMES = 8  # two beats, four frames each
 DEFAULT_BPM = 120.0
 
@@ -32,6 +32,7 @@ def clean(options: dict | None) -> dict:
     out = dict(DEFAULT)
     for key, allowed in (("source", SOURCES), ("mode", MODES), ("scene", SCENES), ("theme", THEMES)):
         out[key] = o[key] if o[key] in allowed else DEFAULT[key]
+    out["skip"] = bool(o["skip"])
     out["character"] = characters.clean(o.get("character"))
     out["friend"] = characters.clean(o.get("friend") or DEFAULT["friend"])
     try:

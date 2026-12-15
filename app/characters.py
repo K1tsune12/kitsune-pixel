@@ -521,9 +521,14 @@ MUSIC_BAND = (70, 70, 90)
 MUSIC_GLOW = ((30, 215, 96), (20, 140, 60))  # Spotify green, pulsing
 
 
-def headphones(img: Image.Image, x: int, y: int, step: int, band: bool = True) -> None:
+GAME_GLOW = ((90, 230, 255), (60, 150, 255))
+
+
+def headphones(img: Image.Image, x: int, y: int, step: int, band: bool = True, game: bool = False,
+               music: bool = True) -> None:
     """A song plays: headphones on the 16x16 head, a band over it and cups whose light pulses green.
-    band: False under a beanie, where only the cups show."""
+    band: False under a beanie, where only the cups show. game: a game runs, so they have a microphone, and the light
+    is blue unless a song plays too."""
     if band:
         for dx in range(4, 12):
             _put(img, x + dx, y + 1, MUSIC_BAND)
@@ -533,7 +538,11 @@ def headphones(img: Image.Image, x: int, y: int, step: int, band: bool = True) -
     for dy in range(5, 9):
         _put(img, x + 1, y + dy, MUSIC_BAND)
         _put(img, x + 14, y + dy, MUSIC_BAND)
-    glow = MUSIC_GLOW[0] if step % 4 < 2 else MUSIC_GLOW[1]
+    glow = (MUSIC_GLOW if music else GAME_GLOW)[0 if step % 4 < 2 else 1]
+    if game:  # from the left cup along the cheek to the mouth, its tip lit
+        for mx, my in ((1, 10), (2, 11), (2, 12), (3, 13), (4, 13)):
+            _put(img, x + mx, y + my, MUSIC_BAND)
+        _put(img, x + 5, y + 13, GAME_GLOW[0])
     _put(img, x, y + 6, glow)
     _put(img, x + 15, y + 6, glow)
 
@@ -623,8 +632,8 @@ def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, ma
         beanie(img, name, x, y)
     if flags.get("scarf"):
         scarf(img, name, x, y, step)
-    if flags.get("music") and not flags.get("sleep"):
-        headphones(img, x, y, step, band=not flags.get("beanie"))
+    if (flags.get("music") or flags.get("game")) and not flags.get("sleep"):
+        headphones(img, x, y, step, not flags.get("beanie"), bool(flags.get("game")), bool(flags.get("music")))
     if flags.get("sweat") and not flags.get("sleep"):
         sweat(img, x, y, step)
     if flags.get("umbrella") and room_above:

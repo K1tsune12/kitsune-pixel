@@ -9,6 +9,9 @@ Two ways they reach the display:
   themselves; when their time is up the app shows the live screen, then writes the next GIF's slot again (the device
   skips the transfer), which plays it and resumes the cycle from there.
 
+Spotify, the sound screen and the gamer screen can skip their turn while there is nothing to show (Spotify closed,
+silence, no game): the GIFs run through as if the position were empty, and it comes back once there is something.
+
 Anything else shown by hand (show now, a mode, a drawing) pauses the playlist until it is sent again.
 
 Game mode: with it on, a game coming to the front pins the gamer screen (the fox with FPS and meters, refreshed every
@@ -42,9 +45,13 @@ SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a s
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
-SPOTIFY_FPS = 2.5  # Spotify pictures a second: at 6 a second the panel showed noise over the cover and the fox, as
-# if a picture came while it still put the last one together; 2 a second was clean, 3 showed noise again
+SPOTIFY_FPS = 2.2  # Spotify pictures a second: at 6 a second the panel showed noise over the cover and the fox, as
+# if a picture came while it still put the last one together; 2 a second was clean, 2.5 still had a rare one, 3 many
 SPOTIFY_QUIET_FPS = 0.5
+# what can skip its turn in the playlist: seconds without anything to show before it is skipped (the gap between two
+# songs is not the end of the music), and seconds with something before it is back (a notification is not music)
+SKIP_AFTER = {"spotify": 6, "sound": 6, "gamer": 0}
+BACK_AFTER = {"spotify": 0, "sound": 2, "gamer": 0}
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
 
@@ -58,6 +65,8 @@ class LiveScheduler:
         self.showing: str | None = None
         self.showing_until = 0.0  # when the current playlist step (a GIF run or a live screen) ends
         self.cursor = 0  # the playlist position the next step starts at
+        self._gifs: tuple | None = None  # (since, first position, live turns) of the GIFs playing now
+        self._has_something: dict[str, list] = {}  # of the screens that can skip: [it has, since when it changed]
         self.sent_key: str | None = None
         self._send_seconds: dict[str, float] = {}
         self.weather: dict | None = None
@@ -68,6 +77,7 @@ class LiveScheduler:
         self._listed = telemetry.listed_process if telemetry.LINUX else self._front_listed
         self.snap: dict = {}
         self.game: dict | None = None  # {"pid", "name"} of the game being played
+        self._game_waits = False  # a game runs, but game mode is off: it takes the screen if that is turned on
         self.game_pinned = False  # the gamer screen is up because of the game, so its end restores the screen
         self._before: dict | None = None
         self._game_checked = 0.0
@@ -145,6 +155,8 @@ class LiveScheduler:
         self.sent_key = None
         self.cursor = 0
         self.showing_until = 0.0
+        self._gifs = None
+        self._has_something = {}
 
     def state(self) -> dict:
         return {"paused": self.paused, "pinned": self.pinned, "showing": self.showing,
@@ -159,6 +171,36 @@ class LiveScheduler:
         settings = self._api._library.settings
         return [index for index, entry in enumerate(self._api._library.playlist)
                 if entry and entry.get("live") and (entry["live"] != "weather" or settings.get("weatherPlace"))]
+
+    def _skips(self, kind: str, now: float) -> bool:
+        """This live screen has nothing to show and its option says to skip its turn then."""
+        if kind not in SKIP_AFTER:
+            return False
+        options = {"spotify": self.spotify_options, "sound": self.sound_options, "gamer": self.gamer_options}[kind]()
+        if not options["skip"]:
+            self._has_something.pop(kind, None)
+            return False
+        if kind == "spotify":
+            has = self.nowplaying.snapshot() is not None  # paused counts: only a closed Spotify is skipped
+        elif kind == "sound":
+            has = not self.sound_snap()["quiet"]
+        else:
+            has = self.game is not None
+        seen = self._has_something.setdefault(kind, [has, None])
+        if has == seen[0]:
+            seen[1] = None
+        else:
+            if seen[1] is None:
+                seen[1] = now
+            if now - seen[1] >= (BACK_AFTER if has else SKIP_AFTER)[kind]:
+                seen[:] = [has, None]
+        return not seen[0]
+
+    def _turns(self, now: float) -> set[int]:
+        """The live positions that get their turn now. With nothing else to put up, none is skipped."""
+        steps, playlist = self._live_steps(), self._api._library.playlist
+        turns = {index for index in steps if not self._skips(playlist[index]["live"], now)}
+        return turns if turns or self._api._resume_target() is not None else set(steps)
 
     def live_kind(self, entry_kind: str) -> str:
         """The clock in the playlist is the one chosen on the clock page: the fox clock or the device's own."""
@@ -294,19 +336,44 @@ class LiveScheduler:
 
     def _play(self, now: float) -> None:
         """Runs the playlist when it holds live screens; without them the device cycles on its own."""
-        live_steps = self._live_steps()
-        if not live_steps:
+        if not self._live_steps():
+            self._gifs = None
             if self.showing:  # the last live screen left the playlist: back to the GIFs
                 if self._api._resume_cycle() or self._api._resume_target() is None:
                     self._restart()
                     self._emit()
             return
-        if self.showing and now < self.showing_until:
-            self.ensure(self.showing)
-            return
-        if not self.showing and now < self.showing_until:
-            return
-        self._next_step(now, set(live_steps))
+        turns = self._turns(now)
+        if self.showing:
+            playlist = self._api._library.playlist
+            over = self.showing in SKIP_AFTER and all(playlist[i]["live"] != self.showing for i in turns)
+            if now < self.showing_until and not over:
+                self.ensure(self.showing)
+                return
+        else:
+            if self._gifs and turns != self._gifs[2]:  # a screen woke up or went quiet: the GIFs end elsewhere now
+                self._gifs_until(*self._gifs[:2], turns, self._api._synced_slots())
+            if now < self.showing_until:
+                return
+        self._next_step(now, turns)
+
+    def _gifs_until(self, since: float, index: int, live_steps: set[int], synced: set[int]) -> None:
+        """The GIFs that started at this position play until the next live screen (forever when none has a turn). If
+        its place in the loop already went by, its turn is now."""
+        playlist = self._api._library.playlist
+        count, run = len(playlist), 0
+        self._gifs = (since, index, live_steps)
+        for step in range(count):
+            position = (index + step) % count
+            if position in live_steps:
+                lead = min(3.0, self._send_seconds.get(self.live_kind(playlist[position]["live"]), SEND_LEAD))
+                self.showing_until = since + max(1.0, run - lead)
+                self.cursor = position
+                return
+            if position in synced:
+                run += playlist[position]["time"]
+        self.showing_until = float("inf")
+        self.cursor = index
 
     def _next_step(self, now: float, live_steps: set[int]) -> None:
         """Starts the step at the cursor: a live screen, or the run of GIFs up to the next live screen."""
@@ -327,30 +394,22 @@ class LiveScheduler:
                 if key != self.sent_key and not self.ensure(kind):
                     return  # busy: try again on the next tick
                 self.showing = kind
+                self._gifs = None
                 self.showing_until = now + entry["time"]
                 self.cursor = (index + 1) % count
                 self._emit()
                 return
             if entry and entry.get("item") and index in synced:
-                run, end = 0, index
-                for step in range(count):
-                    position = (index + step) % count
-                    if position in live_steps:
-                        end = position
-                        break
-                    if position in synced:
-                        run += playlist[position]["time"]
                 if not api._resume_cycle(index):
                     return  # busy: try again on the next tick
-                lead = min(3.0, self._send_seconds.get(self.live_kind(playlist[end]["live"]), SEND_LEAD))
                 self.showing = None
                 self.sent_key = None
-                self.showing_until = now + max(1.0, run - lead)
-                self.cursor = end
+                self._gifs_until(now, index, live_steps, synced)
                 self._emit()
                 return
         self.cursor = 0
         self.showing = None
+        self._gifs = None
         self.showing_until = now + 30  # nothing could be shown: look again in a while
 
     # ---------- game mode ----------
@@ -393,8 +452,8 @@ class LiveScheduler:
             options = {**options, "game": True}
         state = pet.resolve(options, self._today(), real, game_mood)
         state["music"] = self.music_on()
-        if state["music"] and state["mood"] in ("sleep", "sleepy"):
-            state["mood"] = "happy"  # the music woke it up: it listens along in headphones instead of sleeping
+        if (state["music"] or self.game) and state["mood"] in ("sleep", "sleepy"):
+            state["mood"] = "happy"  # the music or the game woke it up
         if state["mood"] == "gaming":
             state["device"] = self.device()  # it plays on the same machine as the user
         return state
@@ -439,8 +498,6 @@ class LiveScheduler:
                 self._game_ended(now)
             return
         options = self.gamer_options()
-        if not options["auto"]:
-            return
         if running:
             self._game_started(None, running["name"] or f"App {running['appid']}", appid=running["appid"])
         elif options["games"]:  # Steam runs nothing: the user's own list still counts, by program name
@@ -452,6 +509,8 @@ class LiveScheduler:
         if now - self._game_checked < GAME_CHECK_SECONDS:
             return
         self._game_checked = now
+        if self.game and self._game_waits and self.gamer_options()["auto"]:
+            self._game_takes_over()
         if self._steam_heard or (self.game and self.game.get("appid") is not None):
             self._watch_steam(now)
             return
@@ -460,8 +519,6 @@ class LiveScheduler:
                 self._game_ended(now)
             return
         options = self.gamer_options()
-        if not options["auto"]:
-            return
         pid, path, full = self._foreground()
         counted = full and self.telemetry.rtss_counts(pid)
         if telemetry.looks_like_game(path, full, counted, options["games"]):
@@ -470,6 +527,14 @@ class LiveScheduler:
     def _game_started(self, pid: int | None, name: str, appid: int | None = None) -> None:
         log.info("game started: %s (pid %s, appid %s)", name, pid, appid)
         self.game = {"pid": pid, "name": name, "appid": appid}
+        self._game_waits = not self.gamer_options()["auto"]
+        if self._game_waits:  # the characters play along and the playlist knows, nothing else changes
+            self._emit()
+        else:
+            self._game_takes_over()
+
+    def _game_takes_over(self) -> None:
+        self._game_waits = False
         self._before = {"paused": self.paused, "pinned": self.pinned}
         self.pinned = "gamer"
         self.paused = True
@@ -486,6 +551,7 @@ class LiveScheduler:
     def _game_ended(self, now: float) -> None:
         log.info("game ended: %s", self.game["name"] if self.game else "?")
         self.game = None
+        self._game_waits = False
         self._intro = None
         self.telemetry.stop_fps()
         before, self._before = self._before or {}, None
@@ -524,10 +590,12 @@ class LiveScheduler:
             data = self.clock_weather(clock)
             return (self._today().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
                     + str(self._api._library.settings.get("language"))
-                    + (f":{data['fetched']}" if data else "") + str(self._weather_look()) + f":{self.music_on()}")
+                    + (f":{data['fetched']}" if data else "") + str(self._weather_look())
+                    + f":{self.music_on()}:{bool(self.game)}")
         if kind == "weather":
             data = self.current_weather()
-            return f"{data['fetched']}:{data['temp']}:{data['kind']}:{self._weather_look()}:{self.music_on()}" \
+            return f"{data['fetched']}:{data['temp']}:{data['kind']}:{self._weather_look()}:{self.music_on()}:" \
+                   f"{bool(self.game)}" \
                 if data else None
         if kind == "pet":
             return pet.key(self.pet_options(), self.pet_state())
@@ -535,7 +603,7 @@ class LiveScheduler:
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
-            return gamer.key(self.read_telemetry(), options, self.device())
+            return gamer.key(self.read_telemetry(), options, self.device(), self.music_on())
         if kind == "monitor":
             options = self.monitor_options()
             snap = self.monitor_snap()
@@ -545,8 +613,10 @@ class LiveScheduler:
             return monitor.key(snap, list(self.monitor_history), options)
         if kind == "spotify":
             return spotify.key(self.spotify_options())  # sent once: the stream does the rest
-        if kind in ("scene", "intro"):
-            return f"{kind}:{self.device()}"
+        if kind == "scene":
+            return f"scene:{self.device()}:{self.music_on()}"
+        if kind == "intro":
+            return f"intro:{self.device()}"
         if kind == "birthday":
             options = self.birthday_options()
             return f"birthday:{options['name']}:{self._api._library.settings.get('language')}"
@@ -628,22 +698,24 @@ class LiveScheduler:
                 lang=settings.get("language") if settings.get("language") in ("en", "es") else "pt",
                 scene=clock.get("scene", "classic"), extra=clock.get("extra"), react=bool(clock.get("react", True)),
                 weather_data=self.clock_weather(clock), unit=self._weather_look()["unit"],
-                mascot=self.gamer_mascot() if name == "mascot" else None, music=self.music_on())
+                mascot=self.gamer_mascot() if name == "mascot" else None, music=self.music_on(),
+                game=bool(self.game))
         elif kind == "weather":
             data = self.current_weather(force_error=True)
             look = self._weather_look()
             frames, durations = live.fox_weather_frames(
-                data, look, self.gamer_mascot() if look["character"] == "mascot" else None, music=self.music_on())
+                data, look, self.gamer_mascot() if look["character"] == "mascot" else None, music=self.music_on(),
+                game=bool(self.game))
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
             options, mascot = self.gamer_options(), self.gamer_mascot()
-            device = self.device()
-            same = (gamer.key(snap, options, device), getattr(self, "_mascot_stamp", None), api._gamma(),
+            device, music = self.device(), self.music_on()
+            same = (gamer.key(snap, options, device, music), getattr(self, "_mascot_stamp", None), api._gamma(),
                     tuple(api._library.panel))
             cached = getattr(self, "_gamer_render", None)
             if cached and cached[0] == same:
                 return cached[1]  # the page asks every 2 s; most of the time nothing on screen changed
-            frames, durations = gamer.frames(snap, options, mascot, device)
+            frames, durations = gamer.frames(snap, options, mascot, device, music)
             result = live.encode(frames, durations, tuple(api._library.panel), api._gamma())
             self._gamer_render = (same, result)
             return result
@@ -659,7 +731,7 @@ class LiveScheduler:
             frames, durations = spotify.frames(self.nowplaying.snapshot(), self.spotify_options(), self._clock(),
                                                settings.get("language"))
         elif kind == "scene":
-            frames, durations = devices.scene_frames(self.device())
+            frames, durations = devices.scene_frames(self.device(), self.music_on())
         elif kind == "intro":
             frames, durations = devices.intro_frames(self.device())
         elif kind == "birthday":
