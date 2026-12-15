@@ -43,8 +43,7 @@ STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leav
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
-SPOTIFY_FPS = 6  # Spotify frames a second at most: a frame with a cover is about twice a dance frame. Tried and
-# undone: 12 a second froze the panel, and 64-color palette PNGs came out as garbled pixels
+SPOTIFY_FPS = 6  # Spotify frames a second at most: a frame with a cover is about twice a dance frame
 SPOTIFY_QUIET_FPS = 2  # paused or nothing playing: little moves, so the link gets a rest
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
@@ -718,8 +717,6 @@ class LiveScheduler:
                 return
             self._stream.join(timeout=2)
         self._stream_halt.clear()
-        # the new thread takes over: one still finishing a slow frame sees it is no longer the stream and ends, so
-        # two never send at once (twice the frames froze the panel)
         self._stream = threading.Thread(target=self._run_stream, name="live-stream", daemon=True)
         self._stream.start()
 
@@ -741,14 +738,13 @@ class LiveScheduler:
         fps = STREAM_FPS
         sent = 0  # frames sent in this stream
         logged = time.monotonic()
-        me = threading.current_thread()
-        while self._stream is me and (kind := self._streaming()):
+        while kind := self._streaming():
             started = time.monotonic()
             if not api._busy.acquire(blocking=False):
                 time.sleep(0.05)
                 continue
             try:
-                if self._stream is not me or self._streaming() != kind:  # replaced, or the screen changed meanwhile
+                if self._streaming() != kind:  # the screen changed while it waited for the link
                     continue
                 if kind == "spotify":
                     song = self.nowplaying.snapshot()
@@ -779,8 +775,7 @@ class LiveScheduler:
                     logged = since
                     log.info("live stream: %s at %s frames a second", kind, self.stream_fps)
             time.sleep(max(0.01, 1 / fps - (time.monotonic() - started)))
-        if self._stream is me:
-            self.stream_fps = 0.0
+        self.stream_fps = 0.0
 
     # ---------- weather ----------
 

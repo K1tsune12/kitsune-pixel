@@ -120,38 +120,3 @@ def test_the_playlist_skips_spotify_when_nothing_plays(game):
     live_.resumed()
     live_.tick()
     assert live_.showing != "spotify"
-
-
-def test_a_single_says_its_name_once():
-    single = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "HEAT"}
-    both = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "Dirt Femme"}
-    assert len(spotify.columns(single, spotify.GREEN)) < len(spotify.columns(both, spotify.GREEN)) - 20
-    assert spotify._same_name("Heat - Single", "HEAT")
-    assert not spotify._same_name("Demon Days", "DARE")
-
-
-def test_a_replaced_stream_stops_sending(game):
-    import threading
-    import time as _time
-
-    api, clock, state = game
-    live_ = api._live
-    live_.nowplaying.snapshot = lambda: dict(SONG)
-    frames = []
-
-    async def stream_frame(png):
-        frames.append(threading.current_thread())
-
-    api._device.stream_frame = stream_frame
-    live_.pinned = "spotify"
-    live_._stream_halt.clear()
-    first = threading.Thread(target=live_._run_stream, daemon=True)
-    live_._stream = first
-    first.start()
-    deadline = _time.time() + 3
-    while not frames and _time.time() < deadline:
-        _time.sleep(0.05)
-    assert frames, "the stream sent nothing"
-    live_._stream = threading.Thread(target=lambda: None)  # another stream took over
-    first.join(2)
-    assert not first.is_alive()  # the old one ended instead of sending beside the new one

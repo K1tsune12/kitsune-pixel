@@ -3,9 +3,9 @@ The Spotify screen: what plays now, with the cover, and the fox listening along.
 
 Scenes on 32x32, all with the song scrolling at the bottom (title in white, artist in the cover's color, album in gray,
 green dots between) over a green bar of how far into the song it is:
-- duo: the cover in a frame and the fox in headphones side by side, nodding along, over an equalizer in the cover's color,
+- duo: the cover in a frame and the fox side by side, nodding along, over an equalizer in the cover's color,
 - cover: the cover on the whole panel, a little green note pulsing in the corner,
-- vinyl: the fox in headphones nodding beside a record that spins, the cover on its label, notes floating up.
+- vinyl: the fox nodding beside a record that spins, the cover on its label, notes floating up.
 
 Paused, everything stops and a pause sign takes the note's place. With nothing playing, the fox naps.
 The other screens can react too: while a song plays, the fox puts headphones on (see characters.headphones).
@@ -106,19 +106,10 @@ def accent(cover: Image.Image | None):
     return (min(255, int(r * k)), min(255, int(g * k)), min(255, int(b * k)))
 
 
-def _same_name(album: str, title: str) -> bool:
-    """The album is the song's own name, give or take " - Single", " - EP" or a version note."""
-    album = re.sub(r"\s*-?\s*(SINGLE|EP)$", "", plain(short_title(album))).strip()
-    return bool(album) and album == title
-
-
 def columns(info: dict, color) -> list:
     """The scrolling line as columns of 5 pixels (None is dark)."""
-    title = plain(short_title(info.get("title", "")))
-    album = plain(info.get("album", ""))
-    if _same_name(album, title):
-        album = ""  # a single: the album has the song's name, said once is enough
-    parts = [(title, WHITE), (plain(info.get("artist", "")), color), (album, GRAY)]
+    parts = [(plain(short_title(info.get("title", ""))), WHITE), (plain(info.get("artist", "")), color),
+             (plain(info.get("album", "")), GRAY)]
     parts = [p for p in parts if p[0]]
     cols = []
     for i, (word, tint) in enumerate(parts):
@@ -167,9 +158,8 @@ def _cover_art(cover: Image.Image | None, size: int, color) -> Image.Image:
 
 
 def _fox(img, x: int, y: int, step: int, asleep: bool = False) -> None:
-    """The fox in headphones (no microphone), the same ones it wears on the other screens while a song plays."""
+    """The fox as it is, no headset: it only nods along."""
     characters.place(img, "fox", x, y, blink=asleep or step % 24 == 23)
-    characters.headphones(img, x, y, 0 if asleep else step)
 
 
 def _corner(img, playing: bool, step: int) -> None:
