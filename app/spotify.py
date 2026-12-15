@@ -12,8 +12,8 @@ The other screens can react too: while a song plays, the fox puts headphones on 
 
 The screen is streamed, a frame at a time (like the live sound screen), not sent as a GIF: a song's line scrolling by
 would take a GIF of 100 KB or more, half a minute over Bluetooth, while a streamed frame is about 1 KB. So the bar moves
-on as the song plays and a new song shows at once. The animations are drawn for a moment in time; the line moves one
-pixel a frame, so it always scrolls in even steps.
+on as the song plays and a new song shows at once. The animations are drawn for a moment in time; the line moves two
+pixels a frame, so it always scrolls in even steps.
 """
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ WHITE = (255, 255, 255)
 GRAY = (150, 150, 165)
 TRACK = (40, 40, 48)
 STEP_SECONDS = 0.09  # the animations' beat: the fox nods, the record spins, the equalizer jumps
-SCROLL_STEP = 1  # pixels the line moves on each frame sent: one at a time reads smoothest
-PREVIEW_FPS = 10  # like the panel, so the page shows the same speed
+SCROLL_STEP = 2  # pixels the line moves on each frame sent: the panel takes 6 to 8 frames a second
+PREVIEW_FPS = 6  # like the panel, so the page shows the same speed
 PREVIEW_SECONDS = 3
 FONT = {**birthday.FONT,
         "(": [".X", "X.", "X.", "X.", ".X"], ")": ["X.", ".X", ".X", ".X", "X."],
