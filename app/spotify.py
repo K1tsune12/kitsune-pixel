@@ -33,9 +33,9 @@ WHITE = (255, 255, 255)
 GRAY = (150, 150, 165)
 TRACK = (40, 40, 48)
 STEP_SECONDS = 0.09  # the animations' beat: the fox nods, the record spins, the equalizer jumps
-SCROLL_STEP = 8  # pixels the line moves on each frame sent: 1.5 pictures a second, 12 px a second as approved
-PREVIEW_SECONDS_A_FRAME = 1 / 1.5  # the page shows it at the panel's pace
-PREVIEW_FRAMES = 18
+SCROLL_STEP = 6  # pixels the line moves on each frame sent: 2 pictures a second, 12 px a second as approved
+PREVIEW_SECONDS_A_FRAME = 1 / 2  # the page shows it at the panel's pace
+PREVIEW_FRAMES = 24
 FONT = {**birthday.FONT,
         "(": [".X", "X.", "X.", "X.", ".X"], ")": ["X.", ".X", ".X", ".X", "X."],
         ".": [".", ".", ".", ".", "X"], ",": ["..", "..", "..", ".X", "X."], "'": ["X", "X", ".", ".", "."],

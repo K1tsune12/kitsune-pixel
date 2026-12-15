@@ -43,8 +43,8 @@ STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leav
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
-SPOTIFY_FPS = 1.5  # Spotify pictures a second: at 6 a second the panel showed noise over the cover and the fox, as
-# if a picture came while it still put the last one together; one every 2 s and one a second were clean
+SPOTIFY_FPS = 2  # Spotify pictures a second: at 6 a second the panel showed noise over the cover and the fox, as
+# if a picture came while it still put the last one together; 0.5, 1 and 1.5 a second were clean
 SPOTIFY_QUIET_FPS = 0.5
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
