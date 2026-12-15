@@ -866,7 +866,7 @@
 
   // ---------- playlist ----------
 
-  const LIVE_ENTRIES = { clock: ["clock", "Relógio"], weather: ["cloud", "Clima"], pet: ["fox", "Bichinho"], sound: ["mic", "Som"], monitor: ["gauge", "Monitor"] };
+  const LIVE_ENTRIES = { clock: ["clock", "Relógio"], weather: ["cloud", "Clima"], pet: ["fox", "Bichinho"], sound: ["mic", "Som"], monitor: ["gauge", "Monitor"], spotify: ["music", "Spotify"] };
 
   function slotStatus(index) {
     const entry = S.playlist[index];
@@ -1040,6 +1040,7 @@
       ["weather", "cloud", "Clima ao vivo", place ? (place.name || place.query) : "Escolha o lugar na página Clima", !place],
       ["pet", "fox", "Bichinho ao vivo", "O da página Bichinho", false],
       ["monitor", "gauge", "Monitor ao vivo", "Uso e temperatura do aparelho", false],
+      ["spotify", "music", "Spotify ao vivo", "A música que está tocando", false],
     ];
     pop.innerHTML = rows.map(([kind, ic, name, sub, off]) =>
       `<button type="button" data-kind="${kind}" ${off ? "disabled" : ""}>${icon(ic)}<span><b>${name}</b><small${kind === "gif" && selected ? " data-i18n-skip" : ""}>${esc(sub)}</small></span></button>`).join("");

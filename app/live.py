@@ -446,7 +446,8 @@ def _corner_text(img, rows_list, color) -> None:
 def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True, date: bool = True,
                      month_first: bool = False, character: str = "fox", scene: str = "classic",
                      extra: str | None = None, react: bool = True, weather_data: dict | None = None,
-                     unit: str = "C", mascot=None, lang: str = "pt") -> tuple[list[Image.Image], list[int]]:
+                     unit: str = "C", mascot=None, lang: str = "pt",
+                     music: bool = False) -> tuple[list[Image.Image], list[int]]:
     """
     The character with the time. Scenes: classic (character over the time), sky (character beside a little window
     of sky where the sun and the moon cross for the hour, with the weather in it), peek (the time on top and the
@@ -465,6 +466,7 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
     is_day = bool((weather_data or {}).get("isDay", 6 <= now.hour < 18))
     flags = characters.reaction(weather_data if react else None, now.hour if react else None, is_day)
     flags["umbrella"] = False  # no room over the head on the clock
+    flags["music"] = music  # a song plays: headphones on
     party = react and now.minute == 0 and not flags["sleep"]
     hour = now.hour + now.minute / 60
     sunrise = _hour_of((weather_data or {}).get("sunrise"), 6.0)
@@ -660,7 +662,7 @@ def _weather_scene(img, data: dict, character: str, flags: dict, step: int, masc
 
 
 def fox_weather_frames(weather_data: dict, look: dict | None = None,
-                       mascot=None) -> tuple[list[Image.Image], list[int]]:
+                       mascot=None, music: bool = False) -> tuple[list[Image.Image], list[int]]:
     """
     Layouts: scene (the character in a little landscape with the weather falling around it), fox (the character,
     the weather icon and the temperature) and info (the same, then the day's range, feels like, rain chance,
@@ -675,6 +677,7 @@ def fox_weather_frames(weather_data: dict, look: dict | None = None,
     label = _temp_label(temp, unit)
     color = _temp_color(temp)
     flags = characters.reaction(weather_data if look.get("react", True) else None, None, is_day)
+    flags["music"] = music
     layout = look.get("layout") if look.get("layout") in weather.LAYOUTS else "scene"
     frames, durations = [], []
 

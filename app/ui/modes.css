@@ -145,51 +145,45 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .topbar .brand { flex: 0 1 auto; min-width: 0; }
 .brand-text { min-width: 0; overflow: hidden; }
 .brand-text span { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1560px) {
-  .brand-text span { display: none; }
-  .nav { margin-left: 0; }
-  .top-bright .slider { width: 90px; }
-}
-@media (max-width: 1400px) {
-  .brand-text { display: none; }
-  .nav button { padding: 0 10px; }
-  .device-chip-text small { display: none; }
-}
-/* measured with eleven nav buttons: what goes first as the window narrows, so nothing is ever cut in half */
-@media (max-width: 1860px) {
+/* measured with twelve nav buttons (Spotify added): what goes first as the window narrows, so nothing is ever cut in
+   half. Each step starts where the one before it no longer fits (CDP Emulation, widths 2200 down to 1120). */
+@media (max-width: 1970px) {
   .topbar { gap: 14px; }
   .nav button { padding: 0 10px; }
 }
-@media (max-width: 1790px) {
+@media (max-width: 1880px) {
   .brand-text span { display: none; }
 }
-@media (max-width: 1760px) {
+@media (max-width: 1830px) {
   .topbar { gap: 12px; }
   .nav button { padding: 0 8px; }
 }
-@media (max-width: 1690px) {
+@media (max-width: 1770px) {
   .brand-text { display: none; }
 }
-@media (max-width: 1420px) {
+@media (max-width: 1620px) {
+  .nav { margin-left: 0; }
+  .top-bright .slider { width: 90px; }
+}
+@media (max-width: 1575px) {
   .top-bright output { display: none; }
   .top-bright .slider { width: 76px; }
 }
-@media (max-width: 1360px) {
+@media (max-width: 1515px) {
+  .device-chip-text small { display: none; }
+}
+@media (max-width: 1500px) {
   .device-chip-text { display: none; }
   .device-chip { padding: 9px 12px; }
 }
-@media (max-width: 1220px) {
-  .topbar { gap: 12px; padding: 0 12px; }
-  .nav button { gap: 5px; padding: 0 8px; font-size: 12px; }
-  .top-bright output { display: none; }
-  .top-bright .slider { width: 76px; }
-  .device-chip-text { display: none; }
-  .device-chip { padding: 9px 12px; }
-}
-@media (max-width: 1280px) {
+@media (max-width: 1415px) {
   .nav button { padding: 0 7px; }
   .nav button .icon { display: none; }
   .nav button.active .icon { display: block; }
+}
+@media (max-width: 1220px) {
+  .topbar { gap: 12px; padding: 0 12px; }
+  .nav button { gap: 5px; padding: 0 7px; font-size: 12px; }
 }
 
 /* two big buttons side by side: they shrink and cut their text instead of spilling out of the panel */

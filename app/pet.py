@@ -202,7 +202,7 @@ def key(options: dict, state: dict) -> str:
     o = clean(options)
     o.pop("routine")  # the rules only matter through the mood they give
     return f"{sorted(o.items())}:{state['mood']}:{state['period']}:{state['game']}:" \
-           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}:{state.get('device')}"
+           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}:{state.get('device')}:{bool(state.get('music'))}"
 
 
 # ---------- drawing helpers ----------
@@ -276,7 +276,7 @@ def _confetti(img, step: int) -> None:
 
 # --- what floats between the ears (cols 8-15 of the head, rows 0-5) ---
 
-def _between(img, hx, hy, mood, step, game, hat=True) -> None:
+def _between(img, hx, hy, mood, step, game, hat=True, music=False) -> None:
     cx = hx + 10
     top = max(0, hy - 2) if hy > 2 else 0
     if mood == "sleep":
@@ -303,6 +303,9 @@ def _between(img, hx, hy, mood, step, game, hat=True) -> None:
         for i, x in enumerate((cx - 1, cx + 2, cx + 4)):
             if (step + i * 3) % 6 < 3:
                 _put(img, x, top + 2 + (step + i * 3) % 6, (110, 170, 255))
+    elif music and mood not in MUSIC_SKIPS and not (mood == "happy" and step % 8 in (2, 3)):
+        t = step % 16
+        _glyph(img, NOTE, cx, top + 1 - t // 8, _fade(MUSIC_NOTES[(step // 16) % 2], _pulse(step)))
     elif mood in ("chill",) or (mood == "gaming" and game == "play"):
         t = step % 16
         _glyph(img, NOTE, cx, top + 1 - t // 8, _fade((120, 200, 255), _pulse(step)))
@@ -391,9 +394,19 @@ def _umbrella(img, color=(255, 90, 120)) -> None:
     _put(img, 25, 21, (170, 170, 185))
 
 
-def _headphones(img, hx, hy, step, gamer: bool) -> None:
-    band = (130, 130, 150) if gamer else (255, 255, 255)
-    cup = (70, 70, 90) if gamer else (255, 90, 140)
+MUSIC_SET = (70, 70, 90)
+MUSIC_LIGHT = ((30, 215, 96), (20, 140, 60))
+MUSIC_NOTES = ((30, 215, 96), (255, 110, 200))
+MUSIC_SKIPS = ("sleep", "gaming", "workout", "party")  # moods that keep their own look while a song plays
+
+
+def _music_light(step):
+    return MUSIC_LIGHT[0] if step % 4 < 2 else MUSIC_LIGHT[1]
+
+
+def _headphones(img, hx, hy, step, gamer: bool, music: bool = False) -> None:
+    band = (130, 130, 150) if gamer else MUSIC_SET if music else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else MUSIC_SET if music else (255, 90, 140)
     for x in range(6, 18):
         _put(img, hx + x, hy + 4, band)
     for x, y in ((4, 5), (5, 5), (18, 5), (19, 5), (3, 6), (20, 6), (2, 7), (21, 7)):
@@ -402,6 +415,9 @@ def _headphones(img, hx, hy, step, gamer: bool) -> None:
         for dx in range(2):
             for y in range(8, 13):
                 _put(img, hx + x0 + dx, hy + y, cup)
+    if music:
+        _put(img, hx + 0, hy + 10, _music_light(step))
+        _put(img, hx + 23, hy + 10, _music_light(step))
     if gamer:
         light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
         _put(img, hx + 0, hy + 10, light)
@@ -560,9 +576,9 @@ def _st_scarf(img, dy, color=(60, 150, 255)) -> None:
             _put(img, x, y + dy, light if y % 3 == 0 else color)
 
 
-def _st_headphones(img, hy, step, gamer: bool) -> None:
-    band = (130, 130, 150) if gamer else (255, 255, 255)
-    cup = (70, 70, 90) if gamer else (255, 90, 140)
+def _st_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
+    band = (130, 130, 150) if gamer else MUSIC_SET if music else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else MUSIC_SET if music else (255, 90, 140)
     for x in range(5, 13):
         _put(img, x, hy + 3, band)
     for y in (4, 5, 6):
@@ -572,6 +588,9 @@ def _st_headphones(img, hy, step, gamer: bool) -> None:
         for x in (x0, x0 + 1):
             for y in range(7, 11):
                 _put(img, x, hy + y, cup)
+    if music:
+        _put(img, 0, hy + 8, _music_light(step))
+        _put(img, 17, hy + 8, _music_light(step))
     if gamer:
         light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
         _put(img, 0, hy + 8, light)
@@ -638,11 +657,11 @@ def _face_umbrella(img, color=(255, 90, 120)) -> None:
     _put(img, 16, 0, (230, 230, 240))
 
 
-def _face_headphones(img, hy, step, gamer: bool) -> None:
+def _face_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
     """Headphones on the fox's diamond face: a band over the top of its head, behind the ears' bases, down the
     sides to cups beside the head (hy is the head's origin: the eyes are at hy + 9)."""
-    band = (130, 130, 150) if gamer else (255, 255, 255)
-    cup = (70, 70, 90) if gamer else (255, 90, 140)
+    band = (130, 130, 150) if gamer else MUSIC_SET if music else (255, 255, 255)
+    cup = (70, 70, 90) if gamer else MUSIC_SET if music else (255, 90, 140)
     y0 = hy - 7  # the face's row 0
     for x in range(12, 20):  # over the top of the head, between the ears (it runs behind them)
         _put(img, x, y0 + 6, band)
@@ -653,6 +672,9 @@ def _face_headphones(img, hy, step, gamer: bool) -> None:
             for y in range(9, 16):
                 rim = y in (9, 15) or x == (x0 if x0 == 0 else x0 + 2)
                 _put(img, x, y0 + y, live._dim(cup, 0.7) if rim else cup)
+    if music:
+        _put(img, 1, y0 + 12, _music_light(step))
+        _put(img, 30, y0 + 12, _music_light(step))
     if gamer:
         light = (90, 230, 255) if step % 8 < 4 else (60, 150, 255)
         _put(img, 1, y0 + 12, light)
@@ -747,7 +769,16 @@ def _gaming_prop(img, device, look, hy, dy, step) -> None:
         _controller(img, look, hy, dy, step)
 
 
-def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, device=None) -> None:
+def _st_notes(img, hy, step) -> None:
+    """Notes rising from the right cup into the gap before the tail, green and pink taking turns; they stop under
+    the sky's cloud."""
+    t = step % 8
+    if t < 5:
+        _glyph(img, ["011", "010", "110", "110"], 18 + t // 3, hy + 12 - t, MUSIC_NOTES[(step // 8) % 2])
+
+
+def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, device=None,
+                     music=False) -> None:
     if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
         _st_sunglasses(img, hy, step)
     if flags.get("beanie") and mood not in ("gaming", "chill", "party", "workout"):
@@ -771,9 +802,12 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
         _st_book(img, dy)
     elif mood == "coffee":
         _st_mug(img, dy, step)
+    if music and mood not in MUSIC_SKIPS:
+        _st_headphones(img, hy, step, gamer=False, music=True)
+        _st_notes(img, hy, step)
     elif mood == "chill":
         _st_headphones(img, hy, step, gamer=False)
-    elif mood == "gaming":
+    if mood == "gaming":
         _st_headphones(img, hy, step, gamer=True)
         _st_gaming_prop(img, device, dy, step)
         if game == "fire":
@@ -781,7 +815,8 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
     elif mood == "party":
         _st_party_hat(img, hy)
     if not umbrella:
-        _between(img, 9, 3, mood, step, game, hat=False)  # beside the head, in the free space over the back
+        if not (music and mood not in MUSIC_SKIPS):  # the song's notes have that space
+            _between(img, 9, 3, mood, step, game, hat=False)  # beside the head, in the free space over the back
 
 
 EYES = {"happy": "happy", "play": "happy", "calm": "open", "sleepy": "half", "sleep": "sleep", "love": "heart",
@@ -805,6 +840,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     mood, period, weather_data, game = state["mood"], state["period"], state["weather"], state["game"]
     flags = characters.reaction(weather_data, None, bool((weather_data or {}).get("isDay", True))) \
         if weather_data else {}
+    music = bool(state.get("music"))  # a song plays: headphones on and notes, unless the mood has its own look
     kind = (weather_data or {}).get("kind")
     holding = mood in ("work", "study", "coffee", "gaming", "workout")
     umbrella = flags.get("umbrella") and not holding
@@ -856,7 +892,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", look, eyes, breath, sway, dy,
                                  rosy=mood in ROSY)
             if stand:
-                _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, state.get("device"))
+                _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, state.get("device"),
+                                 music)
                 out.append(img)
                 continue
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
@@ -880,14 +917,17 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             _book(img, look, hy + low, dy)
         elif mood == "coffee":
             _mug(img, look, hy + low, dy, step)
-        elif mood == "chill":
+        elif mood == "chill" and not music:
             (_face_headphones(img, hy, step, gamer=False) if foxface else _headphones(img, hx, hy, step, gamer=False))
         elif mood == "gaming":
             (_face_headphones(img, hy, step, gamer=True) if foxface else _headphones(img, hx, hy, step, gamer=True))
             _gaming_prop(img, state.get("device"), look, hy + low, dy, step)
             if game == "fire":
                 _flames(img, step)
+        if music and mood not in MUSIC_SKIPS:  # with whatever it holds, it listens along
+            (_face_headphones(img, hy, step, gamer=False, music=True) if foxface
+             else _headphones(img, hx, hy, step, gamer=False, music=True))
         if not umbrella:
-            _between(img, hx, 2 if foxface else hy, mood, step, game)
+            _between(img, hx, 2 if foxface else hy, mood, step, game, music=music)
         out.append(img)
     return out, [FRAME_MS] * FRAMES

@@ -6,6 +6,8 @@ segno==1.6.6
 pystray==0.19.5; sys_platform == "win32"
 # the sound screen listens to the speakers (WASAPI loopback) or the microphone; Linux uses parec
 PyAudioWPatch==0.2.12.9; sys_platform == "win32"
+# the Spotify screen reads what plays from the Windows media controls (bleak brings the rest of winrt)
+winrt-Windows.Media.Control==4!10.0.28000.2957; sys_platform == "win32"
 # Linux: pywebview runs on Qt WebEngine, bundled with the app
 QtPy==2.4.3; sys_platform == "linux"
 PyQt6==6.10.2; sys_platform == "linux"

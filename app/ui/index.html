@@ -57,6 +57,7 @@
     <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></symbol>
     <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
     <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
@@ -94,6 +95,7 @@
       <button type="button" data-nav="gamer"><svg class="icon"><use href="#i-gamepad"/></svg>Gamer</button>
       <button type="button" data-nav="monitor"><svg class="icon"><use href="#i-gauge"/></svg>Monitor</button>
       <button type="button" data-nav="sound"><svg class="icon"><use href="#i-mic"/></svg>Som</button>
+      <button type="button" data-nav="spotify"><svg class="icon"><use href="#i-music"/></svg>Spotify</button>
       <button type="button" data-nav="draw"><svg class="icon"><use href="#i-pen"/></svg>Desenhar</button>
       <button type="button" data-nav="tools"><svg class="icon"><use href="#i-tools"/></svg>Utilidades</button>
     </nav>
@@ -756,6 +758,32 @@
         <div class="page-foot">
           <button class="btn btn-big" id="monitorAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Entra na vez dele</small></span></button>
           <button class="btn btn-big btn-accent" id="monitorShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar agora</b><small>Fica na tela até você trocar</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" data-page="spotify">
+      <div class="page-stage">
+        <div class="device-bezel mini"><canvas class="page-led" data-led="spotify"></canvas><div class="device-glare"></div></div>
+        <p class="hint center" id="spotifyNow">Procurando o Spotify…</p>
+      </div>
+      <div class="panel page-panel">
+        <div class="panel-head"><div><h2>Spotify</h2><small>A música que está tocando, com a capa e a raposa ouvindo junto</small></div></div>
+        <div class="page-body">
+          <div class="field">
+            <label>Cena</label>
+            <div class="chip-grid" id="spotifyScenes"></div>
+          </div>
+          <button class="toggle-row" id="spotifyReactToggle" type="button">
+            <svg class="icon"><use href="#i-music"/></svg>
+            <span><b>Raposa ouve junto</b><small>Enquanto uma música toca, os bichinhos do relógio, do clima e do Bichinho põem fone</small></span>
+            <i class="switch"></i>
+          </button>
+          <p class="hint">Lê o que o Spotify do computador está tocando, pelos controles de mídia do Windows: não precisa de conta nem de login. Na playlist, a vez dele é pulada quando nada toca.</p>
+        </div>
+        <div class="page-foot">
+          <button class="btn btn-big" id="spotifyAdd" type="button"><svg class="icon"><use href="#i-plus"/></svg><span><b>Pôr na playlist</b><small>Entra na vez dele</small></span></button>
+          <button class="btn btn-big btn-accent" id="spotifyShow" type="button"><svg class="icon"><use href="#i-send"/></svg><span><b>Mostrar agora</b><small>Fica na tela até você trocar</small></span></button>
         </div>
       </div>
     </section>

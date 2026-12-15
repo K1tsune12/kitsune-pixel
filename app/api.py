@@ -970,7 +970,7 @@ class Api:
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
-        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound", "monitor"):
+        if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound", "monitor", "spotify"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
@@ -1112,6 +1112,26 @@ class Api:
         clean = monitor.clean({**self._live.monitor_options(), **(options or {})})
         self._remember("monitor", clean)
         self._live.sent_key = None  # the monitor, if up, is drawn again with the new options
+        return clean
+
+    @_friendly
+    def spotify_info(self) -> dict:
+        """What plays now (no cover: the picture shows it) and the screen as it would go to the display."""
+        live_ = self._live
+        info = live_.nowplaying.snapshot()
+        _, preview = live_.render("spotify")
+        song = {k: v for k, v in info.items() if k != "cover"} if info else None
+        return {"options": live_.spotify_options(), "song": song, "preview": preview,
+                "supported": live_.nowplaying.supported, "streamFps": live_.stream_fps,
+                "showing": "spotify" in (live_.pinned, live_.showing)}
+
+    @_friendly
+    def set_spotify(self, options: dict) -> dict:
+        """The Spotify page's choices (scene, whether the characters listen along), merged into the saved ones."""
+        from . import spotify
+        clean = spotify.clean({**self._live.spotify_options(), **(options or {})})
+        self._remember("spotify", clean)
+        self._live.sent_key = None  # whatever is up is drawn again: the headphones may come or go
         return clean
 
     @_friendly

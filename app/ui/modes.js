@@ -1322,6 +1322,69 @@
     M.monitorTimer = setInterval(refreshMonitor, 2000);
   }
 
+  // ---------- Spotify: what plays now ----------
+
+  const SPOTIFY_SCENES = [["duo", "Dupla"], ["cover", "Capa"], ["vinyl", "Vinil"]];
+
+  function spotifyOptions() {
+    return { scene: "duo", react: true, ...(core().S.settings.spotify || {}) };
+  }
+
+  async function saveSpotify(next) {
+    try { core().S.settings.spotify = await core().call("set_spotify", next); } catch (_) { /* toast */ }
+    syncSpotify();
+    refreshSpotify();
+  }
+
+  function initSpotify() {
+    $("#spotifyScenes").innerHTML = SPOTIFY_SCENES.map(([v, name]) => `<button type="button" data-v="${v}">${name}</button>`).join("");
+    $$("#spotifyScenes button").forEach((b) => b.addEventListener("click", () => saveSpotify({ ...spotifyOptions(), scene: b.dataset.v })));
+    $("#spotifyReactToggle").addEventListener("click", () => saveSpotify({ ...spotifyOptions(), react: !spotifyOptions().react }));
+    $("#spotifyShow").addEventListener("click", () => activate("Spotify", () => core().call("show_live", "spotify")));
+    $("#spotifyAdd").addEventListener("click", () => core().addLive("spotify"));
+    syncSpotify();
+  }
+
+  function syncSpotify() {
+    const o = spotifyOptions();
+    $$("#spotifyScenes button").forEach((b) => b.classList.toggle("active", b.dataset.v === o.scene));
+    $("#spotifyReactToggle").classList.toggle("on", o.react);
+  }
+
+  function renderSpotifyNow(info) {
+    const el = $("#spotifyNow");
+    const song = info.song;
+    if (!info.supported) { el.textContent = "Por enquanto só no Windows"; return; }
+    if (!song) { el.textContent = "Nada tocando no Spotify agora"; return; }
+    const parts = [song.title, song.artist, song.album].filter(Boolean).map(spotifyEsc);
+    el.innerHTML = `<span data-i18n-skip>${song.playing ? "\u25B6" : "\u275A\u275A"} ${parts.join(" \u00B7 ")}</span>`;
+  }
+
+  function spotifyEsc(text) {
+    return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  async function refreshSpotify() {
+    if (M.page !== "spotify" || M.spotifyBusy) return;
+    M.spotifyBusy = true;
+    try {
+      const info = await window.pywebview.api.spotify_info();
+      if (info.options && JSON.stringify(info.options) !== JSON.stringify(core().S.settings.spotify)) {
+        core().S.settings.spotify = info.options;
+        syncSpotify();
+      }
+      M.spotifyPreview = core().LED.decodePreview(info.preview);
+      renderSpotifyNow(info);
+    } catch (error) { console.warn(error); } finally { M.spotifyBusy = false; }
+  }
+
+  function enterSpotify() {
+    syncSpotify();
+    refreshSpotify();
+    clearInterval(M.spotifyTimer);
+    M.spotifyTimer = setInterval(refreshSpotify, 3000);
+  }
+
   // ---------- sound: animals dancing to the music ----------
 
   const SOUND_SOURCES = [["system", "Som do aparelho"], ["mic", "Microfone"]];
@@ -1968,6 +2031,8 @@
     else clearInterval(M.monitorTimer);
     if (page === "sound") enterSound();
     else clearInterval(M.soundTimer);
+    if (page === "spotify") enterSpotify();
+    else clearInterval(M.spotifyTimer);
     $$(".page-led").forEach((c) => { c._dirty = true; });
   }
 
@@ -1986,6 +2051,7 @@
       initGamer();
       initMonitor();
       initSound();
+      initSpotify();
       $$("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.nav)));
       show("gifs");
     },
@@ -2031,8 +2097,8 @@
       if (M.page === "clock") rgb = clockFrame(M.clock, now, w, h);
       else if (M.page === "text") rgb = textFrame(M.text, now, w, h);
       else if (M.page === "effects") rgb = effectFrame(M.effect, now, w, h);
-      else if (M.page === "weather" || M.page === "gamer" || M.page === "pet" || M.page === "sound" || M.page === "monitor") {
-        const p = { weather: M.weatherPreview, pet: M.petPreview, sound: M.soundPreview, gamer: M.gamerPreview, monitor: M.monitorPreview }[M.page];
+      else if (M.page === "weather" || M.page === "gamer" || M.page === "pet" || M.page === "sound" || M.page === "monitor" || M.page === "spotify") {
+        const p = { weather: M.weatherPreview, pet: M.petPreview, sound: M.soundPreview, gamer: M.gamerPreview, monitor: M.monitorPreview, spotify: M.spotifyPreview }[M.page];
         if (p) core().LED.drawLeds(canvas, p._rgb[core().LED.frameAt(p, now)], p.width, p.height, style);
         else core().LED.drawLeds(canvas, null, w, h, style);
         return;
