@@ -393,6 +393,8 @@ class LiveScheduler:
             options = {**options, "game": True}
         state = pet.resolve(options, self._today(), real, game_mood)
         state["music"] = self.music_on()
+        if state["music"] and state["mood"] in ("sleep", "sleepy"):
+            state["mood"] = "happy"  # the music woke it up: it listens along in headphones instead of sleeping
         if state["mood"] == "gaming":
             state["device"] = self.device()  # it plays on the same machine as the user
         return state

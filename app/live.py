@@ -467,6 +467,8 @@ def fox_clock_frames(now: dt.datetime, color=(255, 122, 26), hour24: bool = True
     flags = characters.reaction(weather_data if react else None, now.hour if react else None, is_day)
     flags["umbrella"] = False  # no room over the head on the clock
     flags["music"] = music  # a song plays: headphones on
+    if music:
+        flags["sleep"] = False  # the music woke it up: late at night it listens along instead of sleeping
     party = react and now.minute == 0 and not flags["sleep"]
     hour = now.hour + now.minute / 60
     sunrise = _hour_of((weather_data or {}).get("sunrise"), 6.0)

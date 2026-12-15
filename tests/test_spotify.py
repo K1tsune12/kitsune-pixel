@@ -159,3 +159,11 @@ def test_a_single_says_its_name_once():
     assert len(spotify.columns(single, spotify.GREEN)) < len(spotify.columns(both, spotify.GREEN)) - 20
     assert spotify._same_name("Heat - Single", "HEAT")
     assert not spotify._same_name("Demon Days", "DARE")
+
+
+def test_a_song_late_at_night_wakes_the_foxes():
+    from app import live
+
+    awake = live.fox_clock_frames(dt.datetime(2026, 12, 14, 23, 30), music=True)
+    asleep = live.fox_clock_frames(dt.datetime(2026, 12, 14, 23, 30), music=False)
+    assert awake[0][0].tobytes() != asleep[0][0].tobytes()
