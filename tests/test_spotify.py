@@ -139,4 +139,4 @@ def test_stream_frames_have_no_paeth_rows():
             idat += png[i + 8:i + 8 + n]
         i += 12 + n
     raw = zlib.decompress(idat)
-    assert {raw[r * 97] for r in range(32)} <= {0, 1, 2}  # the panel garbles Average and Paeth rows
+    assert {raw[r * 97] for r in range(32)} == {0}  # the panel garbles filtered rows

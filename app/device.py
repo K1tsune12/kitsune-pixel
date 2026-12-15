@@ -188,9 +188,16 @@ class DeviceService:
             client = self._require_client()
             image = client.image
             packets = image._create_static_image_data_packets(bytearray(png), index=STREAM_SHOW_NOW)
+            link = image._connection_manager
             try:
-                async with asyncio.timeout(COMMAND_TIMEOUT):
-                    await image._send_packets(packets, response=False, wait_for_ack=False, sleep_after=0)
+                async with asyncio.timeout(COMMAND_TIMEOUT), link._io_lock:
+                    # Every BLE write is answered by the Bluetooth stack, so none of a frame is lost. A frame of more
+                    # than one packet sent in a burst came out garbled (the top of the Spotify screen as noise): the
+                    # device drops data that arrives too early. It still does not wait for the device's own answer.
+                    packets = link._split_oversized_ble_packets(packets, await link.get_max_bytes_per_chunk(True))
+                    for i, packet in enumerate(packets):
+                        await link._write_chunk(packet, True, all_with_response=True, paced=False,
+                                                label=f"stream {i + 1}")
             finally:
                 self._settle_until = time.monotonic() + STREAM_SETTLE_SECONDS
 
