@@ -120,3 +120,11 @@ def test_the_playlist_skips_spotify_when_nothing_plays(game):
     live_.resumed()
     live_.tick()
     assert live_.showing != "spotify"
+
+
+def test_a_single_says_its_name_once():
+    single = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "HEAT"}
+    both = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "Dirt Femme"}
+    assert len(spotify.columns(single, spotify.GREEN)) < len(spotify.columns(both, spotify.GREEN)) - 20
+    assert spotify._same_name("Heat - Single", "HEAT")
+    assert not spotify._same_name("Demon Days", "DARE")

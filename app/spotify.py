@@ -3,17 +3,17 @@ The Spotify screen: what plays now, with the cover, and the fox listening along.
 
 Scenes on 32x32, all with the song scrolling at the bottom (title in white, artist in the cover's color, album in gray,
 green dots between) over a green bar of how far into the song it is:
-- duo: the cover in a frame and the fox side by side, nodding along, over an equalizer in the cover's color,
+- duo: the cover in a frame and the fox in headphones side by side, nodding along, over an equalizer in the cover's color,
 - cover: the cover on the whole panel, a little green note pulsing in the corner,
-- vinyl: the fox nodding beside a record that spins, the cover on its label, notes floating up.
+- vinyl: the fox in headphones nodding beside a record that spins, the cover on its label, notes floating up.
 
 Paused, everything stops and a pause sign takes the note's place. With nothing playing, the fox naps.
 The other screens can react too: while a song plays, the fox puts headphones on (see characters.headphones).
 
 The screen is streamed, a frame at a time (like the live sound screen), not sent as a GIF: a song's line scrolling by
 would take a GIF of 100 KB or more, half a minute over Bluetooth, while a streamed frame is about 1 KB. So the bar moves
-on as the song plays and a new song shows at once. The animations are drawn for a moment in time; the line moves two
-pixels a frame, so it always scrolls in even steps.
+on as the song plays and a new song shows at once. The animations are drawn for a moment in time; the line moves one
+pixel a frame, so it always scrolls in even steps.
 """
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ WHITE = (255, 255, 255)
 GRAY = (150, 150, 165)
 TRACK = (40, 40, 48)
 STEP_SECONDS = 0.09  # the animations' beat: the fox nods, the record spins, the equalizer jumps
-SCROLL_STEP = 2  # pixels the line moves on each frame sent: even steps read better than catching up with time
-PREVIEW_FPS = 6
-PREVIEW_SECONDS = 4
+SCROLL_STEP = 1  # pixels the line moves on each frame sent: one at a time reads smoothest, at 12 frames a second
+PREVIEW_FPS = 12  # like the panel, so the page shows the same speed
+PREVIEW_SECONDS = 3
 FONT = {**birthday.FONT,
         "(": [".X", "X.", "X.", "X.", ".X"], ")": ["X.", ".X", ".X", ".X", "X."],
         ".": [".", ".", ".", ".", "X"], ",": ["..", "..", "..", ".X", "X."], "'": ["X", "X", ".", ".", "."],
@@ -106,10 +106,19 @@ def accent(cover: Image.Image | None):
     return (min(255, int(r * k)), min(255, int(g * k)), min(255, int(b * k)))
 
 
+def _same_name(album: str, title: str) -> bool:
+    """The album is the song's own name, give or take " - Single", " - EP" or a version note."""
+    album = re.sub(r"\s*-?\s*(SINGLE|EP)$", "", plain(short_title(album))).strip()
+    return bool(album) and album == title
+
+
 def columns(info: dict, color) -> list:
     """The scrolling line as columns of 5 pixels (None is dark)."""
-    parts = [(plain(short_title(info.get("title", ""))), WHITE), (plain(info.get("artist", "")), color),
-             (plain(info.get("album", "")), GRAY)]
+    title = plain(short_title(info.get("title", "")))
+    album = plain(info.get("album", ""))
+    if _same_name(album, title):
+        album = ""  # a single: the album has the song's name, said once is enough
+    parts = [(title, WHITE), (plain(info.get("artist", "")), color), (album, GRAY)]
     parts = [p for p in parts if p[0]]
     cols = []
     for i, (word, tint) in enumerate(parts):
@@ -158,8 +167,9 @@ def _cover_art(cover: Image.Image | None, size: int, color) -> Image.Image:
 
 
 def _fox(img, x: int, y: int, step: int, asleep: bool = False) -> None:
-    """The fox as it is, no headset: it only nods along."""
+    """The fox in headphones (no microphone), the same ones it wears on the other screens while a song plays."""
     characters.place(img, "fox", x, y, blink=asleep or step % 24 == 23)
+    characters.headphones(img, x, y, 0 if asleep else step)
 
 
 def _corner(img, playing: bool, step: int) -> None:
