@@ -120,3 +120,23 @@ def test_the_playlist_skips_spotify_when_nothing_plays(game):
     live_.resumed()
     live_.tick()
     assert live_.showing != "spotify"
+
+
+def test_stream_frames_have_no_paeth_rows():
+    import io
+    import struct
+    import zlib
+
+    from app import live
+
+    frame = spotify.live_frame(dict(SONG), {"scene": "cover"}, 1.0)
+    png = live.stream_png(frame)
+    assert Image.open(io.BytesIO(png)).convert("RGB").tobytes() == frame.convert("RGB").tobytes()
+    i, idat = 8, b""
+    while i < len(png):
+        n, tag = struct.unpack(">I4s", png[i:i + 8])
+        if tag == b"IDAT":
+            idat += png[i + 8:i + 8 + n]
+        i += 12 + n
+    raw = zlib.decompress(idat)
+    assert {raw[r * 97] for r in range(32)} <= {0, 1, 2}  # the panel garbles Average and Paeth rows

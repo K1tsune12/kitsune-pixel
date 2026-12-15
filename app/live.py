@@ -785,3 +785,35 @@ def encode(frames: list[Image.Image], durations: list[int], panel: tuple[int, in
         "colors": colors,
     }
     return gif, preview
+
+
+def stream_png(img: Image.Image) -> bytes:
+    """A frame as PNG for the live stream, with each row filtered only by None, Sub or Up.
+
+    Pillow picks Paeth for detailed rows (a cover, the fox), and the panel decodes Paeth wrong: those rows came out
+    as colorful noise and spoiled the rows below. None, Sub and Up decode right, so each row takes the one of the
+    three that packs best (the smallest sum of bytes, as signed values, the usual rule)."""
+    import struct
+    import zlib
+
+    img = img.convert("RGB")
+    w, h = img.size
+    data = img.tobytes()
+    stride = w * 3
+    raw = bytearray()
+    prev = bytes(stride)
+    for y in range(h):
+        row = data[y * stride:(y + 1) * stride]
+        sub = bytes((row[i] - (row[i - 3] if i >= 3 else 0)) & 255 for i in range(stride))
+        up = bytes((row[i] - prev[i]) & 255 for i in range(stride))
+        cost = lambda line: sum(b if b < 128 else 256 - b for b in line)
+        kind, line = min(((0, row), (1, sub), (2, up)), key=lambda c: cost(c[1]))
+        raw.append(kind)
+        raw += line
+        prev = row
+
+    def chunk(tag: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))

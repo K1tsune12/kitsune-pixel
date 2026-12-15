@@ -757,8 +757,7 @@ class LiveScheduler:
                         else None
                     frame = dance.live_frame(options, self.sound_snap(), self._clock(), mascot)
                 frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
-                buffer = io.BytesIO()
-                frame.save(buffer, "PNG", optimize=True)
+                buffer = io.BytesIO(live.stream_png(frame))  # no Paeth rows: the panel garbles them
                 device.run(device.stream_frame(buffer.getvalue()), timeout=10)
                 count += 1
                 sent += 1
