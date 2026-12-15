@@ -140,3 +140,11 @@ def test_stream_frames_have_no_paeth_rows():
         i += 12 + n
     raw = zlib.decompress(idat)
     assert {raw[r * 97] for r in range(32)} == {0}  # the panel garbles filtered rows
+
+
+def test_a_single_says_its_name_once():
+    single = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "HEAT"}
+    both = {**SONG, "title": "HEAT", "artist": "Tove Lo", "album": "Dirt Femme"}
+    assert len(spotify.columns(single, spotify.GREEN)) < len(spotify.columns(both, spotify.GREEN)) - 20
+    assert spotify._same_name("Heat - Single", "HEAT")
+    assert not spotify._same_name("Demon Days", "DARE")
