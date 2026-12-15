@@ -53,8 +53,8 @@ measured, and only while that screen is up or its page is open. It can go in the
 The Spotify page shows the song playing now on the display, read from Windows' media controls (no account, no login):
 the title, the artist and the album scroll at the bottom over a green bar of how far into the song it is. Three
 scenes: the cover and the fox in headphones side by side over an equalizer in the cover's color, the cover on the
-whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with nothing playing the fox naps and
-the playlist skips the screen. While a song plays, the characters of the other screens can put headphones on too.
+whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with Spotify closed or playing nothing,
+Spotify's sign takes the cover's place, "ABRA O SPOTIFY" (in the app's language) scrolls over an empty green bar and the fox naps. While a song plays, the characters of the other screens can put headphones on too.
 The screen is streamed a few pictures a second: the panel garbles a picture that comes before it has drawn the last.
 
 ### Ready-made models

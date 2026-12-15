@@ -319,8 +319,6 @@ class LiveScheduler:
             entry = playlist[index]
             if index in live_steps:
                 kind = self.live_kind(entry["live"])
-                if kind == "spotify" and not self.nowplaying.snapshot():
-                    continue  # Spotify plays nothing: its turn is skipped
                 key = self.key(kind)
                 if key is None:
                     continue  # nothing to show yet (the weather could not be fetched): skip it this time
@@ -656,7 +654,8 @@ class LiveScheduler:
             snap = self.monitor_snap()
             frames, durations = monitor.frames(snap, list(self.monitor_history), self.monitor_options())
         elif kind == "spotify":
-            frames, durations = spotify.frames(self.nowplaying.snapshot(), self.spotify_options(), self._clock())
+            frames, durations = spotify.frames(self.nowplaying.snapshot(), self.spotify_options(), self._clock(),
+                                               settings.get("language"))
         elif kind == "scene":
             frames, durations = devices.scene_frames(self.device())
         elif kind == "intro":
@@ -739,7 +738,8 @@ class LiveScheduler:
                     continue
                 song = self.nowplaying.snapshot()
                 fps = SPOTIFY_FPS if song and song["playing"] else SPOTIFY_QUIET_FPS
-                frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent)
+                frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent,
+                                           api._library.settings.get("language"))
                 frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
                 buffer = io.BytesIO(live.stream_png(frame))  # no Paeth rows: the panel garbles them
                 device.run(device.stream_frame(buffer.getvalue()), timeout=10)

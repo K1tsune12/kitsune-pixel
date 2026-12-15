@@ -29,8 +29,19 @@ def test_every_scene_draws_playing_paused_and_without_a_cover():
             assert frames and len(frames) == len(durations) and frames[0].size == (32, 32)
 
 
-def test_nothing_playing_shows_the_fox_napping():
-    assert spotify.live_frame(None, None, 0.0).size == (32, 32)
+def test_nothing_playing_shows_the_sign_and_open_spotify_in_every_scene():
+    for scene in spotify.SCENES:
+        img = spotify.live_frame(None, {"scene": scene}, 0.0)
+        assert img.size == (32, 32)
+        raw = img.tobytes()
+        greens = sum(1 for i in range(0, len(raw), 3) if raw[i + 1] > 150 and raw[i] < 80)
+        assert greens > 20  # the sign
+        assert all(img.getpixel((x, 31 if scene == "cover" else 30)) == spotify.EMPTY_TRACK for x in range(32))
+    a = spotify.live_frame(None, {"scene": "duo"}, 0.0, 0).crop((0, 24, 32, 29))
+    b = spotify.live_frame(None, {"scene": "duo"}, 0.0, 1).crop((0, 24, 32, 29))
+    assert a.tobytes() != b.tobytes()  # ABRA O SPOTIFY scrolls
+    widths = {lang: len(spotify._empty_columns(lang)) for lang in ("pt-BR", "en", "es")}
+    assert widths["pt-BR"] > widths["en"]  # ABRA O is longer than OPEN: the app's language picks the words
 
 
 def test_the_line_scrolls_by_frame_and_a_short_one_stays_still():
@@ -111,7 +122,7 @@ def test_spotify_is_a_live_screen_of_the_playlist(game):
     assert live_.music_on() is False
 
 
-def test_the_playlist_skips_spotify_when_nothing_plays(game):
+def test_the_playlist_shows_spotify_also_when_nothing_plays(game):
     api, clock, state = game
     live_ = api._live
     live_.nowplaying.snapshot = lambda: None
@@ -119,7 +130,7 @@ def test_the_playlist_skips_spotify_when_nothing_plays(game):
     api.set_playlist([{"live": "spotify", "time": 20}, {"live": "clock", "time": 20}])
     live_.resumed()
     live_.tick()
-    assert live_.showing != "spotify"
+    assert live_.showing == "spotify"  # the empty screen: Spotify's sign and OPEN SPOTIFY
 
 
 def test_stream_frames_have_no_paeth_rows():

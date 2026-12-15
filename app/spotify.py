@@ -143,6 +143,25 @@ def columns(info: dict, color) -> list:
     return cols
 
 
+EMPTY = {"playing": False, "empty": True}
+EMPTY_TRACK = (14, 60, 30)
+
+
+OPEN_WORDS = {"en": "OPEN ", "es": "ABRE "}  # anything else is Portuguese
+
+
+def _empty_columns(lang: str | None = None) -> list:
+    """ABRA O / OPEN / ABRE in white (the app's language), SPOTIFY in green, and a gap before it comes round."""
+    cols = []
+    for word, tint in ((OPEN_WORDS.get(lang or "", "ABRA O "), WHITE), ("SPOTIFY", GREEN)):
+        for ch in word:
+            rows = FONT[ch]
+            for k in range(len(rows[0])):
+                cols.append([tint if rows[j][k] == "X" else None for j in range(5)])
+            cols.append([None] * 5)
+    return cols + [[None] * 5] * 8
+
+
 def _line(img, cols: list, offset: int, y: int) -> None:
     if len(cols) <= 32:  # it fits: centered and still
         x0 = (32 - len(cols) + 1) // 2
@@ -158,6 +177,10 @@ def _line(img, cols: list, offset: int, y: int) -> None:
 
 
 def _progress(img, info: dict, y: int) -> None:
+    if info.get("empty"):  # the green bar with nothing in it
+        for x in range(32):
+            _put(img, x, y, EMPTY_TRACK)
+        return
     duration = info.get("duration") or 0
     if duration <= 0:
         return
@@ -166,7 +189,37 @@ def _progress(img, info: dict, y: int) -> None:
         _put(img, x, y, GREEN if x < filled else TRACK)
 
 
+def _logo(size: int) -> Image.Image:
+    """Spotify's sign: a green disc with three curved bars, drawn for the size (supersampled, then blended)."""
+    k = 8
+    art = Image.new("RGB", (size, size), (0, 0, 0))
+    c = size / 2
+    r = size * 0.47
+    bars = ((0.58, 0.10, 0.62), (0.47, 0.08, 0.50), (0.37, 0.065, 0.38))  # (height in the disc, thickness, half length)
+    for y in range(size):
+        for x in range(size):
+            disc = bar = 0
+            for sy in range(k):
+                for sx in range(k):
+                    px, py = x + (sx + 0.5) / k, y + (sy + 0.5) / k
+                    if math.hypot(px - c, py - c) > r:
+                        continue
+                    disc += 1
+                    for i, (h, w, half) in enumerate(bars):
+                        cy = c - r + (2 * r) * (0.30 + 0.21 * i)  # where the bar crosses the middle
+                        bend = (px - c) ** 2 / (size * 0.75)  # the bar dips at its ends
+                        if abs(py - (cy + bend)) < w * size / 2 and abs(px - c) < half * r:
+                            bar += 1
+                            break
+            n = k * k
+            g = tuple(round(v * (disc - bar) / n) for v in GREEN)
+            art.putpixel((x, y), tuple(max(0, min(255, int(v))) for v in g))
+    return art
+
+
 def _cover_art(cover: Image.Image | None, size: int, color) -> Image.Image:
+    if isinstance(cover, str) and cover == "logo":  # nothing plays: Spotify's sign in the cover's place
+        return _logo(size)
     if cover is None:  # a dark square with a note
         art = Image.new("RGB", (size, size), (18, 18, 24))
         _glyph(art, NOTE, size // 2 - 2, size // 2 - 3, color)
@@ -189,12 +242,13 @@ def _corner(img, playing: bool, step: int) -> None:
 
 def _duo(img, info, cover, cols, color, step, offset) -> None:
     playing = info["playing"]
+    empty = info.get("empty")
     img.paste(_cover_art(cover, 15, color), (1, 1))
     for i in range(17):
         for x, y in ((i, 0), (i, 16), (0, i), (16, i)):
             _put(img, x, y, tuple(v // 2 for v in color))
-    bob = (step // 4) % 2 if playing else 0
-    _fox(img, 16, 1 + bob, step if playing else 0)
+    bob = (step // 4) % 2 if playing else (step // 8) % 2 if empty else 0
+    _fox(img, 16, 1 + bob, step if playing else 0, asleep=bool(empty))
     for i in range(8):
         h = abs(math.sin(step * 0.5 + i * 1.3)) * 0.6 + 0.4 * abs(math.sin(step * 0.23 + i)) if playing else 0.0
         tall = max(1, round(h * 5))
@@ -202,13 +256,18 @@ def _duo(img, info, cover, cols, color, step, offset) -> None:
             c = color if k == tall - 1 else tuple(int(v * (0.45 + 0.1 * k)) for v in color)
             for dx in range(3):
                 _put(img, i * 4 + dx, 22 - k, c if playing else tuple(v // 3 for v in color))
-    if not playing:
+    if not playing and not empty:
         _pause(img, 6, 6)
     _line(img, cols, offset, 24)
     _progress(img, info, 30)
 
 
 def _cover(img, info, cover, cols, color, step, offset) -> None:
+    if info.get("empty"):
+        img.paste(_logo(22), (5, 1))
+        _line(img, cols, offset, 25)
+        _progress(img, info, 31)
+        return
     img.paste(_cover_art(cover, 32, color), (0, 0))
     px = img.load()
     for y in range(24, 32):
@@ -222,6 +281,7 @@ def _cover(img, info, cover, cols, color, step, offset) -> None:
 
 def _vinyl(img, info, cover, cols, color, step, offset) -> None:
     playing = info["playing"]
+    empty = info.get("empty")
     cx, cy, r = 22.5, 10.5, 10.0
     label = _cover_art(cover, 9, color)
     angle = step * 0.45 if playing else 0.6
@@ -249,11 +309,13 @@ def _vinyl(img, info, cover, cols, color, step, offset) -> None:
     for x, y in arm:
         _put(img, x, y, (190, 190, 200))
     _put(img, arm[-1][0] - 1 if playing else 31, arm[-1][1] + 1, (230, 230, 240))
-    bob = (step // 4) % 2 if playing else 0
-    _fox(img, 0, 6 + bob, step if playing else 0)
+    bob = (step // 4) % 2 if playing else (step // 8) % 2 if empty else 0
+    _fox(img, 0, 6 + bob, step if playing else 0, asleep=bool(empty))
     rise = (step // 3) % 6
     if playing and rise < 5:
         _glyph(img, NOTE, 9 + rise // 2, 4 - rise, GREEN if (step // 18) % 2 == 0 else color)
+    elif empty:
+        _glyph(img, ZZ, 10, 1 + (step // 8) % 2, (150, 175, 255))
     elif not playing:
         _pause(img, 10, 1)
     _line(img, cols, offset, 24)
@@ -261,15 +323,6 @@ def _vinyl(img, info, cover, cols, color, step, offset) -> None:
 
 
 DRAW = {"duo": _duo, "cover": _cover, "vinyl": _vinyl}
-
-
-def _idle(img, t: float) -> None:
-    """Nothing plays: the fox naps, a dim note waits beside it."""
-    step = int(t / 0.4)
-    breath = 1 if step % 8 in (2, 3, 4, 5) else 0
-    _fox(img, 8, 9 + breath, 0, asleep=True)
-    _glyph(img, ZZ, 23, 3 + (step // 2) % 2, (150, 175, 255))
-    _glyph(img, NOTE, 3, 3, tuple(v // 3 for v in GREEN) if step % 4 < 2 else tuple(v // 5 for v in GREEN))
 
 
 _cache: dict = {}
@@ -285,12 +338,15 @@ def _prepared(info: dict) -> tuple:
     return _cache["color"], _cache["cols"]
 
 
-def live_frame(info: dict | None, options: dict | None, t: float, frame: int = 0) -> Image.Image:
+def live_frame(info: dict | None, options: dict | None, t: float, frame: int = 0,
+               lang: str | None = None) -> Image.Image:
     """The screen at moment t (seconds, any clock) as the stream's frame number frame: what goes to the display
     now. The animations follow the time; the line moves on by frame, so it never jumps when the link is slow."""
     img = Image.new("RGB", (32, 32))
-    if not info:
-        _idle(img, t)
+    if not info:  # Spotify is closed or plays nothing: its sign, "OPEN SPOTIFY" and the fox napping
+        step = int(t / STEP_SECONDS)
+        cols = _empty_columns(lang)
+        DRAW[clean(options)["scene"]](img, EMPTY, "logo", cols, GREEN, step, frame * SCROLL_STEP)
         return img
     color, cols = _prepared(info)
     step = int(t / STEP_SECONDS)
@@ -299,9 +355,10 @@ def live_frame(info: dict | None, options: dict | None, t: float, frame: int = 0
     return img
 
 
-def frames(info: dict | None, options: dict | None = None, t0: float = 0.0) -> tuple[list[Image.Image], list[int]]:
+def frames(info: dict | None, options: dict | None = None, t0: float = 0.0,
+           lang: str | None = None) -> tuple[list[Image.Image], list[int]]:
     """A few seconds of the screen, for the page's preview."""
-    return [live_frame(info, options, t0 + i * PREVIEW_SECONDS_A_FRAME, i) for i in range(PREVIEW_FRAMES)], \
+    return [live_frame(info, options, t0 + i * PREVIEW_SECONDS_A_FRAME, i, lang) for i in range(PREVIEW_FRAMES)], \
         [round(PREVIEW_SECONDS_A_FRAME * 1000)] * PREVIEW_FRAMES
 
 
