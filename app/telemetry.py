@@ -15,8 +15,9 @@ On Linux:
 - CPU temperature: the kernel's hwmon sensors (k10temp, zenpower, coretemp),
 - FPS: none (no RTSS or PresentMon there).
 
-Each source is optional: a missing one leaves its values at None. Only poll while it is needed: on a laptop, asking
-the NVIDIA GPU keeps it awake.
+Each source is optional: a missing one leaves its values at None. Only poll while it is needed. On a laptop, asking
+the NVIDIA driver anything powers the GPU up, so on Windows its power state is looked at first (that does not wake it)
+and a sleeping GPU is left alone.
 
 It also tells when a game is in the foreground: an exe in a store's game folder (Steam, Epic, Xbox, GOG...), an exe
 on the user's list, or a fullscreen window that RTSS is counting frames for. On Linux the window in front comes from
@@ -463,6 +464,54 @@ class PresentMon:
 
 # ---------- the reader ----------
 
+class GpuPower:
+    """Whether the NVIDIA GPU sleeps (D3), from what Windows' device manager knows, which does not wake it."""
+    DISPLAY = "{4d36e968-e325-11ce-bfc1-08002be10318}"  # the display adapters' class
+    LIST = 0x100 | 0x200  # present devices, of one class
+    ASLEEP = 4  # D3, in DEVICE_POWER_STATE
+
+    def __init__(self):
+        self._cm = None
+        self._devices: list[str] | None = None
+        self._key = None
+        if WINDOWS:
+            try:
+                self._cm = ctypes.WinDLL("cfgmgr32")
+                # DEVPKEY_Device_PowerData: {a45c254e-df1c-4efd-8020-67d146a850e0}, 32
+                self._key = ctypes.create_string_buffer(struct.pack(
+                    "<IHH8sI", 0xA45C254E, 0xDF1C, 0x4EFD, bytes.fromhex("802067d146a850e0"), 32), 20)
+            except OSError:
+                self._cm = None
+
+    def _nvidia(self) -> list[str]:
+        if self._devices is None:
+            size = wintypes.ULONG()
+            if self._cm.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), self.DISPLAY, self.LIST) != 0:
+                return []
+            ids = ctypes.create_unicode_buffer(size.value)
+            if self._cm.CM_Get_Device_ID_ListW(self.DISPLAY, ids, size, self.LIST) != 0:
+                return []
+            self._devices = [i for i in ids[:].split("\0") if i.upper().startswith("PCI\\VEN_10DE")]
+        return self._devices
+
+    def _state(self, device: str) -> int | None:
+        node, kind, size = wintypes.DWORD(), wintypes.ULONG(), wintypes.ULONG(128)
+        data = ctypes.create_string_buffer(128)  # CM_POWER_DATA: its size, then the latest power state
+        if self._cm.CM_Locate_DevNodeW(ctypes.byref(node), device, 0) != 0 or self._cm.CM_Get_DevNode_PropertyW(
+                node, self._key, ctypes.byref(kind), data, ctypes.byref(size), 0) != 0 or size.value < 8:
+            return None
+        return struct.unpack_from("<I", data.raw, 4)[0]
+
+    def asleep(self) -> bool:
+        """False also when it cannot be told: the readings then go on as ever."""
+        if self._cm is None:
+            return False
+        try:
+            return any(self._state(device) == self.ASLEEP for device in self._nvidia())
+        except (OSError, ValueError, struct.error, ctypes.ArgumentError):
+            return False
+
+
 class _Nvml:
     """The NVIDIA driver's management library, loaded on first use. Any failure turns it off for good."""
 
@@ -526,6 +575,7 @@ class Telemetry:
         self.presentmon = presentmon or PresentMon(presentmon_exe())
         self._cpu_prev: tuple[int, int] | None = None
         self._nvml = _Nvml()
+        self._gpu_power = GpuPower()
         self._amd = AmdGpu() if LINUX else None
         self._sensors = CpuSensor() if LINUX else None
         self._zones = ThermalZones() if WINDOWS else None
@@ -577,8 +627,12 @@ class Telemetry:
     def _read(self, pid: int | None) -> dict:
         snap = {"cpu": self._cpu(), "ram": self._ram(), "gpu": None, "vram": None, "gpuTemp": None, "power": None,
                 "fps": None, "cpuTemp": None}
-        snap.update(self._nvml.read())
-        nvidia = not self._nvml.failed and self._nvml.lib is not None
+        asleep = not self._nvml.failed and self._gpu_power.asleep()
+        if asleep:  # nothing runs on it; its temperature is only known by waking it up
+            snap.update(gpu=0, vram=0, power=0)
+        else:
+            snap.update(self._nvml.read())
+        nvidia = asleep or (not self._nvml.failed and self._nvml.lib is not None)
         if self._amd is not None and not nvidia:
             snap.update(self._amd.read())
         rtss = _read_shared(RTSS_NAME, 36, _rtss_size)

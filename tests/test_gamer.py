@@ -377,3 +377,37 @@ def test_an_alert_brings_the_fps_back_during_the_extras(game):
     clock.advance(2)
     live.tick()
     assert live._pin_kind == "monitor"
+
+
+class FakeNvml:
+    def __init__(self):
+        self.failed, self.lib, self.reads = False, None, 0
+
+    def read(self):
+        self.lib, self.reads = object(), self.reads + 1
+        return {"gpu": 40, "vram": 30, "gpuTemp": 60, "power": 80}
+
+
+def test_a_sleeping_gpu_is_left_alone():
+    reader = telemetry.Telemetry()
+    nvml = reader._nvml = FakeNvml()
+    sleeping = {"now": True}
+    reader._gpu_power.asleep = lambda: sleeping["now"]
+    snap = reader.read()
+    assert nvml.reads == 0 and nvml.lib is None  # not even the driver's library is loaded
+    assert (snap["gpu"], snap["vram"], snap["gpuTemp"]) == (0, 0, None)
+    assert snap["sources"]["nvidia"] is True  # it is there, just asleep
+    sleeping["now"] = False
+    snap = reader.read()
+    assert nvml.reads == 1 and (snap["gpu"], snap["gpuTemp"], snap["power"]) == (40, 60, 80)
+
+
+def test_an_unknown_power_state_reads_as_awake():
+    power = telemetry.GpuPower()
+    assert isinstance(power.asleep(), bool)  # whatever this machine has, it answers
+    power._cm = None
+    assert power.asleep() is False
+    power = telemetry.GpuPower()
+    if power._cm is not None:
+        power._devices = ["PCI\\VEN_10DE&DEV_0000\\nothing"]  # a device that is not there
+        assert power.asleep() is False
