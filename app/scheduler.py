@@ -720,6 +720,8 @@ class LiveScheduler:
                 return
             self._stream.join(timeout=2)
         self._stream_halt.clear()
+        # the new thread takes over: one still finishing a slow frame sees it is no longer the stream and ends, so
+        # two never send at once (twice the frames froze the panel)
         self._stream = threading.Thread(target=self._run_stream, name="live-stream", daemon=True)
         self._stream.start()
 
@@ -742,13 +744,14 @@ class LiveScheduler:
         spotify_cap = SPOTIFY_FPS  # lowered when a frame fails, so a struggling panel gets room
         sent = 0  # frames sent in this stream
         logged = time.monotonic()
-        while kind := self._streaming():
+        me = threading.current_thread()
+        while self._stream is me and (kind := self._streaming()):
             started = time.monotonic()
             if not api._busy.acquire(blocking=False):
                 time.sleep(0.05)
                 continue
             try:
-                if self._streaming() != kind:  # the screen changed while it waited for the link
+                if self._stream is not me or self._streaming() != kind:  # replaced, or the screen changed meanwhile
                     continue
                 if kind == "spotify":
                     song = self.nowplaying.snapshot()
@@ -782,7 +785,8 @@ class LiveScheduler:
                     logged = since
                     log.info("live stream: %s at %s frames a second", kind, self.stream_fps)
             time.sleep(max(0.01, 1 / fps - (time.monotonic() - started)))
-        self.stream_fps = 0.0
+        if self._stream is me:
+            self.stream_fps = 0.0
 
     # ---------- weather ----------
 
