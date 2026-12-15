@@ -43,7 +43,10 @@ STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leav
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
-SPOTIFY_FPS = 12  # Spotify frames a second at most: the real panel held 11.9 with no drops (unacked frames)
+SPOTIFY_FPS = 10  # Spotify frames a second at most, each one cut to SPOTIFY_COLORS so it is about 600 bytes
+SPOTIFY_COLORS = 64  # 12 frames a second of full-color frames (13 KB/s) froze the panel until it was switched off;
+# 6 a second (7 KB/s) ran fine, and 10 of these smaller frames send about the same
+SPOTIFY_MIN_FPS = 4  # a frame that fails slows the stream down to this, a step at a time
 SPOTIFY_QUIET_FPS = 2  # paused or nothing playing: little moves, so the link gets a rest
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
@@ -736,6 +739,7 @@ class LiveScheduler:
         lut = [round(255 * (i / 255) ** api._gamma()) for i in range(256)]
         self._stream_halt.wait(0.5)  # ensure() still holds the busy lock for this first send
         fps = STREAM_FPS
+        spotify_cap = SPOTIFY_FPS  # lowered when a frame fails, so a struggling panel gets room
         sent = 0  # frames sent in this stream
         logged = time.monotonic()
         while kind := self._streaming():
@@ -748,7 +752,7 @@ class LiveScheduler:
                     continue
                 if kind == "spotify":
                     song = self.nowplaying.snapshot()
-                    fps = SPOTIFY_FPS if song and song["playing"] else SPOTIFY_QUIET_FPS
+                    fps = spotify_cap if song and song["playing"] else SPOTIFY_QUIET_FPS
                     frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent)
                 else:
                     fps = STREAM_FPS
@@ -757,6 +761,8 @@ class LiveScheduler:
                         else None
                     frame = dance.live_frame(options, self.sound_snap(), self._clock(), mascot)
                 frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
+                if kind == "spotify":  # a cover has many colors: fewer make a frame half the size
+                    frame = frame.quantize(SPOTIFY_COLORS, dither=Image.Dither.NONE)
                 buffer = io.BytesIO()
                 frame.save(buffer, "PNG", optimize=True)
                 device.run(device.stream_frame(buffer.getvalue()), timeout=10)
@@ -764,6 +770,7 @@ class LiveScheduler:
                 sent += 1
             except Exception:
                 log.exception("live stream frame failed")
+                spotify_cap = max(SPOTIFY_MIN_FPS, spotify_cap - 2)
                 time.sleep(1)
             finally:
                 api._busy.release()
