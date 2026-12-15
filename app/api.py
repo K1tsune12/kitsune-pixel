@@ -1140,7 +1140,7 @@ class Api:
         display. The page asks a few times a second; listening stops a while after it stops asking."""
         live_ = self._live
         snap = live_.sound_snap()
-        out = {"options": live_.sound_options(), "snap": snap, "streamFps": live_.stream_fps,
+        out = {"options": live_.sound_options(), "snap": snap,
                "showing": "sound" in (live_.pinned, live_.showing)}
         if preview:
             _, out["preview"] = live_.render("sound")

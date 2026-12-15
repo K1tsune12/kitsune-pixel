@@ -39,8 +39,6 @@ LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Ra
           "birthday": "Aniversário",
           "sound": "Som", "monitor": "Monitor", "spotify": "Spotify"}
 SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a send takes a few seconds)
-STREAM_FPS = 5  # live sound frames a second: at 8 the panel showed noise, like the Spotify screen past 2.5 (a picture
-# coming while it still puts the last one together); its frames are half the size, so it takes more
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
@@ -183,7 +181,7 @@ class LiveScheduler:
             return
         if "sound" in (self.pinned, self.showing):
             self.sound_snap()  # keeps the listener going while the sound screen is up
-        if self.sent_key and self.sent_key.startswith(("sound-live", "spotify-live")) and \
+        if self.sent_key and self.sent_key.startswith("spotify-live") and \
                 not (self._stream and self._stream.is_alive()):
             self.sent_key = None  # the stream stopped (a failed send, a short reconnect): start it again
         if self._party(now):
@@ -554,8 +552,6 @@ class LiveScheduler:
             return f"birthday:{options['name']}:{self._api._library.settings.get('language')}"
         if kind == "sound":
             options = self.sound_options()
-            if options["mode"] == "live":
-                return "sound-live:" + str(sorted(options.items()))  # sent once: the stream does the rest
             bpm, level = self.sound_groove()
             if self.sent_key and self.sent_key.startswith("sound:") and \
                     self._clock() - self._sound_sent_at < SOUND_RESEND_SECONDS and \
@@ -610,9 +606,6 @@ class LiveScheduler:
             return
         if kind == "sound":
             self._sound_sent_at = self._clock()  # also when the page's Show button sends it
-            if self.sound_options()["mode"] == "live":
-                self._start_stream()
-                return
         gif, _ = self.render(kind)
         device.run(device.upload(gif, None), timeout=120)
 
@@ -657,11 +650,8 @@ class LiveScheduler:
         elif kind == "sound":
             options = self.sound_options()
             mascot = self.gamer_mascot() if characters.MASCOT in (options["character"], options["friend"]) else None
-            if options["mode"] == "live":
-                frames, durations = [dance.live_frame(options, self.sound_snap(), self._clock(), mascot)], [1000]
-            else:
-                bpm, level = self.sound_groove()
-                frames, durations = dance.rhythm_frames(options, bpm, level, mascot)
+            bpm, level = self.sound_groove()
+            frames, durations = dance.rhythm_frames(options, bpm, level, mascot)
         elif kind == "monitor":
             snap = self.monitor_snap()
             frames, durations = monitor.frames(snap, list(self.monitor_history), self.monitor_options())
@@ -699,7 +689,7 @@ class LiveScheduler:
         return dance.tempo(snap["bpm"]), dance.energy(self._sound_level, snap["quiet"])
 
     def _streaming(self) -> str | None:
-        """What the stream draws now: the Spotify screen, the live sound screen, or nothing (it stops)."""
+        """What the stream draws now: the Spotify screen, or nothing (it stops)."""
         device = self._api._device
         if device.state != "connected" or (getattr(device, "info", None) or {}).get("screenOn") is False \
                 or self._stop.is_set() or self._party_until or self._stream_halt.is_set():
@@ -707,12 +697,7 @@ class LiveScheduler:
         up = (self.pinned, self.showing)
         if "spotify" in up:
             return "spotify"
-        if "sound" in up and self.sound_options()["mode"] == "live":
-            return "sound"
         return None
-
-    def _sound_live(self) -> bool:
-        return self._streaming() == "sound"
 
     def _start_stream(self) -> None:
         if self._stream and self._stream.is_alive():
@@ -733,14 +718,14 @@ class LiveScheduler:
             stream.join(timeout=2)
 
     def _run_stream(self) -> None:
-        """Live sound mode and the Spotify screen: draws a frame for right now and puts it on the display, as fast
-        as the display acknowledges, while one of them is up. Other sends wait for a frame to finish."""
+        """The Spotify screen: draws a frame for right now and puts it on the display, a few a second, while it is
+        up. Other sends wait for a frame to finish."""
         api = self._api
         device = api._device
         count, since = 0, time.monotonic()
         lut = [round(255 * (i / 255) ** api._gamma()) for i in range(256)]
         self._stream_halt.wait(0.5)  # ensure() still holds the busy lock for this first send
-        fps = STREAM_FPS
+        fps = SPOTIFY_FPS
         sent = 0  # frames sent in this stream
         logged = time.monotonic()
         me = threading.current_thread()
@@ -752,16 +737,9 @@ class LiveScheduler:
             try:
                 if self._stream is not me or self._streaming() != kind:  # replaced, or the screen changed
                     continue
-                if kind == "spotify":
-                    song = self.nowplaying.snapshot()
-                    fps = SPOTIFY_FPS if song and song["playing"] else SPOTIFY_QUIET_FPS
-                    frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent)
-                else:
-                    fps = STREAM_FPS
-                    options = self.sound_options()
-                    mascot = self.gamer_mascot() if characters.MASCOT in (options["character"], options["friend"]) \
-                        else None
-                    frame = dance.live_frame(options, self.sound_snap(), self._clock(), mascot)
+                song = self.nowplaying.snapshot()
+                fps = SPOTIFY_FPS if song and song["playing"] else SPOTIFY_QUIET_FPS
+                frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent)
                 frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
                 buffer = io.BytesIO(live.stream_png(frame))  # no Paeth rows: the panel garbles them
                 device.run(device.stream_frame(buffer.getvalue()), timeout=10)

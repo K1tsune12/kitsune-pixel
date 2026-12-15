@@ -44,9 +44,18 @@ there. The fox sweats at low FPS, burns when the PC runs hot and can take turns 
 
 The Sound page listens to what plays on the PC or the Deck (headphones too) or to the microphone, and puts a fox and
 friends with gamer headsets on the display, dancing to it: alone, as a duo over a big equalizer, or at the DJ decks,
-with RGB, neon, fire or ice lights. "To the beat" sends a two-beat loop at the song's tempo and a new one when the
-tempo or the volume changes; "Live (experimental)" streams frames drawn from the sound right now. Nothing is recorded:
-the sound is only measured, and only while that screen is up or its page is open. It can go in the playlist too.
+with RGB, neon, fire or ice lights. The display plays a two-beat loop at the song's tempo and gets a new one when the
+tempo or the volume changes, and the animals nap a moment after the music stops. Nothing is recorded: the sound is only
+measured, and only while that screen is up or its page is open. It can go in the playlist too.
+
+### What plays on Spotify (Windows)
+
+The Spotify page shows the song playing now on the display, read from Windows' media controls (no account, no login):
+the title, the artist and the album scroll at the bottom over a green bar of how far into the song it is. Three
+scenes: the cover and the fox in headphones side by side over an equalizer in the cover's color, the cover on the
+whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with nothing playing the fox naps and
+the playlist skips the screen. While a song plays, the characters of the other screens can put headphones on too.
+The screen is streamed a few pictures a second: the panel garbles a picture that comes before it has drawn the last.
 
 ### Ready-made models
 
@@ -328,6 +337,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/devices.py` | Which machine the games run on, its battery, and the fox playing on it |
 | `app/audio.py` | Listening to the machine's sound or the microphone: level, bands, beats and tempo |
 | `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
+| `app/nowplaying.py` | What plays now on Spotify, from Windows' media controls |
+| `app/spotify.py` | The Spotify screen: the song, its cover and the fox listening along |
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |
 | `app/ui/i18n.js` | Swaps the interface text for the chosen language, using `i18n-data.js` |
 | `app/api.py` | The bridge the web UI calls |

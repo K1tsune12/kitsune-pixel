@@ -41,7 +41,7 @@ def test_silence_is_quiet():
 def test_options_are_cleaned():
     o = dance.clean({"source": "radio", "mode": "live", "scene": "dj", "theme": "x", "sensitivity": 400,
                      "character": "nope"})
-    assert o["source"] == "system" and o["mode"] == "live" and o["scene"] == "dj" and o["theme"] == "rgb"
+    assert o["source"] == "system" and o["mode"] == "rhythm" and o["scene"] == "dj" and o["theme"] == "rgb"  # live is gone
     assert o["sensitivity"] == 100 and o["character"] == "fox"
 
 
@@ -171,15 +171,22 @@ def test_a_failed_capture_waits_before_trying_again_and_keeps_its_error():
 
 def test_a_send_of_the_users_stops_the_live_stream_first(sound):
     api, clock, live = sound
-    api.set_sound({"mode": "live"})
-    live.pinned = "sound"
-    live._stream_halt.clear()  # as when the sound screen was just sent (the fixture's playlist sync halted it)
-    assert live._sound_live()
+    live.pinned = "spotify"
+    live._stream_halt.clear()  # as when the Spotify screen was just sent (the fixture's playlist sync halted it)
+    assert live._streaming() == "spotify"
     api._take_busy()
     try:
-        assert not live._sound_live()  # halted: no frame of the dance goes over what the user sends
+        assert live._streaming() is None  # halted: no Spotify frame goes over what the user sends
     finally:
         api._busy.release()
+
+
+def test_the_sound_screen_never_streams(sound):
+    api, clock, live = sound
+    api.set_sound({"mode": "live"})  # an old setting
+    live.pinned = "sound"
+    live._stream_halt.clear()
+    assert api.sound_options()["mode"] == "rhythm" and live._streaming() is None
 
 
 def test_quick_state_counts_only_the_gifs_of_the_playlist(sound):

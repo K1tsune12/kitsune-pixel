@@ -18,10 +18,10 @@ from PIL import Image
 from . import bigpet, characters, devices, gamer, pet
 
 SOURCES = ("system", "mic")
-MODES = ("rhythm", "live")
+MODES = ("rhythm",)  # the live mode was taken out: the panel garbles frames that come faster than ~2.5 a second
 SCENES = ("solo", "band", "dj")
 THEMES = ("rgb", "neon", "fire", "ice")
-DEFAULT = {"source": "system", "mode": "live", "scene": "solo", "character": "fox", "friend": "wolf",
+DEFAULT = {"source": "system", "mode": "rhythm", "scene": "solo", "character": "fox", "friend": "wolf",
            "theme": "rgb", "sensitivity": 60}
 FRAMES = 8  # two beats, four frames each
 DEFAULT_BPM = 120.0

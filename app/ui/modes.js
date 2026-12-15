@@ -1388,15 +1388,10 @@
   // ---------- sound: animals dancing to the music ----------
 
   const SOUND_SOURCES = [["system", "Som do aparelho"], ["mic", "Microfone"]];
-  const SOUND_MODES = [["rhythm", "No ritmo"], ["live", "Ao vivo (experimental)"]];
   const SOUND_SCENES = [["solo", "Solo"], ["band", "Dupla"], ["dj", "DJ"]];
   const SOUND_THEMES = [["rgb", "RGB"], ["neon", "Neon"], ["fire", "Fogo"], ["ice", "Gelo"]];
-  const SOUND_MODE_HINTS = {
-    rhythm: "O painel toca um loop de dois tempos na velocidade da música e recebe outro quando o ritmo ou o volume mudam. Leve e estável.",
-    live: "Cada quadro sai do som deste instante, com o equalizador de verdade. Depende de quantos quadros por segundo o Bluetooth aguenta.",
-  };
   const SOUND_IDLE = "Toque uma música: a prévia dança com o que está tocando agora.";
-  const soundOptions = () => ({ source: "system", mode: "live", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, ...(core().S.settings.sound || {}) });
+  const soundOptions = () => ({ source: "system", mode: "rhythm", scene: "solo", character: "fox", friend: "wolf", theme: "rgb", sensitivity: 60, ...(core().S.settings.sound || {}) });
 
   let soundSeq = 0;
   async function setSound(change) {
@@ -1413,7 +1408,6 @@
 
   function initSound() {
     chips($("#soundSource"), SOUND_SOURCES, () => soundOptions().source, (v) => setSound({ source: v }));
-    chips($("#soundMode"), SOUND_MODES, () => soundOptions().mode, (v) => setSound({ mode: v }));
     chips($("#soundScene"), SOUND_SCENES, () => soundOptions().scene, (v) => setSound({ scene: v }));
     chips($("#soundTheme"), SOUND_THEMES, () => soundOptions().theme, (v) => setSound({ theme: v }));
     charGrid($("#soundChars"), () => soundOptions().character, (v) => setSound({ character: v }));
@@ -1429,9 +1423,8 @@
 
   function syncSound() {
     const o = soundOptions();
-    ["#soundSource", "#soundMode", "#soundScene", "#soundTheme", "#soundChars", "#soundFriend"].forEach((id) => $(id)?._sync?.());
+    ["#soundSource", "#soundScene", "#soundTheme", "#soundChars", "#soundFriend"].forEach((id) => $(id)?._sync?.());
     $("#soundFriendField").hidden = o.scene !== "band";
-    $("#soundModeHint").textContent = SOUND_MODE_HINTS[o.mode] || "";
     const sens = $("#soundSens");
     if (document.activeElement !== sens) sens.value = o.sensitivity;
     $("#soundSensOut").textContent = sens.value + "%";
@@ -1443,7 +1436,7 @@
     try {
       const o = soundOptions();
       const now = Date.now();
-      const due = o.mode === "live" || now - (M.soundPreviewAt || 0) > 2000;
+      const due = now - (M.soundPreviewAt || 0) > 2000;
       const info = await window.pywebview.api.sound_info(due);
       if (due && info.preview) { M.soundPreview = core().LED.decodePreview(info.preview); M.soundPreviewAt = now; }
       const s = info.snap || {};
@@ -1451,7 +1444,6 @@
       let hint = SOUND_IDLE;
       if (s.error) hint = "Não consegui ouvir: " + s.error;
       else if (s.quiet) hint = o.source === "mic" ? "Silêncio no microfone: o bichinho cochila até ouvir algo." : "Nada tocando: o bichinho cochila até a música voltar.";
-      else if (info.showing && o.mode === "live" && info.streamFps) hint = "Ao vivo no painel: " + info.streamFps + " quadros por segundo.";
       $("#soundHint").textContent = hint;
       $("#soundBpm").textContent = s.quiet || !s.bpm ? "--" : Math.round(s.bpm) + " BPM";
     } catch (error) { console.warn(error); } finally { M.soundBusy = false; }
