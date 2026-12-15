@@ -83,7 +83,7 @@ class Analyzer:
         self._window = [0.5 - 0.5 * math.cos(2 * math.pi * i / (hop - 1)) for i in range(hop)]
         self._previous: list[float] | None = None
         self.flux: collections.deque[float] = collections.deque(maxlen=int(self.fps * 8))
-        self._loud: collections.deque[float] = collections.deque(maxlen=int(self.fps * 3))
+        self._loud: collections.deque[float] = collections.deque(maxlen=int(self.fps * 1.5))
         self.frame = 0
         self.level = 0.0
         self.bands = [0.0] * BANDS
@@ -166,7 +166,7 @@ class Analyzer:
         self.bpm = ordered[len(ordered) // 2]
 
     def quiet(self) -> bool:
-        """Nothing above the floor for the last 3 seconds."""
+        """Nothing above the floor for the last 1.5 seconds."""
         return not self._loud or max(self._loud) < self.floor()
 
     def snapshot(self) -> dict:

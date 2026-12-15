@@ -39,7 +39,8 @@ LABELS = {"clock": "Relógio", "foxclock": "Raposa com relógio", "weather": "Ra
           "birthday": "Aniversário",
           "sound": "Som", "monitor": "Monitor", "spotify": "Spotify"}
 SOUND_RESEND_SECONDS = 8  # the dance loop is sent again at most this often (a send takes a few seconds)
-STREAM_FPS = 8  # live sound frames a second; the panel took 10 in tests, 8 leaves it some room
+STREAM_FPS = 5  # live sound frames a second: at 8 the panel showed noise, like the Spotify screen past 2.5 (a picture
+# coming while it still puts the last one together); its frames are half the size, so it takes more
 GAME_CHECK_SECONDS = 2
 INTRO_SECONDS = devices.INTRO_FRAMES * devices.INTRO_MS / 1000 + 0.3
 STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence means it is gone
@@ -555,10 +556,11 @@ class LiveScheduler:
             options = self.sound_options()
             if options["mode"] == "live":
                 return "sound-live:" + str(sorted(options.items()))  # sent once: the stream does the rest
-            if self.sent_key and self.sent_key.startswith("sound:") and \
-                    self._clock() - self._sound_sent_at < SOUND_RESEND_SECONDS:
-                return self.sent_key
             bpm, level = self.sound_groove()
+            if self.sent_key and self.sent_key.startswith("sound:") and \
+                    self._clock() - self._sound_sent_at < SOUND_RESEND_SECONDS and \
+                    (level == 0) == (self.sent_key.split(":")[2] == "0"):
+                return self.sent_key  # a new tempo or loudness waits; the music stopping or starting does not
             return f"sound:{round(bpm / 4) * 4 if level else 0}:{level}:{sorted(options.items())}"
         return None
 

@@ -45,7 +45,7 @@ FONT = {**birthday.FONT,
         "=": ["...", "XXX", "...", "XXX", "..."], "\"": ["X.X", "X.X", "...", "...", "..."]}
 DOT = ["..", "..", "X.", "..", ".."]  # between title, artist and album, in green
 NOTE = ["0011", "0010", "0010", "1110", "1100"]
-PAUSE = ["1101", "1101", "1101", "1101", "1101"]
+PAUSE = ["11011", "11011", "11011", "11011", "11011"]  # two bars of the same width
 ZZ = ["111", "001", "010", "100", "111"]
 
 
@@ -79,6 +79,14 @@ def _glyph(img, rows, x, y, color) -> None:
         for dx, ch in enumerate(row):
             if ch in "1X":
                 _put(img, x + dx, y + dy, color)
+
+
+def _pause(img, x: int, y: int) -> None:
+    """The pause sign on a dark square, so it stands out over a light cover too."""
+    for dy in range(-1, 6):
+        for dx in range(-1, 6):
+            _put(img, x + dx, y + dy, (0, 0, 0))
+    _glyph(img, PAUSE, x, y, WHITE)
 
 
 def accent(cover: Image.Image | None):
@@ -174,7 +182,7 @@ def _fox(img, x: int, y: int, step: int, asleep: bool = False) -> None:
 
 def _corner(img, playing: bool, step: int) -> None:
     if not playing:
-        _glyph(img, PAUSE, 27, 1, WHITE)
+        _pause(img, 27, 1)
     elif (step // 6) % 2 == 0:
         _glyph(img, NOTE, 27, 1, GREEN)
 
@@ -195,7 +203,7 @@ def _duo(img, info, cover, cols, color, step, offset) -> None:
             for dx in range(3):
                 _put(img, i * 4 + dx, 22 - k, c if playing else tuple(v // 3 for v in color))
     if not playing:
-        _glyph(img, PAUSE, 6, 6, WHITE)
+        _pause(img, 6, 6)
     _line(img, cols, offset, 24)
     _progress(img, info, 30)
 
@@ -247,7 +255,7 @@ def _vinyl(img, info, cover, cols, color, step, offset) -> None:
     if playing and rise < 5:
         _glyph(img, NOTE, 9 + rise // 2, 4 - rise, GREEN if (step // 18) % 2 == 0 else color)
     elif not playing:
-        _glyph(img, PAUSE, 10, 1, WHITE)
+        _pause(img, 10, 1)
     _line(img, cols, offset, 24)
     _progress(img, info, 30)
 

@@ -113,13 +113,18 @@ def test_showing_sound_listens_to_the_chosen_source(sound):
     live.listener.snap.update(level=0.8, quiet=False, bpm=128.0)
     clock.advance(2)
     live.tick()
-    assert len(api._device.uploads) == sent  # too soon after the last loop
+    assert len(api._device.uploads) == sent + 1  # the music started: a loop at its tempo at once
+    live.listener.snap.update(bpm=100.0)
+    clock.advance(2)
+    live.tick()
+    assert len(api._device.uploads) == sent + 1  # a new tempo waits a little after the last loop
+    live.listener.snap.update(level=0.0, quiet=True)
+    clock.advance(2)
+    live.tick()
+    assert len(api._device.uploads) == sent + 2  # the music stopped: the nap goes up at once
     clock.advance(scheduler.SOUND_RESEND_SECONDS)
     live.tick()
-    assert len(api._device.uploads) == sent + 1  # the music started: a loop at its tempo
-    clock.advance(scheduler.SOUND_RESEND_SECONDS)
-    live.tick()
-    assert len(api._device.uploads) == sent + 1  # same tempo, same loudness: nothing new
+    assert len(api._device.uploads) == sent + 2  # still quiet: nothing new
 
 
 def test_sound_info_reports_what_it_hears(sound):
