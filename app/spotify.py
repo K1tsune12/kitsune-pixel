@@ -33,9 +33,9 @@ WHITE = (255, 255, 255)
 GRAY = (150, 150, 165)
 TRACK = (40, 40, 48)
 STEP_SECONDS = 0.09  # the animations' beat: the fox nods, the record spins, the equalizer jumps
-SCROLL_STEP = 2  # pixels the line moves on each frame sent: even steps read better than catching up with time
-PREVIEW_FPS = 6
-PREVIEW_SECONDS = 4
+SCROLL_STEP = 16  # pixels the line moves on each frame sent: a new picture comes every 2 s, so half a screen
+PREVIEW_SECONDS_A_FRAME = 2  # the page shows it at the panel's pace
+PREVIEW_FRAMES = 8
 FONT = {**birthday.FONT,
         "(": [".X", "X.", "X.", "X.", ".X"], ")": ["X.", ".X", ".X", ".X", "X."],
         ".": [".", ".", ".", ".", "X"], ",": ["..", "..", "..", ".X", "X."], "'": ["X", "X", ".", ".", "."],
@@ -283,9 +283,8 @@ def live_frame(info: dict | None, options: dict | None, t: float, frame: int = 0
 
 def frames(info: dict | None, options: dict | None = None, t0: float = 0.0) -> tuple[list[Image.Image], list[int]]:
     """A few seconds of the screen, for the page's preview."""
-    count = PREVIEW_FPS * PREVIEW_SECONDS
-    return [live_frame(info, options, t0 + i / PREVIEW_FPS, i) for i in range(count)], \
-        [1000 // PREVIEW_FPS] * count
+    return [live_frame(info, options, t0 + i * PREVIEW_SECONDS_A_FRAME, i) for i in range(PREVIEW_FRAMES)], \
+        [PREVIEW_SECONDS_A_FRAME * 1000] * PREVIEW_FRAMES
 
 
 def key(options: dict | None = None) -> str:
