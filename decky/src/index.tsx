@@ -197,7 +197,7 @@ function Content() {
   // the core's labels are in Portuguese: name the screen in the panel's own language
   const kind = live?.pinned || live?.showing || "";
   const screens: Record<string, string> = {
-    clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro, sound: t.sound, monitor: t.monitor,
+    clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro, sound: t.sound, monitor: t.monitor, spotify: "Spotify",
   };
   const now = screens[kind] || live?.label || (live?.paused ? "" : t.playlist);
   const machines: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: t.laptop, desktop: t.desktop };
@@ -284,7 +284,7 @@ function Content() {
           <PanelSectionRow>
             <Field label={t.now} description={live?.game ? `${t.game}: ${live.game}` : undefined}>{now}</Field>
           </PanelSectionRow>
-          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet], ["scene", t.scene], ["sound", t.sound], ["monitor", t.monitor]] as const)
+          {([["clock", t.clock], ["weather", t.weather], ["gamer", t.gamer], ["pet", t.pet], ["scene", t.scene], ["sound", t.sound], ["monitor", t.monitor], ["spotify", "Spotify"]] as const)
             .filter(([kind]) => kind !== "weather" || quick.weatherPlace)  // the weather needs a place first
             .map(([kind, label]) => (
               <PanelSectionRow key={kind}>
@@ -381,8 +381,11 @@ function PixelIcon() {
 function watchSteam(): () => void {
   let told = "";
   const tell = async (again = false) => {
-    const app = Router.MainRunningApp as { appid?: string | number; display_name?: string } | undefined;
-    const game = app && Number(app.appid) ? { appid: Number(app.appid), name: app.display_name || "" } : null;
+    type App = { appid?: string | number; display_name?: string } | undefined;
+    const running = [Router.MainRunningApp, ...(Router.RunningApps || [])] as App[];
+    // Spotify opened from Steam counts as an app there, but it is not a game
+    const app = running.find((a) => Number(a?.appid) && (a?.display_name || "").trim().toLowerCase() !== "spotify");
+    const game = app ? { appid: Number(app.appid), name: app.display_name || "" } : null;
     const now = JSON.stringify(game);
     if (!again && now === told) return;
     try {

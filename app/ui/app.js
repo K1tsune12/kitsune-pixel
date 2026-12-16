@@ -1355,6 +1355,7 @@
     "#startHiddenHint": "Ao iniciar com o sistema, fica só o ícone na bandeja",
     "#followMonitorHint": "Quando o sistema desliga o monitor, a tela apaga também e volta quando ele acende",
     "#pairingNote": "A tela usa Bluetooth LE, então não precisa parear no sistema. Só uma conexão por vez: feche o app iDotMatrix do celular antes de conectar.",
+    "#spotifyHint": "Lê o que o Spotify deste aparelho está tocando, pelos controles de mídia do sistema: não precisa de conta nem de login. A capa vem do servidor de imagens do Spotify.",
     "#gamerRowsHint": "Escolha até 3. No PS5, a bateria é a do controle.",
     "#gamerGamesHint": "Os jogos da Steam são reconhecidos sozinhos. Aqui entram outros programas, pelo nome.",
   };

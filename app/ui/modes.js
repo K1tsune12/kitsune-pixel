@@ -1201,7 +1201,7 @@
     const row = (ok, text) => `<div class="source-row${ok ? " ok" : ""}"><i class="dot"></i><span>${text}</span></div>`;
     if (src.platform === "linux") {
       $("#gamerSources").innerHTML = [
-        row(false, "FPS: ainda não disponível no Linux"),
+        row(src.gamescope, src.gamescope ? "FPS: medido pelo Modo Jogo do Steam" : "FPS: só no Modo Jogo do Steam"),
         src.nvidia ? row(true, "GPU: placa NVIDIA encontrada")
           : src.amd ? row(true, "GPU: placa AMD encontrada") : row(false, "GPU: placa NVIDIA ou AMD não encontrada"),
         row(src.sensors, src.sensors ? "Temperatura da CPU: sensor do sistema" : "Temperatura da CPU: sensor não encontrado"),
@@ -1359,7 +1359,7 @@
   function renderSpotifyNow(info) {
     const el = $("#spotifyNow");
     const song = info.song;
-    if (!info.supported) { el.textContent = "Por enquanto só no Windows"; return; }
+    if (!info.supported) { el.textContent = "Só funciona no Windows e no Linux"; return; }
     if (!song) { el.textContent = "Nada tocando no Spotify agora"; return; }
     const parts = [song.title, song.artist, song.album].filter(Boolean).map(spotifyEsc);
     el.innerHTML = `<span data-i18n-skip>${song.playing ? "\u25B6" : "\u275A\u275A"} ${parts.join(" \u00B7 ")}</span>`;

@@ -1,10 +1,8 @@
 """
-What Spotify is playing, read from the system's media controls (the panel Windows shows with the volume keys), so
-there is no Spotify account, key or sign-in involved: title, artist, album, cover, where in the song it is and whether
-it plays. A thread asks every few seconds, only after something wanted to know; the cover is read again only when the
-song changes.
-
-Windows only for now: on other systems it always says nothing plays.
+What Spotify is playing, read from the system's media controls (the panel Windows shows with the volume keys, MPRIS on
+Linux: see mpris.py), so there is no Spotify account, key or sign-in involved: title, artist, album, cover, where in
+the song it is and whether it plays. A thread asks every few seconds, only after something wanted to know; the cover is
+read again only when the song changes.
 """
 from __future__ import annotations
 
@@ -17,6 +15,8 @@ import time
 
 from PIL import Image
 
+from . import mpris
+
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 2.0
@@ -24,6 +24,7 @@ STALE_SECONDS = 10.0  # no answer for this long: as if nothing played
 GAP_SECONDS = 5.0  # between two songs Spotify can say for a moment that it is paused, or nothing at all
 COVER_LOOKS = 3  # the cover is read again in the first looks at a song: at the change it can still be the old one
 APPS = ("spotify",)  # the players that count, by the app id the system gives them
+SUPPORTED = sys.platform == "win32" or sys.platform.startswith("linux")
 
 
 def _seconds(value) -> float:
@@ -81,6 +82,7 @@ async def _cover_windows(props) -> Image.Image | None:
 class NowPlaying:
     def __init__(self, reader=None):
         self._reader = reader  # swapped in tests: a function returning the dict or None
+        self._mpris = mpris.Reader()  # Linux
         self._info: dict | None = None
         self._at = 0.0
         self._wanted = threading.Event()
@@ -94,7 +96,7 @@ class NowPlaying:
 
     @property
     def supported(self) -> bool:
-        return bool(self._reader) or sys.platform == "win32"
+        return bool(self._reader) or SUPPORTED
 
     def snapshot(self) -> dict | None:
         """What plays now (the position moved on to this moment), or None. The first call starts listening."""
@@ -113,15 +115,16 @@ class NowPlaying:
         return bool(info and info["playing"])
 
     def _start(self) -> None:
-        if self._thread is None and (self._reader or sys.platform == "win32"):
+        if self._thread is None and self.supported:
             self._thread = threading.Thread(target=self._run, name="now-playing", daemon=True)
             self._thread.start()
 
     def _run(self) -> None:
         loop = asyncio.new_event_loop() if not self._reader else None
+        read = _read_windows if sys.platform == "win32" else self._mpris.read
         while True:
             try:
-                info = self._reader() if self._reader else loop.run_until_complete(_read_windows(self._cover_for))
+                info = self._reader() if self._reader else loop.run_until_complete(read(self._cover_for))
             except Exception as error:  # noqa: BLE001 - no media controls is just "nothing plays"
                 log.debug("now playing: %s", error)
                 info = None
@@ -153,7 +156,7 @@ class NowPlaying:
         if self._cover_looks < COVER_LOOKS:
             self._cover_looks += 1
             try:
-                cover = await _cover_windows(props)
+                cover = await (self._mpris.covers.get(props) if isinstance(props, str) else _cover_windows(props))
             except Exception as error:  # noqa: BLE001 - no cover: the screen draws a plain one
                 log.debug("no cover: %s", error)
                 cover = None

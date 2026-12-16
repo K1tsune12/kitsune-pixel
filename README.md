@@ -49,9 +49,9 @@ tempo or the volume changes, and the animals nap a moment after the music stops.
 measured, and only while that screen is up or its page is open. It can go in the playlist too, where it can skip its turn
 in silence (to know, the app then measures the sound all the time the playlist runs).
 
-### What plays on Spotify (Windows)
+### What plays on Spotify
 
-The Spotify page shows the song playing now on the display, read from Windows' media controls (no account, no login):
+The Spotify page shows the song playing now on the display, read from the system's media controls, on Windows and Linux (no account, no login):
 the title, the artist and the album scroll at the bottom over a green bar of how far into the song it is. Three
 scenes: the cover and the fox in headphones side by side over an equalizer in the cover's color, the cover on the
 whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with Spotify closed or playing nothing,
@@ -123,8 +123,8 @@ back to what it was showing.
   Statistics Server when it is open, and otherwise from Intel's PresentMon (bundled), which only runs while a game is
   detected and only watches that game. The CPU temperature needs MSI Afterburner open. On Linux, CPU, RAM and the CPU
   temperature come from the kernel and the GPU from the NVIDIA driver or the amdgpu driver (the Steam Deck's too);
-  there is no FPS yet, and a running Steam game (native or Proton) counts as the game. The display gets a new picture
-  every few seconds.
+  the FPS comes from gamescope, so it shows in Game Mode (Steam Deck, Bazzite) and not on a desktop. A running Steam
+  game (native or Proton) counts as the game. The display gets a new picture every few seconds.
 - **Virtual pet**: just the animal on the display, big and calm, with no text. It barely moves (a slow breath, a
   blink, a tail that sways once a loop), so it does not pull your eye; its face and what it holds tell the mood. The
   whole body (the fox stands, the other animals sit) or only the face. The mood follows the time of day, a weekly routine you build (moments with
@@ -205,7 +205,7 @@ Steam Deck and on other SteamOS-like systems with Decky, such as Bazzite.
 
 - **Keep the display going**: the playlist, live screens and the gamer fox run while Steam runs, also in Game Mode.
 - Connect or search for the display, turn it on or off, set the brightness.
-- Show the clock, the weather, the gamer fox or the pet right away, or go back to the playlist.
+- Show the clock, the weather, the gamer fox, the pet, what plays on Spotify and the other live screens right away, or go back to the playlist.
 - **Gamer fox in games** pins the gamer screen while a Steam game runs and brings back what was there after. The
   plugin asks Steam which game is open, so only a game you really opened counts.
 - Show the fox playing on the machine, or test the game opening.
@@ -255,11 +255,12 @@ Turn the display on, close the iDotMatrix phone app (the display accepts one con
 device chip in the top right corner to search for it. No pairing in the system settings is needed: the display shows up as `IDM-`
 followed by six characters.
 
-The weather is the only feature that goes online. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
+The weather goes online, and so does the Spotify screen's cover on Linux. A CEP is looked up on [ViaCEP](https://viacep.com.br), the city on
 [Open-Meteo](https://open-meteo.com) geocoding, and the forecast on the Open-Meteo forecast API. The sky right now
 comes from the nearest airport's weather report ([aviationweather.gov](https://aviationweather.gov/data/api/)) when
 one is within 30 km, since a forecast model can show a storm while the sun is out. All of them are free and need no
-account. Nothing else leaves the PC.
+account. On Linux, Spotify gives the cover as an address on its own image servers, and it is downloaded from there
+once per song (Windows hands over the picture itself). Nothing else leaves the PC.
 
 ## Build from source
 
@@ -336,6 +337,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/scheduler.py` | Pins live screens and plays them in their playlist places |
 | `app/weather.py` | CEP and city lookup, current conditions and the next days |
 | `app/telemetry.py` | CPU, RAM, NVIDIA and AMD GPU, RivaTuner FPS, CPU temperature, game detection (Windows and Linux) |
+| `app/gamescope.py` | The FPS on Linux, asked from gamescope (Steam's Game Mode) |
 | `app/pet.py` | The virtual pet screen: moods, routine, time of day, weather and gaming reactions |
 | `app/standfox.py` | The fox standing (whole body) and its diamond face |
 | `app/standwolf.py` | The gray wolf standing (whole body) and its face |
@@ -347,7 +349,8 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/devices.py` | Which machine the games run on, its battery, and the fox playing on it |
 | `app/audio.py` | Listening to the machine's sound or the microphone: level, bands, beats and tempo |
 | `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
-| `app/nowplaying.py` | What plays now on Spotify, from Windows' media controls |
+| `app/nowplaying.py` | What plays now on Spotify, from the system's media controls |
+| `app/mpris.py` | The same on Linux: MPRIS on the session bus, and the cover |
 | `app/moon.py` | The phase of the moon for a date, and its drawing |
 | `app/night.py` | The night around a sleeping character: moon, stars, fireflies and the curled-up fox |
 | `app/spotify.py` | The Spotify screen: the song, its cover and the fox listening along |

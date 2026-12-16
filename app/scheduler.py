@@ -508,6 +508,8 @@ class LiveScheduler:
     def steam_says(self, game: dict | None) -> None:
         """The Decky plugin's word on what Steam runs (None: nothing). From then on only this counts as a game."""
         self._steam_heard = self._clock()
+        if game and str(game.get("name") or "").strip().lower() in nowplaying.APPS:
+            game = None  # Spotify opened from Steam (a shortcut, on the Deck) is no game: its own screen shows it
         self.steam_game = {"appid": int(game.get("appid") or 0), "name": str(game.get("name") or "")[:80]} \
             if game else None
         self._game_checked = 0.0  # look at it on the next tick
@@ -598,7 +600,7 @@ class LiveScheduler:
         self._emit()
 
     def read_telemetry(self, rows: list[str] | None = None) -> dict:
-        snap = self.telemetry.read(self.game["pid"] if self.game else None)
+        snap = self.telemetry.read(*((self.game["pid"], self.game.get("appid")) if self.game else ()))
         if "bat" in (rows if rows is not None else self.gamer_options()["rows"]):
             try:
                 snap["battery"] = devices.battery(self.device())

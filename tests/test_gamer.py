@@ -107,7 +107,7 @@ class FakeTelemetry:
     def __init__(self):
         self.snap = dict(SNAP)
 
-    def read(self, pid=None):
+    def read(self, pid=None, appid=None):
         return {**self.snap, "at": 0}
 
     def rtss_counts(self, pid):
@@ -411,3 +411,15 @@ def test_an_unknown_power_state_reads_as_awake():
     if power._cm is not None:
         power._devices = ["PCI\\VEN_10DE&DEV_0000\\nothing"]  # a device that is not there
         assert power.asleep() is False
+
+
+def test_spotify_opened_from_steam_is_not_a_game(game):
+    api, clock, state = game
+    live = api._live
+    api.set_gamer({"auto": True})
+    api.set_steam_game({"appid": 2277640539, "name": "Spotify"})
+    live.tick()
+    assert live.game is None and live.pinned is None
+    api.set_steam_game({"appid": 10, "name": "Game"})
+    live.tick()
+    assert live.game["appid"] == 10

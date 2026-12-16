@@ -37,6 +37,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import gamescope
 from .paths import presentmon_exe
 
 log = logging.getLogger(__name__)
@@ -579,6 +580,7 @@ class Telemetry:
         self._amd = AmdGpu() if LINUX else None
         self._sensors = CpuSensor() if LINUX else None
         self._zones = ThermalZones() if WINDOWS else None
+        self._gamescope = gamescope.FrameRate() if LINUX else None
         self.last: dict = {}
         self._cpu()  # the first CPU reading only sets the starting point
 
@@ -619,12 +621,13 @@ class Telemetry:
         stat.dwLength = ctypes.sizeof(stat)
         return int(stat.dwMemoryLoad) if _k32.GlobalMemoryStatusEx(ctypes.byref(stat)) else None
 
-    def read(self, pid: int | None = None) -> dict:
-        """A snapshot: cpu, ram, gpu, vram (percent), gpuTemp, cpuTemp (C), power (W), fps; None when unknown."""
+    def read(self, pid: int | None = None, appid: int | None = None) -> dict:
+        """A snapshot: cpu, ram, gpu, vram (percent), gpuTemp, cpuTemp (C), power (W), fps; None when unknown. The
+        game is known by its process or, when the Decky plugin told it, by its Steam app."""
         with self._lock:
-            return self._read(pid)
+            return self._read(pid, appid)
 
-    def _read(self, pid: int | None) -> dict:
+    def _read(self, pid: int | None, appid: int | None = None) -> dict:
         snap = {"cpu": self._cpu(), "ram": self._ram(), "gpu": None, "vram": None, "gpuTemp": None, "power": None,
                 "fps": None, "cpuTemp": None}
         asleep = not self._nvml.failed and self._gpu_power.asleep()
@@ -645,6 +648,11 @@ class Telemetry:
             snap["fps"] = self.presentmon.fps(pid)  # RTSS is closed or does not see this game
         elif self.presentmon.running:
             self.presentmon.stop()
+        if self._gamescope is not None:
+            snap["sources"]["gamescope"] = self._gamescope.available
+            app = appid or (gamescope.steam_app_id(pid) if pid else None)
+            if app:
+                snap["fps"] = self._gamescope.fps(app)
         snap["sources"]["presentmon"] = self.presentmon.running
         snap["sources"]["presentmonBundled"] = self.presentmon.available
         mahm = _read_shared(MAHM_NAME, 20, _mahm_size)
@@ -663,6 +671,8 @@ class Telemetry:
 
     def stop_fps(self) -> None:
         self.presentmon.stop()
+        if self._gamescope is not None:
+            self._gamescope.stop()
 
     def rtss_counts(self, pid: int) -> bool:
         if not WINDOWS:
