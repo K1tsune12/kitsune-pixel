@@ -48,6 +48,18 @@ STEAM_STALE_SECONDS = 45  # the plugin says what Steam runs every 15 s; silence 
 SPOTIFY_FPS = 2.2  # Spotify pictures a second: at 6 a second the panel showed noise over the cover and the fox, as
 # if a picture came while it still put the last one together; 2 a second was clean, 2.5 still had a rare one, 3 many
 SPOTIFY_QUIET_FPS = 0.5
+STREAM_REST = 0.15  # seconds between the end of a picture and the next: the panel garbles one right behind another
+STREAM_START = 1.2  # seconds from the send of another screen to the first picture
+CHANGE_REST = (0.5, 1.0)  # seconds of rest before and after a picture that is all new (another song, Spotify opening)
+
+
+def stream_wait(period: float, took: float) -> float:
+    """How long the stream rests after a picture that took that long to send."""
+    if took > period:  # the Bluetooth held it up: it gets a whole turn to be drawn, not the next one at its heels
+        return period
+    return max(STREAM_REST, period - took)
+
+
 # what can skip its turn in the playlist: seconds without anything to show before it is skipped (the gap between two
 # songs is not the end of the music), and seconds with something before it is back (a notification is not music)
 SKIP_AFTER = {"spotify": 6, "sound": 6, "gamer": 0}
@@ -813,13 +825,14 @@ class LiveScheduler:
         device = api._device
         count, since = 0, time.monotonic()
         lut = [round(255 * (i / 255) ** api._gamma()) for i in range(256)]
-        self._stream_halt.wait(0.5)  # ensure() still holds the busy lock for this first send
+        self._stream_halt.wait(STREAM_START)
         fps = SPOTIFY_FPS
         sent = 0  # frames sent in this stream
+        look = None  # the song on the display
         logged = time.monotonic()
         me = threading.current_thread()
         while self._stream is me and (kind := self._streaming()):
-            started = time.monotonic()
+            started, size, calm = time.monotonic(), 0, 0.0
             if not api._busy.acquire(blocking=False):
                 time.sleep(0.05)
                 continue
@@ -828,10 +841,17 @@ class LiveScheduler:
                     continue
                 song = self.nowplaying.snapshot()
                 fps = SPOTIFY_FPS if song and song["playing"] else SPOTIFY_QUIET_FPS
+                new = (song["title"], song["artist"], id(song.get("cover")), song["playing"]) if song else ()
+                if new != look:
+                    if look is not None and self._stream_halt.wait(CHANGE_REST[0]):
+                        continue
+                    look, calm = new, CHANGE_REST[1]
                 frame = spotify.live_frame(song, self.spotify_options(), time.monotonic(), sent,
                                            api._library.settings.get("language"))
                 frame = live.scale_frames([frame], tuple(api._library.panel))[0].point(lut * 3)
                 buffer = io.BytesIO(live.stream_png(frame))  # no Paeth rows: the panel garbles them
+                size = len(buffer.getvalue())
+                started = time.monotonic()
                 device.run(device.stream_frame(buffer.getvalue()), timeout=10)
                 count += 1
                 sent += 1
@@ -848,7 +868,10 @@ class LiveScheduler:
                     logged = since
                     log.info("live stream: %s at %s frames a second", kind, self.stream_fps)
             # waits on the halt, so a send of the user's does not wait out the 2 s between Spotify pictures
-            self._stream_halt.wait(max(0.01, 1 / fps - (time.monotonic() - started)))
+            took = time.monotonic() - started
+            if took > 0.5:
+                log.info("live stream: a picture of %s bytes took %.1f s", size, took)
+            self._stream_halt.wait(max(calm, stream_wait(1 / fps, took)))
         if self._stream is me:
             self.stream_fps = 0.0
 

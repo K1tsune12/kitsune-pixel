@@ -2,7 +2,7 @@ import datetime as dt
 
 from PIL import Image
 
-from app import characters, live, nowplaying, pet, spotify
+from app import characters, live, nowplaying, pet, scheduler, spotify
 from tests.test_gamer import game  # noqa: F401 - the fixture
 
 SONG = {"app": "spotify", "title": "DARE (feat. Shaun Ryder & Roses Gabor)", "artist": "Gorillaz",
@@ -167,3 +167,42 @@ def test_a_song_late_at_night_wakes_the_foxes():
     awake = live.fox_clock_frames(dt.datetime(2026, 12, 14, 23, 30), music=True)
     asleep = live.fox_clock_frames(dt.datetime(2026, 12, 14, 23, 30), music=False)
     assert awake[0][0].tobytes() != asleep[0][0].tobytes()
+
+
+def test_a_picture_the_bluetooth_held_up_is_not_followed_at_once():
+    period = 1 / scheduler.SPOTIFY_FPS
+    assert abs(scheduler.stream_wait(period, 0.12) + 0.12 - period) < 1e-9  # the usual pace stays
+    assert scheduler.stream_wait(period, 0.44) == scheduler.STREAM_REST
+    assert scheduler.stream_wait(period, 0.9) == period
+
+
+def test_a_song_change_is_not_a_pause():
+    """Between two songs Spotify can say it is paused, or nothing at all. Taken at its word, the screen went to the
+    sign and back, and the clock and the pet were sent again to take the headphones off and put them back on."""
+    reader = nowplaying.NowPlaying(reader=lambda: None)
+
+    def look(info, now):
+        reader._info, reader._at = reader._steady(info, now), now
+        return reader._info
+
+    second = {**SONG, "title": "Feel Good Inc."}
+    assert look(dict(SONG), 100)["playing"]
+    assert look(None, 102)["title"] == SONG["title"] and reader._info["position"] == 62
+    assert look({**second, "playing": False}, 104)["playing"]
+    assert look(second, 106)["title"] == "Feel Good Inc."
+    assert not look({**second, "playing": False}, 120)["playing"]  # a pause of the user's
+    assert look(second, 122)["playing"]
+    assert look(None, 124) and look(None, 130) is None  # closed
+
+
+def test_the_cover_is_read_again_after_a_song_change(monkeypatch):
+    old, new = SONG["cover"], Image.new("RGB", (300, 300), (200, 40, 60))
+    covers = [old, new, None]
+
+    async def cover(props):
+        return covers.pop(0)
+
+    monkeypatch.setattr(nowplaying, "_cover_windows", cover)
+    reader = nowplaying.NowPlaying(reader=lambda: None)
+    got = [nowplaying.asyncio.run(reader._cover_for(SONG, None)) for _ in range(4)]
+    assert got == [old, new, new, new]  # a look that fails keeps the cover, and after three it is not read anymore

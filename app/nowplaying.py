@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 POLL_SECONDS = 2.0
 STALE_SECONDS = 10.0  # no answer for this long: as if nothing played
+GAP_SECONDS = 5.0  # between two songs Spotify can say for a moment that it is paused, or nothing at all
+COVER_LOOKS = 3  # the cover is read again in the first looks at a song: at the change it can still be the old one
 APPS = ("spotify",)  # the players that count, by the app id the system gives them
 
 
@@ -86,6 +88,9 @@ class NowPlaying:
         self._lock = threading.Lock()
         self._cover_key: tuple | None = None
         self._cover: Image.Image | None = None
+        self._cover_looks = 0
+        self._changed_at = 0.0  # when the song last changed
+        self._gone_at = 0.0  # since when nothing plays (0: something does)
 
     @property
     def supported(self) -> bool:
@@ -120,17 +125,40 @@ class NowPlaying:
             except Exception as error:  # noqa: BLE001 - no media controls is just "nothing plays"
                 log.debug("now playing: %s", error)
                 info = None
+            info = self._steady(info, time.time())
             with self._lock:
                 self._info, self._at = info, time.time()
             time.sleep(POLL_SECONDS)
 
+    def _steady(self, info: dict | None, now: float) -> dict | None:
+        """The same look without the hiccups of a song change: a moment of nothing keeps the last song up, and a moment
+        of pause right after the change still counts as playing."""
+        last = self._info
+        if info is None:
+            self._gone_at = self._gone_at or now
+            if last and last["playing"] and now - self._gone_at < GAP_SECONDS:
+                return {**last, "position": min(last["duration"] or 1e9, last["position"] + now - self._at)}
+            return None
+        self._gone_at = 0.0
+        if last and (last["title"], last["artist"]) != (info["title"], info["artist"]):
+            self._changed_at = now if last["playing"] else 0.0
+        if not info["playing"] and now - self._changed_at < GAP_SECONDS:
+            return {**info, "playing": True}
+        return info
+
     async def _cover_for(self, info: dict, props) -> Image.Image | None:
         song = (info["title"], info["artist"], info["album"])
         if song != self._cover_key:
+            self._cover_key, self._cover_looks = song, 0
+        if self._cover_looks < COVER_LOOKS:
+            self._cover_looks += 1
             try:
-                self._cover = await _cover_windows(props)
+                cover = await _cover_windows(props)
             except Exception as error:  # noqa: BLE001 - no cover: the screen draws a plain one
                 log.debug("no cover: %s", error)
-                self._cover = None
-            self._cover_key = song
+                cover = None
+            if cover is None and self._cover_looks > 1:
+                return self._cover  # a later look that failed does not take away the cover that is there
+            if cover is None or self._cover is None or cover.tobytes() != self._cover.tobytes():
+                self._cover = cover  # the same picture object otherwise: it was already made small
         return self._cover
