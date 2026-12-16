@@ -19,13 +19,17 @@ TEMPS = ("gputemp", "cputemp")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "gpu", "gputemp"], "auto": True, "every": 3, "games": [],
            "mascot": False, "pet": False, "petSeconds": 10, "gamerSeconds": 20,
            "device": "auto", "badge": False, "intro": True, "scene": False, "extras": [], "alert": True,
-           "skip": True}  # skip: no turn in the playlist while no game runs
+           "skip": True,  # skip: no turn in the playlist while no game runs
+           "sweatBelow": None, "fireAbove": None, "partyAbove": None}  # None: what is usual on the machine
 PET_SECONDS = (5, 10, 15, 20, 30)
 GAMER_SECONDS = (10, 20, 30, 60)
 MASCOT = 16  # the user's own picture takes the fox's 16x16 corner
-FIRE_ABOVE = 80  # °C, GPU or CPU: laptop GPUs throttle at 83-84, so above 80 is already "on fire"
-PARTY_ABOVE = 100  # FPS
-SWEAT_BELOW = 60  # FPS
+# when the fox reacts, the user's pick on the Gamer page (0: never). Fire is °C, GPU or CPU: laptop GPUs throttle at
+# 83-84, so above 80 is already "on fire"; the other two are FPS
+LIMITS = {"sweatBelow": (0, 25, 30, 35, 40, 50, 60, 90), "fireAbove": (0, 70, 75, 80, 85, 90, 95),
+          "partyAbove": (0, 50, 60, 75, 90, 100, 120, 144)}
+USUAL = {"sweatBelow": 60, "fireAbove": 80, "partyAbove": 100}
+ON_DEVICE = {"deck": {"sweatBelow": 30, "partyAbove": 60}}  # many games are held at 40 there, and its screen stops at 90
 EVERY = (2, 3, 5, 10)
 EXTRAS = ("monitor", "clock", "weather", "pet", "scene")  # what can take turns with the FPS during a game
 
@@ -133,12 +137,30 @@ GHOST_COLORS = {"G": (160, 90, 240), "H": (215, 175, 255), "W": (255, 255, 255),
 HEADSET = (70, 70, 90)
 
 
-def fps_color(fps: int | None):
+def _picked(options: dict | None, name: str) -> int | None:
+    value = (options or {}).get(name)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value in LIMITS[name] else None
+
+
+def limits(options: dict | None, device: str | None) -> dict:
+    """The three limits: the user's, and for those not picked what is usual on the machine."""
+    usual = {**USUAL, **ON_DEVICE.get(device or "", {})}
+    return {name: usual[name] if (picked := _picked(options, name)) is None else picked for name in LIMITS}
+
+
+def limit(options: dict | None, name: str) -> int:
+    picked = _picked(options, name)
+    return USUAL[name] if picked is None else picked
+
+
+def fps_color(fps: int | None, slow: int = 0):
+    """slow: below this the number is yellow, and red below half of it (0: the usual 60)."""
+    slow = slow or USUAL["sweatBelow"]
     if fps is None:
         return (90, 90, 110)
-    if fps < 30:
+    if fps < slow / 2:
         return (255, 60, 50)
-    if fps < 60:
+    if fps < slow:
         return (255, 200, 40)
     if fps < 120:
         return (70, 255, 110)
@@ -150,14 +172,21 @@ def hottest(snap: dict) -> int | None:
     return round(max(temps)) if temps else None
 
 
-def mood(snap: dict) -> str:
+def heat_color(value: int, hot: int, color):
+    """A temperature's color: orange close to the limit and red above it (0: the usual 80)."""
+    hot = hot or USUAL["fireAbove"]
+    return (255, 60, 50) if value > hot else (255, 160, 40) if value >= hot - 5 else color
+
+
+def mood(snap: dict, options: dict | None = None) -> str:
     temp = hottest(snap)
     fps = snap.get("fps")
-    if temp is not None and temp > FIRE_ABOVE:
+    sweat, fire, party = (limit(options, name) for name in ("sweatBelow", "fireAbove", "partyAbove"))
+    if fire and temp is not None and temp > fire:
         return "fire"
-    if fps is not None and fps < SWEAT_BELOW:
+    if fps is not None and fps < sweat:
         return "sweat"
-    if fps is not None and fps > PARTY_ABOVE:
+    if party and fps is not None and fps > party:
         return "party"
     return "play"
 
@@ -219,7 +248,8 @@ def _reaction(img: Image.Image, kind: str, step: int) -> None:
                 _put(img, x, y, (255, 240, 120) if i % 2 else (255, 255, 255))
 
 
-def _fps(img: Image.Image, fps: int | None, pal: dict, step: int, device: str | None = None) -> None:
+def _fps(img: Image.Image, fps: int | None, pal: dict, step: int, device: str | None = None,
+         slow: int = 0) -> None:
     if pal["frame"]:
         for x in range(16, 32):
             _put(img, x, 0, pal["frame"])
@@ -235,7 +265,7 @@ def _fps(img: Image.Image, fps: int | None, pal: dict, step: int, device: str | 
     width = len(text) * 5 - 1
     x = 24 - width // 2
     for ch in text:
-        _glyph(img, TALL[ch], x, 6, fps_color(fps))
+        _glyph(img, TALL[ch], x, 6, fps_color(fps, slow))
         x += 5
     if pal["underline"] and fps is not None:
         on = step % 2 == 0
@@ -243,11 +273,12 @@ def _fps(img: Image.Image, fps: int | None, pal: dict, step: int, device: str | 
             _put(img, ux, 13, pal["underline"] if on else _dim(pal["underline"], 0.4))
 
 
-def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segmented: bool, step: int) -> None:
+def _row(img: Image.Image, y: int, name: str, snap: dict, color, pal: dict, segmented: bool, step: int,
+         hot: int = 0) -> None:
     """Label and number on one line, and a 1 px bar under them like an XP bar (temperatures fill from 30 to 95 C)."""
     value, fill = metric(snap, name)
     if name in TEMPS and value is not None:
-        color = (255, 60, 50) if value > FIRE_ABOVE else (255, 160, 40) if value >= FIRE_ABOVE - 5 else color
+        color = heat_color(value, hot, color)
     charging = name == "bat" and value is not None and (snap.get("battery") or {}).get("charging")
     if name == "bat" and value is not None:
         color = (255, 60, 50) if value <= 15 else (255, 200, 40) if value <= 35 else color
@@ -395,7 +426,8 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
     theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
     badge = device if opts.get("badge") and device in devices.KINDS else None
     rows = clean_rows(opts.get("rows"))
-    react = mood(snap)
+    react = mood(snap, opts)
+    slow, hot = limit(opts, "sweatBelow"), limit(opts, "fireAbove")
     own = mascot if opts.get("mascot") else None
     out, durations = [], []
     for step in range(4):
@@ -419,9 +451,9 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
         if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
         _reaction(img, react, step)
-        _fps(img, snap.get("fps"), pal, step, badge)
+        _fps(img, snap.get("fps"), pal, step, badge, slow)
         for i, name in enumerate(rows):
-            _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme in ("arcade", "cyber"), step)
+            _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme in ("arcade", "cyber"), step, hot)
         if theme == "cyber":
             _cyber_finish(img, step)
         elif theme == "retro":
@@ -439,7 +471,8 @@ def key(snap: dict, options: dict | None = None, device: str | None = None,
     values = [metric(snap, r)[0] for r in rows]
     charging = "bat" in rows and (snap.get("battery") or {}).get("charging")
     badge = device if opts.get("badge") else None
-    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap)}:{badge}:{charging}:{music}"
+    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap, opts)}:{badge}:{charging}:{music}" \
+        f":{limit(opts, 'sweatBelow')}:{limit(opts, 'fireAbove')}"
 
 
 def clean_rows(rows) -> list[str]:
@@ -467,7 +500,7 @@ def clean(options: dict | None) -> dict:
             "device": o.get("device") if o.get("device") in devices.CHOICES else "auto",
             "badge": bool(o.get("badge")), "intro": bool(o.get("intro", True)), "scene": "scene" in extras,
             "extras": extras, "alert": bool(o.get("alert", True)),
-            "skip": bool(o.get("skip", True))}
+            "skip": bool(o.get("skip", True)), **{name: _picked(o, name) for name in LIMITS}}
 
 
 assert BASE == 32

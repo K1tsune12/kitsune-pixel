@@ -1098,10 +1098,13 @@
   const GAMER_DEVICES = [["auto", "Automático"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop"]];
   const DEVICE_NAMES = Object.fromEntries(GAMER_DEVICES);
   const GAMER_EVERY = [2, 3, 5, 10];
+  const GAMER_LIMITS = { sweatBelow: [0, 25, 30, 35, 40, 50, 60, 90], fireAbove: [0, 70, 75, 80, 85, 90, 95], partyAbove: [0, 50, 60, 75, 90, 100, 120, 144] };
+  const limitNow = (name) => gamerOptions()[name] ?? (M.gamerLimits || { sweatBelow: 60, fireAbove: 80, partyAbove: 100 })[name];  // not picked: what is usual on the machine
+  const limitBox = (name) => $(`#gamer${name[0].toUpperCase()}${name.slice(1)}`);
   const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function gamerOptions() {
-    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, extras: [], alert: true, skip: true, ...(core().S.settings.gamer || {}) };
+    return { theme: "arcade", rows: ["cpu", "gpu", "gputemp"], auto: true, every: 3, games: [], mascot: false, pet: false, gamerSeconds: 20, petSeconds: 10, device: "auto", badge: false, intro: true, scene: false, extras: [], alert: true, skip: true, sweatBelow: null, fireAbove: null, partyAbove: null, ...(core().S.settings.gamer || {}) };
   }
 
   async function saveGamer(next) {
@@ -1132,6 +1135,9 @@
     $("#gamerSceneShow").addEventListener("click", () => activate("Raposa no aparelho", () => core().call("show_live", "scene")));
     chips($("#gamerSeconds"), [10, 20, 30, 60].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().gamerSeconds), (v) => saveGamer({ ...gamerOptions(), gamerSeconds: Number(v) }));
     chips($("#gamerPetSeconds"), [5, 10, 15, 20, 30].map((s) => [String(s), `${s} s`]), () => String(gamerOptions().petSeconds), (v) => saveGamer({ ...gamerOptions(), petSeconds: Number(v) }));
+    for (const [name, values] of Object.entries(GAMER_LIMITS)) {
+      chips(limitBox(name), values.map((n) => [String(n), n ? String(n) : "Nunca"]), () => String(limitNow(name)), (v) => saveGamer({ ...gamerOptions(), [name]: Number(v) }));
+    }
     $("#gamerMascotPick").addEventListener("click", async () => {
       try {
         const next = await core().call("pick_mascot");
@@ -1187,6 +1193,7 @@
     $("#gamerPetTimes").hidden = !o.extras.length;
     $("#gamerSeconds")._sync?.();
     $("#gamerPetSeconds")._sync?.();
+    for (const name of Object.keys(GAMER_LIMITS)) limitBox(name)._sync?.();
     if (document.activeElement !== $("#gamerGames")) $("#gamerGames").value = o.games.join(", ");
   }
 
@@ -1228,6 +1235,10 @@
       if (info.options && JSON.stringify(info.options) !== JSON.stringify(core().S.settings.gamer)) {
         core().S.settings.gamer = info.options;  // changed elsewhere (the Decky panel, a phone): show it
         syncGamer();
+      }
+      if (info.limits) {
+        M.gamerLimits = info.limits;
+        for (const name of Object.keys(GAMER_LIMITS)) limitBox(name)._sync?.();
       }
       M.gamerPreview = core().LED.decodePreview(info.preview);
       renderGamerStatus(info);

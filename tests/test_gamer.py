@@ -95,7 +95,8 @@ def test_options_are_cleaned():
     assert clean == {"theme": "arcade", "rows": ["cpu", "ram", "gpu"], "auto": True, "every": 3,
                      "games": ["a.exe", "3"], "mascot": False, "pet": False,
                      "petSeconds": 10, "gamerSeconds": 20, "device": "auto", "badge": False, "intro": True,
-                     "scene": False, "extras": [], "alert": True, "skip": True}
+                     "scene": False, "extras": [], "alert": True, "skip": True,
+                     "sweatBelow": None, "fireAbove": None, "partyAbove": None}
     assert gamer.clean({"device": "ps5", "badge": 1, "intro": 0, "scene": 1, "theme": "desktop"})["device"] == "ps5"
     assert gamer.clean({"device": "toaster"})["device"] == "auto"
     assert gamer.clean({"theme": "deck", "rows": ["bat"]})["rows"] == ["bat"]
@@ -423,3 +424,44 @@ def test_spotify_opened_from_steam_is_not_a_game(game):
     api.set_steam_game({"appid": 10, "name": "Game"})
     live.tick()
     assert live.game["appid"] == 10
+
+
+def test_the_user_picks_when_the_fox_reacts():
+    capped = {**SNAP, "fps": 40, "gpuTemp": 86}
+    assert gamer.mood(capped) == "fire"
+    assert gamer.mood(capped, {"fireAbove": 90}) == "sweat"
+    assert gamer.mood(capped, {"fireAbove": 0, "sweatBelow": 35}) == "play"
+    assert gamer.mood({**capped, "fps": 5}, {"fireAbove": 0, "sweatBelow": 0}) == "play"  # 0: never
+    assert gamer.mood({**SNAP, "fps": 61}, {"partyAbove": 60}) == "party"
+    assert gamer.mood({**SNAP, "fps": 500}, {"partyAbove": 0}) == "play"
+    assert gamer.mood({**SNAP, "fps": 59}, {"sweatBelow": "x", "partyAbove": 61}) == "sweat"  # nonsense: the usual
+    assert gamer.fps_color(40) == gamer.fps_color(59) != gamer.fps_color(40, 35)
+    assert gamer.key(capped, {"sweatBelow": 50}) != gamer.key(capped, {"sweatBelow": 60})
+
+
+def test_each_machine_has_its_usual_limits():
+    assert gamer.clean({})["sweatBelow"] is None  # not picked: it follows the machine
+    assert gamer.limits({}, "laptop") == gamer.limits(None, None) == gamer.USUAL
+    assert gamer.limits(gamer.clean({}), "deck") == {"sweatBelow": 30, "fireAbove": 80, "partyAbove": 60}
+    assert gamer.limits({"sweatBelow": 0, "partyAbove": 90}, "deck") == {"sweatBelow": 0, "fireAbove": 80,
+                                                                         "partyAbove": 90}
+    for name, usual in [*gamer.USUAL.items(), *gamer.ON_DEVICE["deck"].items()]:
+        assert usual in gamer.LIMITS[name]  # or no button would be lit on the page
+
+
+def test_the_limits_reach_every_screen(game):
+    api, clock, state = game
+    live = api._live
+    assert api.set_gamer({"device": "deck"})["sweatBelow"] is None
+    assert api.gamer_info()["limits"]["sweatBelow"] == 30
+    live.snap = {**SNAP, "fps": 40, "at": gamer_time()}
+    assert not live._alerting()
+    api.set_gamer({"sweatBelow": 50})
+    live.snap = {**SNAP, "fps": 40, "at": gamer_time()}
+    assert live._alerting() and api.gamer_info()["limits"]["partyAbove"] == 60
+    api.set_gamer({"theme": "rpg"})
+    assert live.gamer_limits()["sweatBelow"] == 50  # another change keeps it
+
+
+def gamer_time():
+    return scheduler.time.time()

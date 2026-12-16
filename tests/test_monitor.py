@@ -47,3 +47,10 @@ def test_the_monitor_is_a_live_screen_of_the_playlist(game):
     clock.advance(1)
     live.tick()  # too soon for another send
     assert len(api._device.uploads) == sent
+
+
+def test_the_fire_follows_the_gamer_limit():
+    hot = {"cpu": 20, "cpuTemp": 85}
+    assert monitor.mood(hot) == "fire" and monitor.mood(hot, 90) == monitor.mood(hot, 0) == "calm"
+    assert monitor.key(hot, [hot]) != monitor.key(hot, [hot], None, 90)
+    monitor.frames(hot, [hot], {"rows": ["cputemp"]}, 0)

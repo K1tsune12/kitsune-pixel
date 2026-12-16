@@ -1067,7 +1067,7 @@ class Api:
         """Fresh readings, where they come from, the game being played and the picture, for the Gamer page."""
         live_ = self._live
         _, preview = live_.render("gamer")
-        return {"options": live_.gamer_options(), "snap": dict(live_.snap),
+        return {"options": live_.gamer_options(), "limits": live_.gamer_limits(), "snap": dict(live_.snap),
                 "game": live_.game["name"] if live_.game else None, "preview": preview, "mascot": self._mascot_url(),
                 "machine": live_.device(), "detected": devices.resolve("auto"), "steam": bool(live_._steam_heard)}
 

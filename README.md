@@ -110,7 +110,8 @@ back to what it was showing.
   the full hour and dresses for the weather. A song or a game keeps it up, with headphones on.
 - **Gamer fox**: a fox with a headset shows the FPS and three meters (CPU, GPU, RAM, VRAM or temperature) in a
   neon arcade, RPG, green retro, cyber, purple fox, purple ghost, Steam Deck, PS5, notebook or RGB desktop look, and reacts: it sweats below 60 FPS, burns above 80 °C (GPU or CPU) and sparkles above 100
-  FPS. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
+  FPS. On a Steam Deck, where many games are held at 40, it sweats below 30 and
+  sparkles above 60. The three numbers are yours to pick, or to turn off. With game mode on, a game coming to the front (Steam, Epic, Xbox, GOG, EA, Ubisoft, Riot, your own list, or
   any fullscreen game RivaTuner counts) puts it on the display, and closing the game brings back what was there.
   It can also sit in the playlist, where its turn is skipped while no game runs: with game mode off, that is the only
   place it shows. While a song plays during the game, the headset lights up in the song's green.

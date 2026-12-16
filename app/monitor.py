@@ -35,9 +35,10 @@ def sample(snap: dict) -> dict:
     return {k: snap.get(k) for k in KEPT}
 
 
-def mood(snap: dict) -> str:
+def mood(snap: dict, hot: int = gamer.USUAL["fireAbove"]) -> str:
+    """hot: the gamer fox's limit for the fire, in °C (0: it never burns)."""
     temp = gamer.hottest(snap)
-    if temp is not None and temp > gamer.FIRE_ABOVE:
+    if hot and temp is not None and temp > hot:
         return "fire"
     cpu = snap.get("cpu")
     if cpu is not None and cpu >= BUSY_ABOVE:
@@ -45,7 +46,8 @@ def mood(snap: dict) -> str:
     return "calm"
 
 
-def _graph(img: Image.Image, name: str, history: list[dict], snap: dict, pal: dict, step: int) -> None:
+def _graph(img: Image.Image, name: str, history: list[dict], snap: dict, pal: dict, step: int,
+           hot: int) -> None:
     """The first meter's last minute, newest column on the right, under its label."""
     framed = pal["frame"] is not None
     if framed:
@@ -72,8 +74,7 @@ def _graph(img: Image.Image, name: str, history: list[dict], snap: dict, pal: di
             continue
         tint = color
         if name in gamer.TEMPS:
-            tint = (255, 60, 50) if value > gamer.FIRE_ABOVE else (255, 160, 40) if value >= gamer.FIRE_ABOVE - 5 \
-                else color
+            tint = gamer.heat_color(value, hot, color)
         bar = max(1, round(fill * height))
         newest = i == len(columns) - 1
         for dy in range(bar):
@@ -87,10 +88,11 @@ def _graph(img: Image.Image, name: str, history: list[dict], snap: dict, pal: di
             _put(img, x, 13, _dim(pal["underline"], 0.35))
 
 
-def frames(snap: dict, history: list[dict], options: dict | None = None) -> tuple[list[Image.Image], list[int]]:
+def frames(snap: dict, history: list[dict], options: dict | None = None,
+           hot: int = gamer.USUAL["fireAbove"]) -> tuple[list[Image.Image], list[int]]:
     opts = clean(options)
     rows = opts["rows"]
-    react = mood(snap)
+    react = mood(snap, hot)
     out, durations = [], []
     for step in range(4):
         pal = gamer._rgb_palette(step) if opts["theme"] == "desktop" else gamer.PALETTES[opts["theme"]]
@@ -98,10 +100,10 @@ def frames(snap: dict, history: list[dict], options: dict | None = None) -> tupl
         _fox(img, 0, -1, blink=step == 3, classic=True)
         if react != "calm":
             gamer._reaction(img, react, step)
-        _graph(img, rows[0], history, snap, pal, step)
+        _graph(img, rows[0], history, snap, pal, step, hot)
         for i, name in enumerate(rows):
             gamer._row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, opts["theme"] in ("arcade", "cyber"),
-                       step)
+                       step, hot)
         if opts["theme"] == "cyber":
             gamer._cyber_finish(img, step)
         elif opts["theme"] == "retro":
@@ -111,10 +113,11 @@ def frames(snap: dict, history: list[dict], options: dict | None = None) -> tupl
     return out, durations
 
 
-def key(snap: dict, history: list[dict], options: dict | None = None) -> str:
+def key(snap: dict, history: list[dict], options: dict | None = None,
+        hot: int = gamer.USUAL["fireAbove"]) -> str:
     """Changes when the picture would change."""
     opts = clean(options)
     rows = opts["rows"]
     values = [gamer.metric(snap, r)[0] for r in rows]
     graph = [gamer.metric(s, rows[0])[0] for s in history[-GRAPH_WIDTH:]]
-    return f"monitor:{opts['theme']}:{rows}:{values}:{graph}:{mood(snap)}"
+    return f"monitor:{opts['theme']}:{rows}:{values}:{graph}:{mood(snap, hot)}:{hot}"

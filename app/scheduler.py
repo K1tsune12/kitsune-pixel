@@ -278,7 +278,7 @@ class LiveScheduler:
     def _alerting(self) -> bool:
         """The game runs too hot or too slow (the fox burns or sweats on the gamer screen)."""
         snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 3 else self.read_telemetry()
-        return gamer.mood(snap) in ("fire", "sweat")
+        return gamer.mood(snap, self.gamer_limits()) in ("fire", "sweat")
 
     # ---------- the monitor ----------
 
@@ -433,6 +433,10 @@ class LiveScheduler:
         """The machine: the user's pick on the Gamer page, or what this one is."""
         return devices.resolve(self.gamer_options()["device"])
 
+    def gamer_limits(self) -> dict:
+        """When the fox sweats, burns and celebrates: the user's picks, or what is usual on this machine."""
+        return gamer.limits(self.gamer_options(), self.device())
+
     def play_intro(self) -> None:
         """The gamer screen comes up with the opening first (also the Gamer page's test button)."""
         self.took_over(pinned="gamer")
@@ -472,7 +476,7 @@ class LiveScheduler:
         if self.game or self.pinned == "gamer":
             if self.game and (not self.snap or time.time() - self.snap.get("at", 0) > 3):
                 self.read_telemetry()
-            game_mood = gamer.mood(self.snap) if self.game and self.snap else "play"
+            game_mood = gamer.mood(self.snap, self.gamer_limits()) if self.game and self.snap else "play"
         if self.pinned == "gamer":  # taking turns with the gamer screen: always in its gaming look
             options = {**options, "game": True}
         state = pet.resolve(options, self._today(), real, game_mood)
@@ -632,14 +636,14 @@ class LiveScheduler:
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
-            return gamer.key(self.read_telemetry(), options, self.device(), self.music_on())
+            return gamer.key(self.read_telemetry(), {**options, **self.gamer_limits()}, self.device(), self.music_on())
         if kind == "monitor":
             options = self.monitor_options()
             snap = self.monitor_snap()
             if self.sent_key and self.sent_key.startswith("monitor:") and \
                     self._clock() - self._monitor_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
-            return monitor.key(snap, list(self.monitor_history), options)
+            return monitor.key(snap, list(self.monitor_history), options, self.gamer_limits()["fireAbove"])
         if kind == "spotify":
             return spotify.key(self.spotify_options())  # sent once: the stream does the rest
         if kind == "scene":
@@ -738,7 +742,7 @@ class LiveScheduler:
                 game=bool(self.game), tonight=self.tonight())
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
-            options, mascot = self.gamer_options(), self.gamer_mascot()
+            options, mascot = {**self.gamer_options(), **self.gamer_limits()}, self.gamer_mascot()
             device, music = self.device(), self.music_on()
             same = (gamer.key(snap, options, device, music), getattr(self, "_mascot_stamp", None), api._gamma(),
                     tuple(api._library.panel))
@@ -756,7 +760,8 @@ class LiveScheduler:
             frames, durations = dance.rhythm_frames(options, bpm, level, mascot)
         elif kind == "monitor":
             snap = self.monitor_snap()
-            frames, durations = monitor.frames(snap, list(self.monitor_history), self.monitor_options())
+            frames, durations = monitor.frames(snap, list(self.monitor_history), self.monitor_options(),
+                                               self.gamer_limits()["fireAbove"])
         elif kind == "spotify":
             frames, durations = spotify.frames(self.nowplaying.snapshot(), self.spotify_options(), self._clock(),
                                                settings.get("language"))
