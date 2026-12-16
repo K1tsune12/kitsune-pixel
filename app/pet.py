@@ -18,7 +18,7 @@ import re
 
 from PIL import Image
 
-from . import bigpet, characters, devices, live, night
+from . import bigpet, characters, devices, live, moon, night
 
 SOURCES = ("auto", "routine", "time", "weather", "mood")
 PERIODS = ("now", "morning", "afternoon", "evening", "night")
@@ -202,7 +202,8 @@ def key(options: dict, state: dict) -> str:
     o = clean(options)
     o.pop("routine")  # the rules only matter through the mood they give
     return f"{sorted(o.items())}:{state['mood']}:{state['period']}:{state['game']}:" \
-           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}:{state.get('device')}:{bool(state.get('music'))}"
+           f"{w.get('kind')}:{w.get('temp')}:{w.get('isDay')}:{state.get('device')}:{bool(state.get('music'))}:" \
+           f"{moon.key(state.get('moon'))}:{bool(state.get('wet'))}"
 
 
 # ---------- drawing helpers ----------
@@ -263,12 +264,6 @@ def _fireflies(img, step: int) -> None:
         if glow > 0.85:
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 _put(img, x + dx, y + dy, _fade((120, 170, 40), 0.45))
-
-
-# where the fireflies fly around a sleeper: the standing fox lies in a ball, with the whole sky over it
-NIGHT_SPOTS = {"curled": ((4, 9), (20, 9), (29, 13), (11, 4), (23, 14)),
-               "body": ((2, 9), (29, 10), (3, 20), (27, 4), (5, 28)),
-               "face": ((3, 3), (28, 4), (15, 3), (1, 28), (30, 29))}
 
 
 def _confetti(img, step: int) -> None:
@@ -364,12 +359,31 @@ def _beanie(img, hx, hy, color=(230, 60, 80)) -> None:
         _put(img, hx + x, hy + y, (255, 255, 255))
 
 
-def _scarf(img, look, hx, hy, dy, color=(60, 150, 255)) -> None:
+def _face_beanie(img, hy, color=(230, 60, 80)) -> None:
+    """The beanie on the big diamond face: it stands on the head, the ears out on both sides, with a folded rim."""
+    top = hy - 7
+    for y, (a, b) in {2: (13, 18), 3: (11, 20), 4: (10, 21), 5: (10, 21), 6: (9, 22), 7: (9, 22)}.items():
+        for x in range(a, b + 1):
+            edge = x in (a, b) and y > 2
+            _put(img, x, top + y, live._dim(color, 0.8 if edge else 1.0 if (x + y) % 4 else 0.88))
+    for y, (a, b) in {8: (8, 23), 9: (8, 23), 10: (9, 22)}.items():  # the rim, ribbed
+        for x in range(a, b + 1):
+            _put(img, x, top + y, live._dim(color, (0.72 if x % 2 else 0.6) * (0.85 if y == 10 else 1)))
+    for x, y in ((15, 0), (16, 0), (14, 1), (15, 1), (16, 1), (17, 1)):
+        _put(img, x, top + y, (255, 255, 255) if y == 0 or x in (15, 16) else (205, 210, 225))
+
+
+def _scarf(img, look, hx, hy, dy, color=(60, 150, 255), head=None) -> None:
+    """head: the picture of the face alone on black, for the scarf to follow its jaw."""
     light = bigpet._mix(color, (255, 255, 255), 0.45)
     if look == "face":
-        for x in range(5, 19):
-            for y in (15, 16):
-                _put(img, hx + x, hy + y, light if x % 3 == 0 else color)
+        jaw = {x: max((y for y in range(32) if head.getpixel((x, y)) != (0, 0, 0)), default=None) for x in range(7, 25)}
+        for x, low in jaw.items():
+            for y in range((low or 99) + 1, min(32, (low or 99) + 4)):
+                _put(img, x, y, light if x % 3 == 0 else color)
+        for y in range(jaw[21] + 4, min(32, jaw[21] + 7)):  # the loose end
+            for x in (21, 22):
+                _put(img, x, y, light if y % 3 == 0 else color)
         return
     for y in range(16, 19):
         for x in range(9, 23):
@@ -553,28 +567,48 @@ def _st_sunglasses(img, hy, step: int | None = None) -> None:
                          (step // 2) % 8, (3, hy + 6))
 
 
-def _st_sky(img, kind: str, is_day: bool, step: int) -> None:
+def _curled_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
+    """The weather over the fox lying down, on the right: its letters z go up beside it."""
+    sway = 1 if step % 8 in (2, 3, 4, 5) else 0
+    light = (205, 210, 225) if is_day else (130, 135, 155)
+    if kind == "partly":
+        if is_day:
+            live._sun_disk(img, 27, 4, step // 2, 2)
+        else:
+            moon.draw(img, 26, 5, 3.5, look)
+        live._puff(img, 23 + sway, 7, light, live._dim(light, 0.6), wide=False)
+    elif kind == "cloudy":
+        live._puff(img, 25 - sway, 7, live._dim(light, 0.6), live._dim(light, 0.4), wide=False)
+        live._puff(img, 23 + sway, 2, light, live._dim(light, 0.6), wide=False)
+    elif kind == "fog":
+        for row, y in enumerate((1, 4, 7, 10)):
+            for x in range(21, 32):
+                if (x + step // 2 + row * 3) % 8 < 6:  # 16 steps move it by a whole period
+                    _put(img, x, y, live._dim((150, 155, 170), 0.9 - row * 0.15))
+
+
+def _st_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
     """The weather in the free corner over the standing fox's back, between its head and its tail."""
     sway = 1 if step % 8 in (2, 3, 4, 5) else 0
     if kind in ("clear", "partly"):
         if is_day:
             live._sun_disk(img, 23, 2, step // 2, 2)
         else:
-            live._moon_disk(img, 23, 2)
+            live._moon_disk(img, 23, 2, look)
     if kind in ("partly", "cloudy"):
         light = (205, 210, 225) if is_day else (130, 135, 155)
         live._puff(img, 16 + sway, 5 if kind == "partly" else 3, light, live._dim(light, 0.6), wide=False)
 
 
-def _st_beanie(img, hy, color=(230, 60, 80)) -> None:
+def _st_beanie(img, hy, color=(230, 60, 80), dx: int = 0) -> None:
     cuff = live._dim(color, 0.75)
     for y, (a, b) in {3: (6, 11), 4: (5, 12), 5: (4, 13)}.items():
         for x in range(a, b + 1):
-            _put(img, x, hy + y, color if (x + y) % 4 else live._dim(color, 0.88))
+            _put(img, x + dx, hy + y, color if (x + y) % 4 else live._dim(color, 0.88))
     for x in range(3, 15):
-        _put(img, x, hy + 6, cuff)
+        _put(img, x + dx, hy + 6, cuff)
     for x in (8, 9):
-        _put(img, x, hy + 2, (255, 255, 255))
+        _put(img, x + dx, hy + 2, (255, 255, 255))
 
 
 def _st_scarf(img, dy, color=(60, 150, 255)) -> None:
@@ -870,16 +904,21 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
     curl = sleeping and stand and not umbrella  # it lies down to sleep; under the umbrella it stays on its feet
     if curl:
         flags = {**flags, "scarf": False}  # its tail keeps the neck warm
-    dry = sleeping and kind not in ("rain", "storm", "snow")
-    clear = dry and kind in (None, "clear") and not (o["background"] == "scene" and period in ("morning", "afternoon")) \
-        and not (kind and weather_data.get("isDay"))
+    wet = kind in night.WET or bool(state.get("wet"))
+    dry = sleeping and not wet
+    lit = o["background"] == "scene" and period in ("morning", "afternoon")
+    clear = dry and kind in (None, "clear") and not lit and not (kind and weather_data.get("isDay"))
     out = []
-    for step in range(FRAMES):
+    for frame in range(night.FRAMES if dry else FRAMES):
+        # a night with fireflies has more frames, for their flight; the sleeper breathes as slowly as ever
+        late = frame * night.STEPS / night.FRAMES if dry else frame
+        step = int(late) % FRAMES
         img = Image.new("RGB", (32, 32), (0, 0, 0))
         _background(img, o["background"], period, weather_data, step)
         if clear:
-            night.sky(img, step, (26, 5) if curl else None, stars=o["background"] == "none" or period != "night")
-        if mood == "calm" and period in ("evening", "night"):
+            night.sky(img, late, (26, 5) if curl else None, stars=o["background"] == "none" or period != "night",
+                      look=state.get("moon"))
+        if mood == "calm" and period in ("evening", "night") and not wet:
             _fireflies(img, step)
         if mood == "party":
             _confetti(img, step)
@@ -889,8 +928,11 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             live._snow(img, step, 0, 32, 0, 32)
         if kind == "storm" and step in (5, 6):
             live._bolt(img, 20 if stand else 2, 6)
-        if stand and not (curl and clear) and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
-            _st_sky(img, kind, bool(weather_data.get("isDay", True)), step)
+        cloudy = curl and kind in ("partly", "cloudy", "fog")
+        if cloudy and o["background"] == "none":
+            _curled_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
+        elif stand and not (curl and clear) and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
+            _st_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
         breath = 1 if step in BREATH else 0
         sway = (1 if step % 4 < 2 else 0) if mood == "play" or (music and mood == "gaming") \
             else (1 if step in (2, 3, 4, 5) else 0)
@@ -907,20 +949,24 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             _st_umbrella_shaft(img)
         if foxface and umbrella:
             _face_umbrella_shaft(img)
+        shake = night.SHAKE.get(frame, 0) if dry else 0  # off my nose!
         if curl:
             spec = bigpet.spec_for(name) or bigpet.spec_for("fox")
             if dry:
-                night.fireflies(img, step, FRAMES, NIGHT_SPOTS["curled"])
-            night.curled(img, spec.get("kind"), spec["palette"], breath, step)
+                night.fireflies(img, frame, front=False)
+            night.curled(img, spec.get("kind"), spec["palette"], breath, dry and frame in night.TWITCH,
+                         dx=shake)
             if flags.get("beanie"):
-                _st_beanie(img, night.CURLED_HEAD)
-            night.zeds(img, step, 17, 13)
+                _st_beanie(img, night.CURLED_HEAD, dx=shake)
+            night.zeds(img, late, 15 if cloudy else 17, 13)
             if dry:
-                night.visitor(img, step, night.CURLED_NOSE)
+                night.fireflies(img, frame, front=True)
+                night.visitor(img, frame, night.CURLED_NOSE)
             out.append(img)
             continue
         if dry:
-            night.fireflies(img, step, FRAMES, NIGHT_SPOTS[look])
+            night.fireflies(img, frame, front=False)
+        before = img.copy() if shake else None
         if name == characters.MASCOT and mascot is not None:
             _mascot(img, mascot, look, breath)
             hx, hy = 4, (8 if look == "face" else 0) + breath
@@ -935,9 +981,13 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
                 _sunglasses(img, hx, hy, step)
             if flags.get("beanie") and mood not in ("gaming", "chill", "party"):
-                _beanie(img, hx, hy - (3 if foxface else 0))  # on top of the fox's head, between its ears
+                _face_beanie(img, hy) if foxface else _beanie(img, hx, hy)
             if flags.get("scarf"):
-                _scarf(img, look, hx, hy + (5 if foxface else 0), dy)
+                head = None
+                if look == "face":
+                    head = Image.new("RGB", (32, 32), (0, 0, 0))
+                    bigpet.draw(head, name if bigpet.spec_for(name) else "fox", look, "open", breath, sway, dy)
+                _scarf(img, look, hx, hy, dy, head=head)
         if umbrella:
             _face_umbrella(img) if foxface else _umbrella(img)
         if mood == "sad":
@@ -965,8 +1015,19 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             (_face_headphones(img, hy, step, gamer=False, music=True) if foxface
              else _headphones(img, hx, hy, step, gamer=False, music=True))
         if not umbrella:
-            _between(img, hx, 2 if foxface else hy, mood, step, game, music=music)
-        if dry and not own_picture:
-            night.visitor(img, step, (hx + 11, hy + (17 if foxface else 13)))
+            hat = flags.get("beanie") and mood not in ("gaming", "chill", "party") and not own_picture
+            if hat and look == "face" and not foxface:
+                _between(img, hx, hy - 3, mood, step, game, music=music)  # over the pompom
+            elif hat:
+                if mood not in ("happy", "sad"):  # the hat has the place between the ears: in the corner beside them
+                    _between(img, 18, 2 if foxface else 0, mood, step, game, music=music)
+            else:
+                _between(img, hx, 2 if foxface else hy, mood, step, game, music=music)
+        if shake and not own_picture:
+            night.nudge(img, before, shake, 32 if look == "face" else hy + 16)
+        if dry:
+            night.fireflies(img, frame, front=True)
+            if not own_picture:
+                night.visitor(img, frame, (hx + 11, hy + (17 if foxface else 13)))
         out.append(img)
-    return out, [FRAME_MS] * FRAMES
+    return out, [night.FRAME_MS if dry else FRAME_MS] * len(out)

@@ -31,8 +31,8 @@ import time
 
 from PIL import Image
 
-from . import (audio, birthday, characters, dance, devices, gamer, live, modes, monitor, nowplaying, pet, spotify,
-               telemetry, weather)
+from . import (audio, birthday, characters, dance, devices, gamer, live, modes, monitor, moon, night, nowplaying,
+               pet, spotify, telemetry, weather)
 
 log = logging.getLogger(__name__)
 
@@ -366,7 +366,7 @@ class LiveScheduler:
         for step in range(count):
             position = (index + step) % count
             if position in live_steps:
-                lead = min(3.0, self._send_seconds.get(self.live_kind(playlist[position]["live"]), SEND_LEAD))
+                lead = min(6.0, self._send_seconds.get(self.live_kind(playlist[position]["live"]), SEND_LEAD))
                 self.showing_until = since + max(1.0, run - lead)
                 self.cursor = position
                 return
@@ -428,6 +428,19 @@ class LiveScheduler:
         self._pin_kind = None
         self._alert_on = False
 
+    def _clock_time(self) -> dt.datetime:
+        """The time the fox clock draws: a night full of fireflies takes seconds to get to the display, so it leaves
+        that much earlier and the minute still changes on the minute."""
+        return self._today() + dt.timedelta(seconds=min(6.0, self._send_seconds.get("foxclock", 0.0)))
+
+    def tonight(self) -> moon.Look:
+        """The moon's phase now, and whether it is seen from south of the equator (without a place, by the language)."""
+        settings = self._api._library.settings
+        place = settings.get("weatherPlace") or {}
+        south = place["lat"] < 0 if isinstance(place.get("lat"), (int, float)) \
+            else settings.get("language") not in ("en", "es")
+        return moon.phase(self._today()), south
+
     def pet_options(self) -> dict:
         options = pet.clean(self._api._library.settings.get("pet"))
         if not options["birthday"]:
@@ -452,6 +465,8 @@ class LiveScheduler:
             options = {**options, "game": True}
         state = pet.resolve(options, self._today(), real, game_mood)
         state["music"] = self.music_on()
+        state["moon"] = self.tonight()
+        state["wet"] = bool(real) and real.get("kind") in night.WET and options["weather"] == "now"
         if (state["music"] or self.game) and state["mood"] in ("sleep", "sleepy"):
             state["mood"] = "happy"  # the music or the game woke it up
         if state["mood"] == "gaming":
@@ -588,14 +603,14 @@ class LiveScheduler:
         if kind == "foxclock":
             clock = self._api._library.settings.get("clock") or {}
             data = self.clock_weather(clock)
-            return (self._today().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
+            return (self._clock_time().strftime("%Y%m%d%H%M") + str(sorted(clock.items()))
                     + str(self._api._library.settings.get("language"))
                     + (f":{data['fetched']}" if data else "") + str(self._weather_look())
                     + f":{self.music_on()}:{bool(self.game)}")
         if kind == "weather":
             data = self.current_weather()
             return f"{data['fetched']}:{data['temp']}:{data['kind']}:{self._weather_look()}:{self.music_on()}:" \
-                   f"{bool(self.game)}" \
+                   f"{bool(self.game)}:{moon.key(self.tonight())}" \
                 if data else None
         if kind == "pet":
             return pet.key(self.pet_options(), self.pet_state())
@@ -689,23 +704,24 @@ class LiveScheduler:
                                            self.gamer_mascot() if options["character"] == "mascot" else None)
             return live.encode(frames, durations, tuple(api._library.panel), api._gamma())
         if kind == "foxclock":
+            when = self._today() if clock else self._clock_time()
             clock = clock or settings.get("clock") or {}
             name = characters.clean(clock.get("character"))
             frames, durations = live.fox_clock_frames(
-                self._today(), modes.parse_hex(clock.get("color"), (255, 122, 26)),
+                when, modes.parse_hex(clock.get("color"), (255, 122, 26)),
                 bool(clock.get("hour24", True)), bool(clock.get("date", True)),
                 month_first=settings.get("language") == "en", character=name,
                 lang=settings.get("language") if settings.get("language") in ("en", "es") else "pt",
                 scene=clock.get("scene", "classic"), extra=clock.get("extra"), react=bool(clock.get("react", True)),
                 weather_data=self.clock_weather(clock), unit=self._weather_look()["unit"],
                 mascot=self.gamer_mascot() if name == "mascot" else None, music=self.music_on(),
-                game=bool(self.game))
+                game=bool(self.game), south=self.tonight()[1])
         elif kind == "weather":
             data = self.current_weather(force_error=True)
             look = self._weather_look()
             frames, durations = live.fox_weather_frames(
                 data, look, self.gamer_mascot() if look["character"] == "mascot" else None, music=self.music_on(),
-                game=bool(self.game))
+                game=bool(self.game), tonight=self.tonight())
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
             options, mascot = self.gamer_options(), self.gamer_mascot()

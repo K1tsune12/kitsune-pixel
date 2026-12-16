@@ -106,7 +106,7 @@ CHARACTERS = {
             "................",
         ],
         "colors": {"O": (245, 245, 252), "P": (255, 150, 190), "K": (30, 20, 40), "M": (200, 110, 140)},
-        "eyes": (7, 3, 11), "skin": "O", "eye": "K", "hat": 6, "neck": 12,
+        "eyes": (7, 3, 11), "skin": "O", "eye": "K", "hat": 5, "neck": 12,
     },
     "frog": {
         "name": "Sapo",
@@ -496,6 +496,11 @@ def sunglasses(img: Image.Image, name: str, x: int, y: int, step: int | None = N
 def beanie(img: Image.Image, name: str, x: int, y: int, color=(230, 60, 80)) -> None:
     top = info(name)["hat"]
     stripe = (255, 240, 240)
+    if name == "frog":  # a small one, between its bulging eyes
+        for by, (a, b) in {0: (7, 8), 1: (6, 9), 2: (5, 10), 3: (5, 10)}.items():
+            for bx in range(a, b + 1):
+                _put(img, x + bx, y + by, stripe if by == 0 or (by == 3 and bx % 2) else color)
+        return
     for bx in range(3, 13):
         _put(img, x + bx, y + top, stripe if bx % 2 else color)
         _put(img, x + bx, y + top - 1, color)
@@ -507,14 +512,84 @@ def beanie(img: Image.Image, name: str, x: int, y: int, color=(230, 60, 80)) -> 
     _put(img, x + 8, y + top - 4, stripe)
 
 
-def scarf(img: Image.Image, name: str, x: int, y: int, step: int, color=(60, 150, 255)) -> None:
+def scarf(img: Image.Image, name: str, x: int, y: int, step: int, color=(60, 150, 255), mascot=None) -> None:
     neck = info(name)["neck"]
     light = tuple(min(255, c + 80) for c in color)
-    for bx in range(3, 13):
-        _put(img, x + bx, y + neck, color if (bx // 2) % 2 else light)
+    art = sprite(name, mascot=mascot)
+    low_nose = any(art.getpixel((bx, by))[3] and sum(art.getpixel((bx, by))[:3]) < 150
+                   for by in range(neck, 16) for bx in range(5, 11))
+    if low_nose:  # a pointed muzzle: the scarf goes around behind it, so the nose stays in sight
+        for bx, by in ((2, 13), (3, 13), (3, 14), (4, 14), (5, 14), (5, 15), (6, 15),
+                       (9, 15), (10, 15), (10, 14), (11, 14), (12, 14), (12, 13), (13, 13)):
+            if not art.getpixel((bx, by))[3]:
+                _put(img, x + bx, y + by, light if (bx + by) % 4 == 1 else color)
+        tail = 13 + (step % 2)
+        _put(img, x + tail, y + 14, color)
+        _put(img, x + tail, y + 15, light)
+        return
+    lowest = {bx: max((by for by in range(16) if art.getpixel((bx, by))[3]), default=None) for bx in range(16)}
+    foot = max((by for by in lowest.values() if by is not None), default=0)
+    feet = any(lowest[bx] == foot for bx in (3, 4, 5))
+    if lowest[7] is not None and lowest[7] < foot and feet:  # a whole body, not only a head
+        row = neck + (1 if name == "frog" else 0)  # under the frog's wide mouth
+        band = [(bx, row) for bx in range(16) if art.getpixel((bx, row))[3]]
+    else:  # only a head: the scarf hugs it from below, along the jaw
+        band = [(bx, by) for bx in range(2, 14) if lowest[bx] is not None
+                for by in range(lowest[bx] + 1, min(16, lowest[bx] + 3))]
+        if len(band) < 8:  # a head down to the last row
+            band = [(bx, neck) for bx in range(3, 13)]
+    for bx, by in band:
+        _put(img, x + bx, y + by, light if (bx + by) % 4 == 1 else color)
     tail = 12 + (step % 2)  # the end of the scarf sways
-    _put(img, x + tail, y + neck + 1, color)
-    _put(img, x + tail, y + neck + 2, light)
+    end = max((by for bx, by in band if bx >= 11), default=neck)
+    for k, tone in ((1, color), (2, light)):
+        if end + k < 16:
+            _put(img, x + tail, y + end + k, tone)
+
+
+SWIMMERS = ("frog", "penguin")  # rain runs off them
+DROP, DROP_TAIL = (120, 180, 255), (55, 90, 155)
+
+
+def splash(img: Image.Image, x: int, y: int, k: int) -> None:
+    """The water flying off as it shakes itself dry, frame k of 4. Only over unlit LEDs: the time stays readable."""
+    for i, (ax, ay) in enumerate(((-1.6, -0.5), (-1.3, 0.6), (-0.9, -1.2), (0.9, -1.2), (1.3, 0.6), (1.6, -0.5),
+                                  (1.7, 0.2), (-1.7, 0.2))):
+        far = 5.5 + (k + i % 2) * 1.7
+        px, py = x + round(7.5 + ax * far), y + round(6 + ay * far * 0.7 + k * k * 0.3)
+        if 0 <= px < img.width and y <= py < min(y + 16, img.height) and img.getpixel((px, py)) == (0, 0, 0):
+            _put(img, px, py, DROP if k < 3 else DROP_TAIL)
+
+
+def wet(img: Image.Image, name: str, x: int, y: int, step: int, mascot=None) -> None:
+    """Out in the rain without an umbrella: the fur on top soaked dark, in locks, with blue glints of water; a drop
+    runs down the forehead and others fall from the cheeks. The loop is 8 steps."""
+    art = sprite(name, mascot=mascot)
+    tops = {bx: next((by for by in range(16) if art.getpixel((bx, by))[3]), None) for bx in range(16)}
+    if name not in SWIMMERS:
+        for bx, top in tops.items():
+            if top is None:
+                continue
+            depth = (3, 5, 2, 4)[bx % 4]  # uneven locks
+            for by in range(top, min(top + depth, 7)):
+                old = art.getpixel((bx, by))
+                if old[3] and sum(old[:3]) >= 150:
+                    _put(img, x + bx, y + by, tuple(round(c * 0.62 + k * 0.06) for c, k in zip(old, (60, 110, 200))))
+        for i, bx in enumerate((4, 8, 11)):  # water on the fur
+            if tops[bx] is not None and (step + i * 3) % 8 < 3:
+                _put(img, x + bx, y + tops[bx] + 1, (70, 140, 255))
+    run = step % 8  # down the forehead, between the eyes
+    if tops[7] is not None and run < 6:
+        _put(img, x + 7, y + tops[7] + run, DROP)
+    for start, bx in ((0, 1), (4, 14), (6, 4), (2, 11)):  # from the cheeks and the jaw
+        low = max((by for by in range(16) if art.getpixel((bx, by))[3]), default=None)
+        fall = (step - start) % 8
+        if low is None or fall > 3:
+            continue
+        for back, tone in ((1, DROP_TAIL), (0, DROP)):
+            by = low + fall - back
+            if low <= by < 16:
+                _put(img, x + bx, y + by, tone)
 
 
 MUSIC_BAND = (70, 70, 90)
@@ -552,19 +627,6 @@ def sweat(img: Image.Image, x: int, y: int, step: int) -> None:
     dy = step % 3
     _put(img, x + 14, y + 3 + dy, drop)
     _put(img, x + 14, y + 4 + dy, (200, 235, 255))
-
-
-def sleeping(img: Image.Image, x: int, y: int, step: int, color=(170, 190, 255)) -> None:
-    """Little z letters that float up and fade."""
-    for i, size in enumerate((2, 3)):
-        rise = (step + i * 2) % 4
-        zx, zy = x + 12 + i * 3, y + 4 - i * 3 - rise
-        fade = 1 - rise * 0.2
-        c = tuple(round(v * fade) for v in color)
-        for k in range(size):
-            _put(img, zx + k, zy, c)
-            _put(img, zx + size - 1 - k, zy + k, c)
-            _put(img, zx + k, zy + size - 1, c)
 
 
 def sparkles(img: Image.Image, x: int, y: int, step: int) -> None:
@@ -626,20 +688,20 @@ def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, ma
         x += 1  # a start when the lightning strikes, once a loop, so it does not shake all the time
     closed = flags.get("sleep") or scared or (blink if blink is not None else step % 8 == 7)
     place(img, name, x, y, closed, mascot)
+    if flags.get("wet"):
+        wet(img, name, x, y, step, mascot)
     if flags.get("glasses") and not flags.get("sleep"):
         sunglasses(img, name, x, y, step)
     if flags.get("beanie"):
         beanie(img, name, x, y)
     if flags.get("scarf"):
-        scarf(img, name, x, y, step)
+        scarf(img, name, x, y, step, mascot=mascot)
     if (flags.get("music") or flags.get("game")) and not flags.get("sleep"):
         headphones(img, x, y, step, not flags.get("beanie"), bool(flags.get("game")), bool(flags.get("music")))
     if flags.get("sweat") and not flags.get("sleep"):
         sweat(img, x, y, step)
     if flags.get("umbrella") and room_above:
         umbrella(img, x, y)
-    if flags.get("sleep"):
-        sleeping(img, x, y, step)
     if flags.get("party"):
         sparkles(img, x, y, step)
 

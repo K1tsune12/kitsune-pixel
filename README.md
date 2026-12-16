@@ -100,7 +100,10 @@ back to what it was showing.
   that also pages through the day's range, feels like, rain chance, humidity, wind and UV. Celsius or Fahrenheit.
 - **Characters**: the fox, an arctic fox, a purple fox, a fennec, a cat, a bunny, a frog, a penguin, or your own
   mascot from the gamer page, for the fox clock, the weather and the timer. They react: sunglasses in the sun, a
-  beanie and a scarf in the cold, sweat in the heat, an umbrella in the rain, shivers in a storm.
+  beanie and a scarf in the cold, sweat in the heat, an umbrella in the rain, shivers in a storm. Where there is no
+  room for the umbrella the rain soaks them, and now and then they shake themselves dry.
+- **The real moon**: at night every screen shows tonight's phase, worked out from the date, with the lit side as seen
+  from your half of the world.
 - **Fox clock**: three scenes (the character over the time, the character beside a window of sky where the sun and
   the moon cross for the hour with the weather in it, or the character peeking up under the time), with the date,
   the temperature or nothing under the time. With reactions on, it sleeps late at night, throws a little party on
@@ -133,8 +136,9 @@ back to what it was showing.
   controller, sweating at low FPS, flames when the PC runs hot) and have surprises (a party on your birthday and on
   Friday nights). No background, a patch of ground or a little landscape. The gamer screen can take turns with it
   during a game (the FPS for some seconds, then the pet). It can be pinned or placed in the playlist.
-  At night it sleeps under the moon with fireflies around (the fox and the wolf curl up), and one of them comes to sit on
-  its nose; a song or a game wakes it up.
+  At night it sleeps under the moon with fireflies crossing the sky (the fox and the wolf curl up), and one of them
+  comes to sit on its nose until a shake of the head scares it off. No fireflies in the rain or the snow. A song or a
+  game wakes it up.
 - **Generated pets**: one click draws a real animal at random: one of 26 species (fox, fennec, cat, dog, shiba,
   husky, bunny, bear, panda, red panda, raccoon, hamster, mouse, koala, pig, cow, lion, tiger, monkey, squirrel,
   deer, sheep, owl, penguin, frog and more) in one of their coats, with a name. The same animal shows up small on
@@ -344,6 +348,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/audio.py` | Listening to the machine's sound or the microphone: level, bands, beats and tempo |
 | `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
 | `app/nowplaying.py` | What plays now on Spotify, from Windows' media controls |
+| `app/moon.py` | The phase of the moon for a date, and its drawing |
 | `app/night.py` | The night around a sleeping character: moon, stars, fireflies and the curled-up fox |
 | `app/spotify.py` | The Spotify screen: the song, its cover and the fox listening along |
 | `app/desktop.py` | Start at login, tray icon, single running copy, following the monitor (Windows and Linux) |

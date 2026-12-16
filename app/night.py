@@ -1,6 +1,7 @@
 """
-The night around a character that sleeps: a crescent moon, twinkling stars, a shooting star now and then, and fireflies.
-One of the fireflies is curious: it comes down, sits on the sleeper's nose for a moment, lighting it up, and flies off.
+The night around a character that sleeps: tonight's moon, twinkling stars, a shooting star now and then, and fireflies.
+One of the fireflies is curious: it comes down, sits on the sleeper's nose for a moment, lighting it up, until
+the sleeper shakes its head and scares it away.
 
 The standing fox and wolf do not sleep on their feet: curled() draws them lying in a ball, the head on the paws and the
 tail wrapped around to under the chin.
@@ -11,6 +12,11 @@ import math
 
 from PIL import Image
 
+from . import moon as moons
+
+FRAMES, FRAME_MS = 72, 160  # the night's loop: long and smooth enough for the fireflies to cross the whole panel
+WET = ("rain", "storm", "snow")  # no firefly flies in this weather
+STEPS = 48  # the same loop in steps of the sleeper, which breathes every 16
 GLOW = (215, 255, 100)
 HALO = (120, 170, 40)
 STARS = ((3, 3), (9, 1), (13, 6), (19, 2), (30, 10), (1, 10), (22, 11), (29, 1), (16, 11), (6, 7))
@@ -27,71 +33,154 @@ def _mix(a, b, t):
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def _light(img, x, y, color, amount) -> None:
+def _free(img, x, y, over) -> bool:
+    """Whether a firefly may light this LED: an unlit one, or one inside the box over (everywhere without a box)."""
+    return not over or img.getpixel((x, y)) == (0, 0, 0) or (over[0] <= x < over[2] and over[1] <= y < over[3])
+
+
+def _light(img, x, y, color, amount, over=None) -> None:
     """Adds light to what is already there."""
-    if 0 <= x < img.width and 0 <= y < img.height:
+    if 0 <= x < img.width and 0 <= y < img.height and _free(img, x, y, over):
         old = img.getpixel((x, y))
         img.putpixel((x, y), tuple(min(255, round(old[i] + color[i] * amount)) for i in range(3)))
 
 
-def firefly(img, x, y, glow: float) -> None:
+def firefly(img, x, y, glow: float, over=None) -> None:
     """One firefly, glow 0 to 1; near its brightest it has a faint halo."""
     if glow < 0.12:
         return
     if glow > 0.8:
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            _light(img, x + dx, y + dy, HALO, 0.4)
-    _put(img, x, y, _mix((0, 0, 0), GLOW, glow))
+            _light(img, x + dx, y + dy, HALO, 0.4, over)
+    if 0 <= x < img.width and 0 <= y < img.height:  # over the sleeper, a dim one is a soft light, not a dark dot
+        _put(img, x, y, _mix(img.getpixel((x, y)), GLOW, glow))
 
 
-def fireflies(img, step: int, frames: int, spots) -> None:
-    """Fireflies drifting in little loops around their spots, each one on its own beat: lit for half of the loop."""
-    for i, (bx, by) in enumerate(spots):
-        turn = (step / frames + i * 0.37) * 2 * math.pi
-        x = bx + round(1.4 * math.cos(turn) * (1 if i % 2 else -1))
-        y = by + round(1.2 * math.sin(turn))
-        firefly(img, x, y, max(0.0, math.sin(turn * (2 if i % 3 == 0 else 1) + i)))
+# the routes of the fireflies over the whole panel, each closed so the loop has no jump:
+# (start, rows it centers on, rows it swings, times it goes up and down, way round, in front of the sleeper)
+ROUTES = ((0.00, 9, 8, 2, 1, False), (0.30, 18, 12, 1, -1, True), (0.55, 13, 12, 1, 1, False),
+          (0.78, 22, 8, 2, -1, True), (0.15, 7, 6, 3, -1, False))
 
 
-def sky(img, step: int, moon: tuple[int, int] | None = (26, 5), stars: bool = True) -> None:
-    """The stars, each twinkling in its turn, the moon and, once per 16 frames, a shooting star."""
+def _route(i: int, u: float) -> tuple[float, float]:
+    start, middle, swing, waves, way, _ = ROUTES[i]
+    turn = 2 * math.pi * (u * way + start)
+    return 15.5 + 15.5 * math.sin(turn), middle + swing * math.sin(2 * math.pi * (u * waves + start * 1.7))
+
+
+def fireflies(img, frame: int, front: bool, count: int = 5, over=None) -> None:
+    """Fireflies crossing the panel from side to side, up and down, over the night's FRAMES. Their light breathes as
+    they fly and leaves a short trail. front: the ones in front of the sleeper, or the ones that go behind it.
+    over: where they may be drawn besides unlit LEDs, a box (x0, y0, x1, y1); by default anywhere."""
+    for i, route in enumerate(ROUTES[:count]):
+        if route[5] != front:
+            continue
+        for back in (2, 1, 0):  # the trail first, so the firefly ends on top
+            u = ((frame - back) % FRAMES) / FRAMES
+            x, y = (round(v) for v in _route(i, u))
+            if not (0 <= x < img.width and 0 <= y < img.height):
+                continue
+            if not _free(img, x, y, over):
+                continue  # behind the clock's digits
+            glow = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(2 * math.pi * (u * (3 + i % 2) + i * 0.29)))
+            if back == 0:
+                firefly(img, x, y, glow, over)
+            elif img.getpixel((x, y)) == (0, 0, 0):
+                _put(img, x, y, _mix((0, 0, 0), HALO, glow * (0.5 if back == 1 else 0.22)))
+
+
+def sky(img, step: float, moon: tuple[int, int] | None = (26, 5), stars: bool = True,
+        look=None) -> None:
+    """The stars, each twinkling in its turn, the moon (look: its phase) and a shooting star (step: 0 to STEPS over the
+    night)."""
+    slow = int(step) // 2
     for i, (x, y) in enumerate(STARS if stars else ()):
-        bright = 0.9 if (i * 3 + step // 2) % 8 == 0 else 0.45 if (i * 3 + step // 2) % 8 in (1, 7) else 0.22
+        bright = 0.9 if (i * 3 + slow) % 8 == 0 else 0.45 if (i * 3 + slow) % 8 in (1, 7) else 0.22
         _put(img, x, y, _mix((0, 0, 0), (205, 215, 255), bright))
     if moon:
-        cx, cy = moon
-        for y in range(cy - 4, cy + 5):
-            for x in range(cx - 4, cx + 5):
-                if (x - cx) ** 2 + (y - cy) ** 2 <= 12 and (x - cx + 2) ** 2 + (y - cy + 1) ** 2 > 8:
-                    _put(img, x, y, (240, 232, 170))
-    t = step % 16 - 11
-    if 0 <= t < 4:
+        moons.draw(img, *moon, 3.5, look)
+    t = step % STEPS - STEPS + 5
+    if 0 <= t < 5:
         for k in range(5):
-            _put(img, 3 + t * 5 - k, 1 + t * 2 - round(k * 0.4), _mix((0, 0, 0), (235, 240, 255), (1 - k / 5) ** 1.5))
+            x, y = round(3 + t * 5) - k, round(1 + t * 2 - k * 0.4)
+            _put(img, x, y, _mix((0, 0, 0), (235, 240, 255), (1 - k / 5) ** 1.5))
 
 
-def visitor(img, step: int, nose: tuple[int, int]) -> None:
-    """The curious firefly: down to the nose by frame 5, there until frame 10, then up and away."""
-    nx, ny = nose
-    t = step % 16
-    path = {1: (9, -12), 2: (7, -9), 3: (5, -7), 4: (2, -4), 11: (-2, -4), 12: (-5, -7), 13: (-8, -9), 14: (-10, -13)}
-    if t in path:
-        dx, dy = path[t]
-        firefly(img, nx + dx, ny + dy, 0.95 if t % 2 else 0.6)
-    elif 5 <= t <= 10:
-        glow = (0.7, 1.0, 0.8, 0.5, 0.9, 1.0)[t - 5]
+LANDS, LEAVES = 27, 43  # the frames in which the curious firefly sits on the nose
+TWITCH = (35, 36, 39)  # an ear shakes, which does not impress it...
+SHAKE = {43: -1, 44: 1, 45: -1, 46: 1}  # ...so the whole head does, and off it goes: how far, in each frame
+
+
+def nudge(img, before, dx: int, bottom: int) -> None:
+    """Moves what was drawn since before, down to that row, to the side: a shake of the head."""
+    drawn = img.copy()
+    for y in range(min(bottom, img.height)):
+        for x in range(img.width):
+            img.putpixel((x, y), before.getpixel((x, y)))
+        for x in range(img.width):
+            if 0 <= x + dx < img.width and drawn.getpixel((x, y)) != before.getpixel((x, y)):
+                img.putpixel((x + dx, y), drawn.getpixel((x, y)))
+
+
+def visitor(img, frame: int, nose: tuple[int, int], over=None) -> None:
+    """The curious firefly: in from the right, a turn over the whole panel, down to the nose, then away to the left."""
+    nx, ny = nose[0], nose[1] - 1
+    if LANDS <= frame <= LEAVES:
+        glow = 0.75 + 0.25 * math.sin((frame - LANDS) * 1.05)
         for dx in range(-3, 4):
             for dy in range(-3, 3):
                 away = math.hypot(dx, dy)
                 if 0 < away <= 3.2:
-                    _light(img, nx + dx, ny - 1 + dy, (90, 120, 20), glow * (1 - away / 3.6))
-        _put(img, nx, ny - 1, _mix((0, 0, 0), (235, 255, 130), glow))
+                    _light(img, nx + dx, ny + dy, (90, 120, 20), glow * (1 - away / 3.6), over)
+        _put(img, nx, ny, _mix((0, 0, 0), (235, 255, 130), glow))
+        return
+    arriving = frame < LANDS
+    points = ((34, 12), (27, 3), (16, 7), (5, 4), (3, 14), (nx + 1, ny - 4), (nx, ny)) if arriving else \
+        ((nx, ny), (nx + 6, ny - 6), (25, 12), (20, 3), (9, 5), (-4, 12))
+    for back in (2, 1, 0):
+        at = frame - back
+        if at < 0 or (not arriving and at <= LEAVES):
+            continue
+        t = at / LANDS if arriving else 1 - (1 - (at - LEAVES) / (FRAMES - LEAVES)) ** 1.4  # startled
+        x, y = (round(v) for v in _spline(points, t))
+        if not (0 <= x < img.width and 0 <= y < img.height):
+            continue
+        if not _free(img, x, y, over):
+            continue
+        if back == 0:
+            firefly(img, x, y, 0.95, over)
+        elif img.getpixel((x, y)) == (0, 0, 0):
+            _put(img, x, y, _mix((0, 0, 0), HALO, 0.6 if back == 1 else 0.28))
+
+
+def _spline(points, t: float) -> tuple[float, float]:
+    """A smooth curve through the points (Catmull-Rom), t 0 to 1."""
+    at = min(max(t, 0.0), 0.9999) * (len(points) - 1)
+    i, f = int(at), at - int(at)
+    p = [points[min(max(k, 0), len(points) - 1)] for k in (i - 1, i, i + 1, i + 2)]
+    return tuple(0.5 * (2 * p[1][a] + (p[2][a] - p[0][a]) * f
+                        + (2 * p[0][a] - 5 * p[1][a] + 4 * p[2][a] - p[3][a]) * f * f
+                        + (3 * p[1][a] - p[0][a] - 3 * p[2][a] + p[3][a]) * f ** 3) for a in (0, 1))
 
 
 ZED = (["11", "01", "10", "11"], ["111", "001", "010", "100", "111"])
 
 
-def zeds(img, step: int, x: int, y: int) -> None:
+def zz(img, frame: int, small: tuple[int, int], big: tuple[int, int] | None) -> None:
+    """The two letters z of the small characters, side by side and taking turns: each is drawn whole, big enough to
+    read as a z. They float up and down by a pixel, and no drop of rain shows through them."""
+    for i, (spot, rows) in enumerate(((small, ["1111", "0010", "0100", "1111"]),
+                                      (big, ["11111", "00010", "00100", "01000", "11111"]))):
+        if spot is None:
+            continue
+        wave = 0.5 + 0.5 * math.sin(2 * math.pi * (frame / (FRAMES / 3) - i * 0.3))
+        color = _mix((0, 0, 0), (170, 190, 255), 0.35 + 0.65 * wave)
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                _put(img, spot[0] + rx, spot[1] + ry - round(wave), color if bit == "1" else (0, 0, 0))
+
+
+def zeds(img, step: float, x: int, y: int) -> None:
     """Two letters z going up from the sleeper, small and then big, fading out on top."""
     for i in (0, 1):
         t = ((step + i * 8) % 16) / 16
@@ -104,8 +193,10 @@ def zeds(img, step: int, x: int, y: int) -> None:
                     _put(img, zx + rx, zy + ry, color)
 
 
-def curled(img: Image.Image, kind: str, pal: dict, breath: int, step: int, rosy: bool = True) -> None:
-    """The fox or the wolf asleep in a ball (pal: the fox's bigpet coat; the wolf has its own colors)."""
+def curled(img: Image.Image, kind: str, pal: dict, breath: int, twitch: bool = False, rosy: bool = True,
+           dx: int = 0) -> None:
+    """The fox or the wolf asleep in a ball (pal: the fox's bigpet coat; the wolf has its own colors). twitch: an ear
+    shakes. dx: the head, to the side."""
     from . import standfox, standwolf
     wolf = kind == "wolf"
     colors = standwolf.COLORS if wolf else standfox.palette(pal)
@@ -132,7 +223,6 @@ def curled(img: Image.Image, kind: str, pal: dict, breath: int, step: int, rosy:
         _put(img, x, bottom, _mix(tip, (90, 90, 110), 0.3) if t > 0.68 else shade)
         if t < 0.66:
             _put(img, x, top - 1, deep if wolf else shade)
-    twitch = step % 16 == 11  # an ear shakes as the firefly leaves
     head: dict = {}
     if wolf:
         standwolf._rows(head, standwolf.HEAD, CURLED_HEAD)
@@ -144,4 +234,4 @@ def curled(img: Image.Image, kind: str, pal: dict, breath: int, step: int, rosy:
     for (x, y), ch in head.items():
         if twitch and x >= 12 and y <= 2 + CURLED_HEAD:
             x += 1
-        _put(img, x, y, colors[ch])
+        _put(img, x + dx, y, colors[ch])

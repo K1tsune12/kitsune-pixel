@@ -6,7 +6,7 @@ import time
 import pytest
 from PIL import Image
 
-from app import live, samples, scheduler, weather
+from app import live, night, samples, scheduler, weather
 from app.api import Api
 from app.library import Library
 from tests.test_modes import ModeDevice
@@ -382,7 +382,7 @@ def test_pet_moods_sources_and_generated_pets_all_draw():
     for mood in pet.MOODS:
         state = pet.resolve({"source": "mood", "mood": mood}, when, None, None)
         frames, durations = pet.frames({"source": "mood", "mood": mood}, state)
-        assert len(frames) == len(durations) == pet.FRAMES and frames[0].size == (32, 32)
+        assert len(frames) == len(durations) and len(frames) in (pet.FRAMES, night.FRAMES) and frames[0].size == (32, 32)
     assert pet.resolve({"source": "time", "period": "night"}, when, None, None)["mood"] == "sleep"
     assert pet.resolve({"source": "auto"}, dt.datetime(2026, 12, 9, 3, 0), None, None)["mood"] == "sleep"
     assert pet.resolve({"source": "auto"}, when, None, None)["mood"] == "play"
@@ -445,7 +445,7 @@ def test_pet_routine_picks_the_mood_by_weekday_and_hour():
         for mood in pet.MOODS:
             state = pet.resolve({"source": "mood", "mood": mood}, wednesday, {"kind": "rain", "temp": 5}, None)
             frames, durations = pet.frames({"look": look, "character": "g42"}, state)
-            assert len(frames) == pet.FRAMES and frames[0].getbbox()
+            assert len(frames) in (pet.FRAMES, night.FRAMES) and frames[0].getbbox()
 
 
 def test_generated_pets_are_real_animals():
@@ -470,7 +470,7 @@ def test_the_fox_stands_and_the_others_sit():
             state = pet.resolve({"source": "mood", "mood": mood}, now, {**pet.FAKE_WEATHER[weather_kind], "isDay": True},
                                 "fire" if mood == "gaming" else None)
             frames, _ = pet.frames({"character": "fox", "look": "body"}, state)
-            assert len(frames) == pet.FRAMES and frames[0].getbbox()
+            assert len(frames) in (pet.FRAMES, night.FRAMES) and frames[0].getbbox()
     # the eyes are mirrored in every mood
     from app import standfox
     for mode in ("open", "blink", "happy", "sleep", "half", "angry", "sad", "heart", "wide"):
@@ -488,7 +488,7 @@ def test_the_fox_face_takes_every_mood_and_weather():
                                 "fire" if mood == "gaming" else None)
             for name in ("fox", "arctic", "violet"):
                 frames, _ = pet.frames({"character": name, "look": "face"}, state)
-                assert len(frames) == pet.FRAMES and frames[0].getbbox()
+                assert len(frames) in (pet.FRAMES, night.FRAMES) and frames[0].getbbox()
 
 
 def test_models_gallery_builds_every_model():

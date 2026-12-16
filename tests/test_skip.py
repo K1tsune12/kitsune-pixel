@@ -173,3 +173,36 @@ def test_the_fox_lies_down_to_sleep():
     frame = pet.frames(options, pet.resolve(options, NIGHT, None, None))[0][0]
     assert frame.getpixel((24, 27)) != (0, 0, 0)  # its body reaches the ground on the right, where it had only legs
     assert frame.getpixel(night.CURLED_NOSE)[0] < 120  # the dark nose, on the paws
+
+
+def test_the_fireflies_cross_the_whole_panel_without_a_jump():
+    from PIL import Image
+    for i in range(len(night.ROUTES)):
+        spots = [night._route(i, k / night.FRAMES) for k in range(night.FRAMES + 1)]
+        xs = [x for x, _ in spots]
+        assert min(xs) < 2 and max(xs) > 29
+        for (ax, ay), (bx, by) in zip(spots, spots[1:]):  # the last one closes the loop
+            assert abs(ax - bx) < 3 and abs(ay - by) < 4
+    noses = []
+    for frame in range(night.FRAMES):
+        img = Image.new("RGB", (32, 32))
+        night.visitor(img, frame, night.CURLED_NOSE)
+        noses.append(img.getpixel((night.CURLED_NOSE[0], night.CURLED_NOSE[1] - 1))[1] > 100)
+    assert sum(noses) >= night.LEAVES - night.LANDS + 1
+
+
+@pytest.mark.parametrize("scene", live.CLOCK_SCENES)
+def test_the_clocks_sleeper_says_z_and_the_digits_stay_clean(scene):
+    frames, durations = live.fox_clock_frames(NIGHT, scene=scene)
+    assert len(frames) == night.FRAMES and set(durations) == {night.FRAME_MS}
+    rows = []
+    img = live._canvas()
+    night.zz(img, 0, (2, 2), None)
+    for y in range(6):
+        rows.append("".join("#" if img.getpixel((x, y)) != (0, 0, 0) else "." for x in range(2, 6)))
+    assert ["####", "..#.", ".#..", "####"] == [r for r in rows if "#" in r]
+    digits = live._canvas()
+    live._time_digits(digits, "2330", 2 if scene == "peek" else 17, (255, 122, 26), False, None)
+    lit = [(x, y) for x in range(32) for y in range(32) if digits.getpixel((x, y)) != (0, 0, 0)]
+    for frame in frames:  # no firefly in front of the time
+        assert all(frame.getpixel(spot) == digits.getpixel(spot) for spot in lit)
