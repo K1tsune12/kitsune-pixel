@@ -565,3 +565,12 @@ def test_the_clock_comes_up_on_a_new_minute_and_is_sent_once(setup):
             came.append(clock.today.second)
         clock.advance(1)
     assert came == [0]
+
+
+def test_the_clouds_drift():
+    for rows in live.CLOUDS.values():
+        assert len({len(row) for row in rows}) == 1
+    for kind in ("cloudy", "partly", "rain", "storm", "snow"):
+        for is_day in (True, False):
+            frames, _ = live.fox_weather_frames({"kind": kind, "temp": 14, "isDay": is_day}, {"layout": "fox"})
+            assert len({frame.crop((16, 0, 32, 18)).tobytes() for frame in frames}) > 1

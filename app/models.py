@@ -13,7 +13,7 @@ import random
 
 from PIL import Image
 
-from . import couple, samples
+from . import couple, live, samples
 
 S = 32
 
@@ -136,10 +136,11 @@ def rain():
     for t in range(16):
         img = _canvas()
         _gradient(img, (30, 40, 70), (60, 70, 100))
-        for x in range(S):  # the cloud
-            top = 3 + round(1.5 * math.sin(x / 4)) + (1 if x % 7 == 0 else 0)
-            for y in range(0, top + 4):
-                _put(img, x, y, (120, 125, 145) if y > top else (150, 155, 175))
+        sway = 1 if 4 <= t < 12 else 0
+        for x in (-8, 3, 14, 25):  # clouds from side to side, a farther row behind the near one
+            live.cloud(img, "small", x - sway, 0, live.CLOUD_TONES["wet night"], 0.8)
+        for x, y in ((-5, 2), (19, 1)):
+            live.cloud(img, "big", x + sway, y, live.CLOUD_TONES["rain"])
         for x0, y0 in drops:
             y = (y0 + t * 2) % 32 + 6  # one full track per loop; rows past the ground are not drawn
             x = (x0 - (y - 6) // 6) % S
@@ -313,11 +314,9 @@ def rainbow():
                     if (x + t) % 12 == 0:
                         c = _mix(c, (255, 255, 255), 0.6)  # a shine running along it
                     _put(img, x, y, c)
-        for cx in (5, 26):  # clouds at its feet
-            for y in range(24, 31):
-                for x in range(cx - 5, cx + 6):
-                    if ((x - cx) / 5) ** 2 + ((y - 28) / 3) ** 2 <= 1:
-                        _put(img, x, y, (255, 255, 255))
+        sway = 1 if 3 <= t < 9 else 0
+        for x in (-1 + sway, 21 - sway):  # clouds at its feet
+            live.cloud(img, "small", x, 25, live.CLOUD_TONES["day"])
         sx, sy = ((8, 6), (24, 4), (16, 2))[t // 4]
         for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
             _put(img, sx + dx, sy + dy, (255, 255, 230))

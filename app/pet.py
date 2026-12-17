@@ -296,14 +296,10 @@ def _between(img, hx, hy, mood, step, game, hat=True, music=False) -> None:
         if step % 8 < 6:
             _glyph(img, ANGER, cx, top + 1, (255, 70, 60))
     elif mood == "sad":
-        gray = (130, 135, 155)
-        for x in range(cx - 2, cx + 6):
-            _put(img, x, top + 1, gray)
-        for x in range(cx - 1, cx + 5):
-            _put(img, x, top, gray)
+        live.cloud(img, "far", cx - 2, top, live.CLOUD_TONES["rain"])  # its own little cloud
         for i, x in enumerate((cx - 1, cx + 2, cx + 4)):
             if (step + i * 3) % 6 < 3:
-                _put(img, x, top + 2 + (step + i * 3) % 6, (110, 170, 255))
+                _put(img, x, top + 3 + (step + i * 3) % 6, (110, 170, 255))
     elif music and mood not in MUSIC_SKIPS and not (mood == "happy" and step % 8 in (2, 3)):
         t = step % 16
         _glyph(img, NOTE, cx, top + 1 - t // 8, _fade(MUSIC_NOTES[(step // 16) % 2], _pulse(step)))
@@ -570,21 +566,19 @@ def _st_sunglasses(img, hy, step: int | None = None) -> None:
 def _curled_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
     """The weather over the fox lying down, on the right: its letters z go up beside it."""
     sway = 1 if step % 8 in (2, 3, 4, 5) else 0
-    light = (205, 210, 225) if is_day else (130, 135, 155)
+    tones = live.cloud_tones(kind, is_day)
     if kind == "partly":
         if is_day:
             live._sun_disk(img, 27, 4, step // 2, 2)
         else:
-            moon.draw(img, 26, 5, 3.5, look)
-        live._puff(img, 23 + sway, 7, light, live._dim(light, 0.6), wide=False)
+            moon.draw(img, 26, 4, 3.5, look)
+        live.cloud(img, "small", 20 + sway, 6, tones)
     elif kind == "cloudy":
-        live._puff(img, 25 - sway, 7, live._dim(light, 0.6), live._dim(light, 0.4), wide=False)
-        live._puff(img, 23 + sway, 2, light, live._dim(light, 0.6), wide=False)
+        live.cloud(img, "far", 25 - sway, 9, tones, 0.5)
+        live.cloud(img, "small", 20 + sway, 1, tones)
     elif kind == "fog":
-        for row, y in enumerate((1, 4, 7, 10)):
-            for x in range(21, 32):
-                if (x + step // 2 + row * 3) % 8 < 6:  # 16 steps move it by a whole period
-                    _put(img, x, y, live._dim((150, 155, 170), 0.9 - row * 0.15))
+        live.cloud(img, "small", 20 + sway, 0, tones, 0.8)
+        live.fog_bands(img, (8, 10, 12), 20, 32, step // 2, is_day)
 
 
 def _st_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
@@ -595,9 +589,11 @@ def _st_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
             live._sun_disk(img, 23, 2, step // 2, 2)
         else:
             live._moon_disk(img, 23, 2, look)
-    if kind in ("partly", "cloudy"):
-        light = (205, 210, 225) if is_day else (130, 135, 155)
-        live._puff(img, 16 + sway, 5 if kind == "partly" else 3, light, live._dim(light, 0.6), wide=False)
+    if kind in ("partly", "cloudy", "fog"):
+        tones = live.cloud_tones(kind, is_day)
+        live.cloud(img, "mini", 16 + sway, 4 if kind == "partly" else 2, tones)
+        if kind == "fog":
+            live.fog_bands(img, (8, 10), 17, 24, step // 2, is_day)
 
 
 def _st_beanie(img, hy, color=(230, 60, 80), dx: int = 0) -> None:
@@ -931,7 +927,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         cloudy = curl and kind in ("partly", "cloudy", "fog")
         if cloudy and o["background"] == "none":
             _curled_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
-        elif stand and not (curl and clear) and o["background"] == "none" and kind in ("clear", "partly", "cloudy"):
+        elif stand and not (curl and clear) and o["background"] == "none" and \
+                kind in ("clear", "partly", "cloudy", "fog") and not (mood == "sad" and kind != "clear"):
             _st_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
         breath = 1 if step in BREATH else 0
         sway = (1 if step % 4 < 2 else 0) if mood == "play" or (music and mood == "gaming") \

@@ -107,14 +107,68 @@ def _disk(img, cx, cy, r, color, clip_x=16):
                 _put(img, x, y, color)
 
 
-def _cloud(img, ox=0, oy=0, color=(225, 230, 240), shade=(150, 160, 180)):
-    for cx, cy, r in ((21, 8, 3), (25, 6, 4), (28.5, 8.5, 3)):
-        _disk(img, cx + ox, cy + oy, r, color)
-    for x in range(19, 31):
-        for y in range(9, 12):
-            _put(img, x + ox, y + oy, color)
-    for x in range(19, 31):
-        _put(img, x + ox, 12 + oy, shade)
+# clouds drawn by hand: 3 is where the light falls, 2 the cloud, 1 its shade, 0 the flat bottom
+CLOUDS = {
+    "big": [".....3333......",
+            "....333333.....",
+            "....3333332.33.",
+            ".33.33333323333",
+            "333323333223332",
+            "333222222222222",
+            "322222222222221",
+            "222222222221111",
+            ".1111111111111.",
+            "..00000000000.."],
+    "small": ["...333.....",
+              "..33333.33.",
+              ".3333323333",
+              "33332223332",
+              "22222222211",
+              ".111111111."],
+    "mini": ["..333...",
+             ".3333.33",
+             "33332333",
+             "22222221",
+             ".11111.."],
+    "far": ["..222..",
+            "2222221",
+            ".11111."],
+}
+CLOUD_TONES = {  # from the bottom to the light
+    "day": ((112, 128, 168), (160, 176, 208), (212, 222, 240), (255, 255, 255)),
+    "rain": ((78, 90, 124), (112, 124, 156), (156, 166, 192), (204, 212, 232)),
+    "storm": ((48, 46, 74), (74, 72, 102), (104, 102, 134), (146, 144, 178)),
+    "flash": ((120, 112, 130), (170, 162, 170), (222, 216, 200), (255, 250, 220)),  # lit by its own lightning
+    "night": ((46, 52, 84), (72, 80, 116), (106, 116, 154), (164, 176, 216)),
+    "wet night": ((38, 44, 72), (58, 66, 98), (86, 96, 130), (130, 142, 178)),
+}
+
+
+def cloud_tones(kind: str | None, is_day: bool, flash: bool = False):
+    if kind == "storm":
+        return CLOUD_TONES["flash" if flash else "storm"]
+    if kind in ("rain", "snow"):
+        return CLOUD_TONES["rain" if is_day else "wet night"]
+    return CLOUD_TONES["day" if is_day else "night"]
+
+
+def cloud(img, shape: str, x: int, y: int, tones, dim: float = 1.0) -> None:
+    """One of the CLOUDS with its top left corner there; dim: one farther away is darker, and bluer."""
+    far = (0.8 + 0.2 * dim, 0.9 + 0.1 * dim, 1.0)
+    for dy, row in enumerate(CLOUDS[shape]):
+        for dx, tone in enumerate(row):
+            if tone != ".":
+                _put(img, x + dx, y + dy, tuple(round(c * dim * f) for c, f in zip(tones[int(tone)], far)))
+
+
+def fog_bands(img, rows, x0: int, x1: int, step: int, is_day: bool = True) -> None:
+    """Banks of fog sliding past each other, thinner toward the ground (8 steps bring them back where they began)."""
+    for i, y in enumerate(rows):
+        color = _dim((176, 186, 208) if is_day else (110, 120, 152), 1.0 - 0.17 * i)
+        for x in range(x0, x1):
+            at = (x + (step if i % 2 else -step) + i * 3) % 8
+            if at < 6:
+                _put(img, x, y, color if 0 < at < 5 else _dim(color, 0.55))
 
 
 def _sun(img, cx, cy, r, step):
@@ -136,6 +190,8 @@ def _moon(img, step, look=None):
 
 
 def _icon(img, kind: str, is_day: bool, step: int, look=None) -> None:
+    sway = 1 if step in (2, 3, 4, 5) else 0  # the near cloud drifts one way and the far ones the other
+    tones = cloud_tones(kind, is_day, flash=step == 4)
     if kind == "clear":
         _sun(img, 24, 7, 4, step) if is_day else _moon(img, step, look)
     elif kind == "partly":
@@ -143,27 +199,27 @@ def _icon(img, kind: str, is_day: bool, step: int, look=None) -> None:
             _sun(img, 27, 4, 3, step)
         else:
             _moon_disk(img, 27, 3, look)
-        _cloud(img, -1, 3 + (step % 2))
+        cloud(img, "big", 16 + sway, 6, tones)
     elif kind == "cloudy":
-        _cloud(img, 0, 1 + (step % 2))
+        cloud(img, "small", 21 - sway, 1, tones, 0.5)
+        cloud(img, "big", 16 + sway, 5, tones)
     elif kind == "fog":
-        for row, y in enumerate((4, 7, 10, 13)):
-            shift = (step + row) % 4
-            for x in range(17 + shift, 29 + shift):
-                if x < 32:
-                    _put(img, x, y, (170, 175, 190))
+        cloud(img, "small", 18 + sway, 1, tones, 0.75)
+        fog_bands(img, (9, 11, 13, 15), 16, 32, step, is_day)
     elif kind in ("rain", "snow", "storm"):
-        dark = kind == "storm"
-        _cloud(img, 0, 0, (120, 125, 140) if dark else (215, 220, 235), (80, 85, 100) if dark else (140, 150, 170))
         if kind == "storm" and step in (4, 5):
-            for x, y in ((25, 13), (24, 14), (25, 14), (26, 14), (25, 15), (24, 15)):
-                _put(img, x, y, (255, 235, 80))
-        drop = (90, 160, 255) if kind != "snow" else White
-        for i, x in enumerate((20, 23, 26, 29)):
-            y = 13 + (step + i * 2) % 3
-            _put(img, x, y, drop)
-            if kind == "rain":
-                _put(img, x, y + 1, _dim(drop, 0.6))
+            _bolt(img, 23, 9)
+        cloud(img, "big", 16 + sway, 0, tones)
+        for i, x in enumerate((18, 21, 24, 27, 30)):
+            if kind == "snow":
+                _put(img, x - (step + i) % 4 // 2, 11 + (step + i * 3) % 8 // 2 * 2 - i % 2, (235, 240, 255))
+                continue
+            if kind == "storm" and step in (4, 5) and x in (21, 24):
+                continue  # the lightning is there
+            y = 11 + (step * 2 + i * 3) % 8
+            for dy, strength in ((0, 0.45), (1, 1.0)):
+                if y + dy < 18:
+                    _put(img, x - dy * (kind == "storm"), y + dy, _dim((90, 165, 255), strength))
 
 
 # ---------- the characters' screens ----------
@@ -300,25 +356,21 @@ def _sky_window(img, x0, y0, size, hour, kind, step, sunrise, sunset, look=None)
         else:
             _moon_disk(img, px, py, look)
     if kind in ("partly", "cloudy", "rain", "storm", "snow", "fog"):
-        light = (200, 205, 220) if day else (130, 135, 155)
-        if kind == "storm":
-            light = (125, 125, 145)
-        drift = step % 4
-        _puff(img, x0 + 1 + drift, y0 + 3, light, _dim(light, 0.6), wide=False)
-        if kind != "partly":
-            _puff(img, x0 + size - 9 - drift // 2, y0 + 7, _dim(light, 0.85), _dim(light, 0.5), wide=False)
+        tones = cloud_tones(kind, day, flash=step == 4)
+        sway = 1 if step % 8 in (2, 3, 4, 5) else 0
+        if kind == "partly":
+            cloud(img, "mini", x0 + 1 + sway, y0 + 5, tones)
+        else:
+            cloud(img, "mini", x0 + 7 - sway, y0, tones, 0.5)
+            cloud(img, "small", x0 + 2 + sway, y0 + 3, tones)
     if kind in ("rain", "storm"):
-        _rain(img, step, kind == "storm", x0, x0 + size, y0 + 7, y0 + size)
+        _rain(img, step, kind == "storm", x0, x0 + size, y0 + 9, y0 + size)
         if kind == "storm" and step in (4, 5):
-            _bolt(img, x0 + size // 2, y0 + 7)
+            _bolt(img, x0 + size // 2, y0 + 9)
     elif kind == "snow":
-        _snow(img, step, x0, x0 + size, y0 + 5, y0 + size)
+        _snow(img, step, x0, x0 + size, y0 + 9, y0 + size)
     elif kind == "fog":
-        for row in range(3):
-            y = y0 + 6 + row * 3
-            for x in range(x0 + (step + row) % 3, x0 + size):
-                if (x + row) % 5:
-                    _put(img, x, y, (120, 125, 140))
+        fog_bands(img, (y0 + 10, y0 + 12, y0 + 14), x0, x0 + size, step, day)
 
 
 def _small_temp(img, label: str, x: int, y: int, color) -> None:
@@ -406,7 +458,7 @@ def _mini_weather(img, kind: str | None, is_day: bool, step: int, look=None, asl
     if kind == "fog":
         for row, y in enumerate((2, 5, 8)):
             for x in range(21 if asleep and y < 6 else 16, 32):
-                if (x + step + row * 2) % 6 < 4:
+                if (x + step + row * 2) % 8 < 6:  # the loop has 8 steps: no jump at its end
                     _put(img, x, y, (150, 155, 170))
         return
     if kind == "storm":
@@ -654,15 +706,14 @@ def _weather_scene(img, data: dict, character: str, flags: dict, step: int, masc
         else:
             _moon_disk(img, 26, 5, look)
     if kind in ("partly", "cloudy", "rain", "storm", "snow", "fog"):
-        light = (205, 210, 225) if is_day else (100, 105, 125)
-        if kind in ("rain", "storm"):
-            light = (120, 125, 145)
+        tones = cloud_tones(kind, is_day, flash=step == 4)
         sway = round(math.sin(step * math.pi * 2 / 12) * 1.5)  # a gentle back and forth that loops cleanly
         if kind == "partly":
-            _puff(img, 17 + sway, 6, light, _dim(light, 0.6))  # in front of the sun
+            cloud(img, "small", 17 + sway, 5, tones, 0.9)  # in front of the sun
         else:
-            _puff(img, 3 - sway, 10, _dim(light, 0.8), _dim(light, 0.5))
-            _puff(img, 18 + sway, 6, light, _dim(light, 0.6))
+            cloud(img, "far", 1 - sway, 9, tones, 0.6)
+            cloud(img, "far", 25 - sway, 12, tones, 0.5)
+            cloud(img, "small", 17 + sway, 3, tones, 0.9)
     if kind == "storm" and step in (4, 5):
         _bolt(img, 23, 9)
     ground = (190, 200, 225) if kind == "snow" else (26, 110, 46)
