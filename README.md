@@ -51,7 +51,8 @@ in silence (to know, the app then measures the sound all the time the playlist r
 
 ### What plays on Spotify
 
-The Spotify page shows the song playing now on the display, read from the system's media controls, on Windows and Linux (no account, no login):
+The Spotify page shows the song playing now on the display, read from the system's media controls, on Windows and Linux (no account, no login), or from the
+[Deckify](https://github.com/adv-inn/Deckify) plugin on a Steam Deck:
 the title, the artist and the album scroll at the bottom over a green bar of how far into the song it is. Three
 scenes: the cover and the fox in headphones side by side over an equalizer in the cover's color, the cover on the
 whole panel, or the fox beside a spinning record. Paused, a pause sign shows; with Spotify closed or playing nothing,
@@ -352,6 +353,7 @@ behavior Kitsune Pixel relies on was checked on a real 32x32 display:
 | `app/dance.py` | The sound screen: animals with gamer headsets dancing to the music |
 | `app/nowplaying.py` | What plays now on Spotify, from the system's media controls |
 | `app/mpris.py` | The same on Linux: MPRIS on the session bus, and the cover |
+| `app/deckify.py` | The same from the Deckify plugin, which plays Spotify without its app |
 | `app/moon.py` | The phase of the moon for a date, and its drawing |
 | `app/night.py` | The night around a sleeping character: moon, stars, fireflies and the curled-up fox |
 | `app/spotify.py` | The Spotify screen: the song, its cover and the fox listening along |

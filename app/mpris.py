@@ -1,7 +1,7 @@
 """
 What Spotify is playing on Linux, read from MPRIS: the media controls every desktop player puts on the session bus
 (the same ones the keyboard's media keys use). No account, key or sign-in is involved. The answer has the same shape as
-the one nowplaying.py gets from Windows.
+the one nowplaying.py gets from Windows. Without Spotify's app playing, the Deckify plugin is asked (deckify.py).
 
 The cover comes as an address, usually on Spotify's own image servers: it is downloaded from there once per song, with
 nothing in the request about the user.
@@ -21,6 +21,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from . import deckify
+
 log = logging.getLogger(__name__)
 
 PREFIX = "org.mpris.MediaPlayer2."
@@ -29,6 +31,7 @@ PLAYER = "org.mpris.MediaPlayer2.Player"
 APPS = ("spotify",)  # the players that count, by the name they take on the bus
 CALL_TIMEOUT = 2.0
 COVER_TIMEOUT = 6.0
+APP_FIRST = 15.0  # after Spotify's app played, only it is heard for this long: Deckify is some seconds behind it
 COVER_WAIT = 2.0  # a look waits this long for a cover on its way; the next look finds it ready
 COVER_BYTES = 4 * 1024 * 1024
 COVER_SIDE = 4096
@@ -160,11 +163,13 @@ class Covers:
 # ---------- the bus ----------
 
 class Reader:
-    """Looks at the players on the session bus. One connection is kept, and made again when it drops; without a bus or
-    a player, nothing plays."""
+    """Looks at the players on the session bus, then at Deckify. One connection is kept, and made again when it drops;
+    without a bus or a player, nothing plays."""
 
-    def __init__(self, connect=None):
-        self._connect = connect or self._connect_session  # swapped in tests
+    def __init__(self, connect=None, other=None):
+        self._connect = connect or self._connect_session  # these two are swapped in tests
+        self._other = other or deckify.Deckify().look
+        self._app_played_at = float("-inf")
         self._bus = None
         self.covers = Covers()
 
@@ -177,22 +182,29 @@ class Reader:
         return await MessageBus(bus_address=address).connect()
 
     async def read(self, cover_of) -> dict | None:
-        """One look: a dict for the first Spotify with a song, or None."""
-        try:
-            if self._bus is None or not self._bus.connected:
-                self._bus = await asyncio.wait_for(self._connect(), CALL_TIMEOUT)
-                if self._bus is None:
-                    return None
-            found = await self._look()
-        except Exception as error:  # noqa: BLE001 - the bus went away or does not answer: a new connection next time
-            log.debug("mpris: %s", error)
-            self._drop()
-            return None
+        """One look: a dict for the first Spotify with a song, or None. A song playing wins over a paused one."""
+        found = await self._app()
+        if found and found[0]["playing"]:
+            self._app_played_at = time.monotonic()
+        elif not found or time.monotonic() - self._app_played_at > APP_FIRST:
+            other = self._other()
+            if other and (other[0]["playing"] or not found):
+                found = other
         if found is None:
             return None
         info, art = found
         info["cover"] = await cover_of(info, art)
         return info
+
+    async def _app(self) -> tuple[dict, str] | None:
+        try:
+            if self._bus is None or not self._bus.connected:
+                self._bus = await asyncio.wait_for(self._connect(), CALL_TIMEOUT)
+            return await self._look() if self._bus is not None else None
+        except Exception as error:  # noqa: BLE001 - the bus went away or does not answer: a new connection next time
+            log.debug("mpris: %s", error)
+            self._drop()
+            return None
 
     async def _look(self) -> tuple[dict, str] | None:
         names = await self._call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames")

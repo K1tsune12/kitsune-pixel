@@ -63,7 +63,7 @@ def reader_of(*buses):
         if isinstance(bus, Exception):
             raise bus
         return bus
-    return mpris.Reader(connect)
+    return mpris.Reader(connect, other=lambda: None)
 
 
 async def no_cover(info, art):
@@ -98,7 +98,7 @@ def test_no_bus_is_nothing_playing(monkeypatch):
     monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/nowhere")
     assert mpris.session_bus() is None
-    assert look(mpris.Reader()) is None
+    assert look(mpris.Reader(other=lambda: None)) is None
 
 
 def test_the_bus_is_found_without_its_variable(monkeypatch, tmp_path):
