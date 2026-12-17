@@ -284,18 +284,6 @@ def _stars(img, step, x0=0, x1=32, y1=14) -> None:
             _put(img, sx, sy, _dim((210, 210, 255), bright))
 
 
-def _puff(img, cx, cy, color, shade, wide=True) -> None:
-    """A small drifting cloud (12x5, or 8x4 when not wide)."""
-    parts = ((0, 1, 2), (3, 0, 3), (6, 1, 2)) if wide else ((0, 1, 1.5), (2.5, 0, 2), (5, 1, 1.5))
-    for ox, oy, r in parts:
-        for y in range(int(cy + oy - r), int(cy + oy + r + 1)):
-            for x in range(int(cx + ox - r), int(cx + ox + r + 1)):
-                if (x - cx - ox) ** 2 + (y - cy - oy) ** 2 <= r * r + 0.3:
-                    _put(img, x, y, color)
-    for x in range(int(cx - 1), int(cx + (8 if wide else 6))):
-        _put(img, x, int(cy + 3), shade)
-
-
 def _rain(img, step, heavy=False, x0=0, x1=32, y0=0, y1=28) -> None:
     drop, tail = (110, 170, 255), (50, 80, 140)
     span = max(1, y1 - y0)
@@ -447,26 +435,22 @@ def _mini_weather(img, kind: str | None, is_day: bool, step: int, look=None, asl
             for i, (sx, sy) in enumerate(((18, 1), (29, 7), (19, 8))):
                 _put(img, sx, sy, _dim((210, 210, 255), 1.0 if (i + step) % 3 == 0 else 0.4))
         return
-    light = (205, 210, 225) if is_day else (130, 135, 155)
+    tones = cloud_tones(kind, is_day, flash=step == 4)
+    left = 20 if asleep else 18
     if kind == "partly":
         if is_day:
             _sun_disk(img, 27, 3, step, 2)
         else:
             _moon_disk(img, 27, 3, look)
-        _puff(img, (23 if asleep else 18) + sway, 4, light, _dim(light, 0.6), wide=False)
+        cloud(img, "mini", left + sway, 4, tones)
         return
-    if kind == "fog":
-        for row, y in enumerate((2, 5, 8)):
-            for x in range(21 if asleep and y < 6 else 16, 32):
-                if (x + step + row * 2) % 8 < 6:  # the loop has 8 steps: no jump at its end
-                    _put(img, x, y, (150, 155, 170))
-        return
-    if kind == "storm":
-        light = (125, 125, 145)
-    elif kind in ("rain", "snow"):
-        light = (175, 180, 200) if is_day else (130, 135, 155)
-    _puff(img, (23 if asleep else 19) + sway, 2, light, _dim(light, 0.6), wide=not asleep)
     if kind == "cloudy":
+        cloud(img, "mini", 24 - sway, 0, tones, 0.5)
+        cloud(img, "small", left - (0 if asleep else 1) + sway, 3, tones)
+        return
+    cloud(img, "small", left + sway, 0, tones, 0.8 if kind == "fog" else 1.0)
+    if kind == "fog":
+        fog_bands(img, (7, 9), 17, 32, step, is_day)
         return
     if kind == "snow":
         for i, x in enumerate((18, 22, 26, 30)):
