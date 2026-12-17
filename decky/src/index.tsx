@@ -367,14 +367,31 @@ function Content() {
   );
 }
 
+// the app icon's fox (app/samples.py FOX) in one color, for Decky's plugin list
+const FOX = [
+  ".O............O.",
+  ".OO..........OO.",
+  ".OPO........OPO.",
+  ".OPPO......OPPO.",
+  ".OPPOOOSSOOOPPO.",
+  ".OOOOOOSSOOOOOO.",
+  ".OOOOOOOOOOOOOO.",
+  ".OOYKOOOOOOKYOO.",
+  "WOOYKOOOOOOKYOOW",
+  "WWOOOOOOOOOOOOWW",
+  "WWWWOOOOOOOOWWWW",
+  ".WWWWWOOOOWWWWW.",
+  "..WWWWWOOWWWWW..",
+  "....WWWWWWWW....",
+  "......WKKW......",
+  ".......WW.......",
+];
+const FOX_LIGHT: Record<string, number> = { O: 1, S: 0.7, P: 0.35, W: 0.6 };  // the eyes and the nose stay empty
+
 function PixelIcon() {
-  // a 3x3 dot matrix, the display's look in the plugin list
-  const dots = [];
-  for (let y = 0; y < 3; y++)
-    for (let x = 0; x < 3; x++)
-      dots.push(<rect key={`${x}${y}`} x={1 + x * 5} y={1 + y * 5} width={4} height={4} rx={1}
-        opacity={(x + y) % 2 ? 0.55 : 1} />);
-  return <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor">{dots}</svg>;
+  const dots = FOX.flatMap((row, y) => [...row].map((ch, x) => FOX_LIGHT[ch]
+    ? <rect key={`${x} ${y}`} x={x} y={y} width={1} height={1} opacity={FOX_LIGHT[ch]} /> : null));
+  return <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" shapeRendering="crispEdges">{dots}</svg>;
 }
 
 /** Tells the core which game Steam runs, so only a game really opened counts (no guessing from processes). */

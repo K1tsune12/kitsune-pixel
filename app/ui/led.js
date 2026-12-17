@@ -2,41 +2,95 @@
 (function () {
   "use strict";
 
+  // the same fox as the app's icon: app/samples.py FOX (a test compares the two)
   const FOX = [
-    "................",
     ".O............O.",
     ".OO..........OO.",
     ".OPO........OPO.",
-    ".OPPOOOOOOOOPPO.",
+    ".OPPO......OPPO.",
+    ".OPPOOOSSOOOPPO.",
+    ".OOOOOOSSOOOOOO.",
     ".OOOOOOOOOOOOOO.",
-    "OOOOOOOOOOOOOOOO",
-    "OOOKKOOOOOOKKOOO",
-    "OOOKKOOOOOOKKOOO",
-    "WOOOOOOOOOOOOOOW",
+    ".OOYKOOOOOOKYOO.",
+    "WOOYKOOOOOOKYOOW",
     "WWOOOOOOOOOOOOWW",
-    ".WWWOOOOOOOOWWW.",
-    "..WWWWWKKWWWWW..",
-    "...WWWWWWWWWW...",
-    ".....WWWWWW.....",
-    "................",
+    "WWWWOOOOOOOOWWWW",
+    ".WWWWWOOOOWWWWW.",
+    "..WWWWWOOWWWWW..",
+    "....WWWWWWWW....",
+    "......WKKW......",
+    ".......WW.......",
   ];
-  const FOX_COLORS = { O: [255, 120, 30], P: [255, 110, 160], W: [255, 240, 225], K: [24, 12, 12] };
+  const FOX_COLORS = {
+    O: [255, 120, 30], S: [215, 85, 15], P: [255, 205, 170], W: [255, 240, 225], K: [24, 12, 12], Y: [255, 190, 40],
+  };
+  const eyes = (top, bottom) => (rows) => { rows[7] = `.${top}.`; rows[8] = `W${bottom}W`; };
+  const ear = (from) => (rows) => {  // the ear dips one pixel
+    const part = (row) => row.slice(from, from + 8);
+    for (let y = 3; y >= 0; y--) {
+      const moved = y ? part(FOX[y - 1]) : "........";
+      rows[y] = from ? rows[y].slice(0, 8) + moved : moved + rows[y].slice(8);
+    }
+  };
+  const POSES = {
+    open: () => {},
+    shut: eyes("OOOOOOOOOOOOOO", "OKKKOOOOOOKKKO"),
+    left: eyes("OKYOOOOOOOKYOO", "OKYOOOOOOOKYOO"),
+    right: eyes("OOYKOOOOOOOYKO", "OOYKOOOOOOOYKO"),
+    happy: eyes("OOKOOOOOOOOKOO", "OKOKOOOOOOKOKO"),
+    earLeft: ear(0),
+    earRight: ear(8),
+  };
+  // what the logo does on its own, in ms: mostly sits still
+  const IDLE = [
+    ["open", 2800], ["shut", 140], ["open", 1500], ["earLeft", 110], ["open", 130], ["earLeft", 110], ["open", 2400],
+    ["left", 800], ["open", 350], ["right", 800], ["open", 1900], ["shut", 120], ["open", 170], ["shut", 120],
+    ["open", 2300], ["earRight", 110], ["open", 130], ["earRight", 110], ["open", 1700], ["happy", 1000],
+  ];
+  const IDLE_TOTAL = IDLE.reduce((sum, [, ms]) => sum + ms, 0);
+
+  /** The fox's pose at a moment (ms). */
+  function foxPose(now) {
+    let rest = now % IDLE_TOTAL;
+    for (const [pose, ms] of IDLE) {
+      rest -= ms;
+      if (rest < 0) return pose;
+    }
+    return "open";
+  }
+
+  function foxRows(pose) {
+    const rows = FOX.slice();
+    (POSES[pose] || POSES.open)(rows);
+    return rows;
+  }
 
   /** The fox as RGB bytes, 16x16, optionally with closed eyes. */
   function foxRGB(blink) {
-    const rows = FOX.slice();
-    if (blink) {
-      rows[7] = "OOOOOOOOOOOOOOOO";
-      rows[8] = "OOKKKOOOOOOKKKOO";
-    }
     const out = new Uint8ClampedArray(16 * 16 * 3);
-    rows.forEach((row, y) => {
+    foxRows(blink ? "shut" : "open").forEach((row, y) => {
       for (let x = 0; x < 16; x++) {
         const c = FOX_COLORS[row[x]];
         if (c) out.set(c, (y * 16 + x) * 3);
       }
     });
     return out;
+  }
+
+  /** The fox with nothing behind it, like the icon. */
+  function drawFox(canvas, pose) {
+    const k = 4;
+    if (canvas.width !== 16 * k) canvas.width = canvas.height = 16 * k;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    foxRows(pose).forEach((row, y) => {
+      for (let x = 0; x < 16; x++) {
+        const c = FOX_COLORS[row[x]];
+        if (!c) continue;
+        ctx.fillStyle = `rgb(${c.join(",")})`;
+        ctx.fillRect(x * k, y * k, k, k);
+      }
+    });
   }
 
   /** Decodes the base64 RGB frames of a preview once and keeps them on the object. */
@@ -151,5 +205,5 @@
     }
   }
 
-  window.LED = { foxRGB, decodePreview, frameAt, drawPixels, drawLeds, toScratch };
+  window.LED = { foxRGB, foxPose, drawFox, foxPose, drawFox, decodePreview, frameAt, drawPixels, drawLeds, toScratch };
 })();

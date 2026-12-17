@@ -76,8 +76,8 @@ def _window_icon(folder) -> str | None:
         return None
     path = folder / "icon.png"
     try:
-        if not path.exists():
-            samples.fox_frame(transparent=True).resize((256, 256), 0).save(path)  # 0: nearest, hard pixel edges
+        # written on every start: a copy kept from an older version would still show that version's fox
+        samples.fox_frame(transparent=True).resize((256, 256), 0).save(path)  # 0: nearest, hard pixel edges
         return str(path)
     except OSError:
         return None

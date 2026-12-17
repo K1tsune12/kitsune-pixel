@@ -1732,12 +1732,15 @@
     requestAnimationFrame(tick);
   }
 
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
   function tickLogo(now) {
-    const blinkLogo = now % 5200 > 5000;
-    if (blinkLogo !== tickLogo._last) {
-      tickLogo._last = blinkLogo;
-      LED.drawPixels($("#logo"), blinkLogo ? foxShut : foxOpen, 16, 16);
-      LED.drawPixels($("#deviceArt"), blinkLogo ? foxShut : foxOpen, 16, 16);
+    const pose = calm.matches ? "open" : LED.foxPose(now);
+    for (const canvas of [$("#logo"), $("#deviceArt")]) {
+      const shown = canvas.matches(":hover") ? "happy" : pose;
+      if (canvas._pose === shown) continue;
+      canvas._pose = shown;
+      LED.drawFox(canvas, shown);
     }
   }
 
