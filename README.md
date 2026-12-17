@@ -37,7 +37,7 @@ A game coming to the front puts the FPS and your PC's meters on the display, and
 there. The fox sweats at low FPS, burns when the PC runs hot and can take turns with the pet.
 
 <p align="center">
-  <img src="docs/app-gamer.png" alt="The gamer page with live readings of the PC" width="100%">
+  <img src="docs/app-gamer.png" alt="The gamer page during a game, with the FPS and the PC's meters" width="100%">
 </p>
 
 ### Animals dancing to your music
@@ -59,6 +59,10 @@ whole panel, or the fox beside a spinning record. Paused, a pause sign shows; wi
 Spotify's sign takes the cover's place, "ABRA O SPOTIFY" (in the app's language) scrolls over an empty green bar and the fox naps. While a song plays, the characters of the other screens can put headphones on too. In the playlist, it can skip its
 turn while Spotify is closed (paused still shows).
 The screen is streamed a few pictures a second: the panel garbles a picture that comes before it has drawn the last.
+
+<p align="center">
+  <img src="docs/app-spotify.png" alt="The Spotify page: the cover and the fox in headphones side by side" width="100%">
+</p>
 
 ### Ready-made models
 
