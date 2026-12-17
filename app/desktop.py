@@ -714,6 +714,13 @@ def window_geometry(saved, screens) -> dict:
     return out
 
 
+def _restore_window(window) -> None:
+    """Takes a window out of the taskbar to what it was before. pywebview's restore always asks for the normal size,
+    which would undo a maximized or snapped window."""
+    handle = ctypes.c_void_p(window.native.Handle.ToInt64())
+    ctypes.windll.user32.ShowWindow(handle, 9)  # SW_RESTORE
+
+
 class WindowKeeper:
     """Hides the window to the tray when minimized or closed, as the settings say, and brings it back.
 
@@ -785,8 +792,16 @@ class WindowKeeper:
                 log.exception("could not save the window's place")
 
     def show(self) -> None:
+        """Brings the window back as it was left: maximized, snapped to a side or at its own size."""
+        minimized, maximized = self.minimized, self.maximized
         self._window.show()
-        self._window.restore()
+        if WINDOWS:
+            if minimized:
+                _restore_window(self._window)
+            return
+        self._window.restore()  # on Qt this is also what raises the window
+        if maximized:
+            self._window.maximize()
 
     def on_closing(self):
         self.save()

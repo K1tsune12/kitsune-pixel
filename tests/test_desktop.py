@@ -68,7 +68,8 @@ class FakeWindow:
         return lambda *a: self.calls.append(name)
 
 
-def test_window_keeper_follows_the_settings():
+def test_window_keeper_follows_the_settings(monkeypatch):
+    monkeypatch.setattr(desktop, "WINDOWS", False)
     window, settings = FakeWindow(), {}
     keeper = desktop.WindowKeeper(window, settings)
     assert keeper.on_closing() is True
@@ -83,6 +84,25 @@ def test_window_keeper_follows_the_settings():
     assert window.calls[-2:] == ["show", "restore"]
     keeper.quit()
     assert window.calls[-1] == "destroy" and keeper.on_closing() is True
+
+
+@pytest.mark.parametrize("maximized", [True, False])
+def test_window_comes_back_as_it_was_left(monkeypatch, maximized):
+    """Opened again from its icon, a maximized window used to come back at its normal size."""
+    window = FakeWindow()
+    monkeypatch.setattr(desktop, "_restore_window", lambda w: w.calls.append("as it was"))
+    keeper = desktop.WindowKeeper(window, {"window": {"maximized": maximized}})
+    monkeypatch.setattr(desktop, "WINDOWS", True)
+    keeper.show()
+    assert window.calls == ["show"]  # visible or in the tray: nothing that could resize it
+    keeper.on_minimized()
+    keeper.show()
+    assert window.calls == ["show", "show", "as it was"]
+
+    window.calls.clear()
+    monkeypatch.setattr(desktop, "WINDOWS", False)
+    keeper.show()
+    assert window.calls == ["show", "restore"] + ["maximize"] * maximized
 
 
 def test_window_settings_and_language(tmp_path):
