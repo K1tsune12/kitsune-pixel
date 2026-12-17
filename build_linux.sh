@@ -45,6 +45,24 @@ mkdir -p build "$TOOLS" dist
     --distpath build/linux-dist --workpath build/pyinstaller-linux \
     run.py
 
+# These belong to the system the app runs on: its video driver is newer than the machine this was built on and needs
+# its own, or Qt finds no OpenGL and the app quits ("Could not initialize GLX"). AppImage's list of libraries to leave
+# out says the same: https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist
+libs=build/linux-dist/kitsune-pixel/_internal
+for lib in libstdc++.so.6 libgcc_s.so.1 libgbm.so.1 libdrm.so.2 libX11.so.6 libX11-xcb.so.1 libxcb.so.1 \
+           libexpat.so.1 libz.so.1 libfontconfig.so.1 libfreetype.so.6; do
+    rm -f "$libs/$lib"
+done
+# Qt's window plugin needs these next to it. One missing here is looked for on the user's system, and a new
+# libxkbcommon-x11 over our older libxkbcommon crashes.
+for lib in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-cursor.so.0 libxcb-icccm.so.4 libxcb-image.so.0 \
+           libxcb-keysyms.so.1 libxcb-render-util.so.0 libxcb-util.so.1 libxcb-xkb.so.1; do
+    if [ ! -e "$libs/$lib" ]; then
+        echo "$lib is not in the build: install it on this machine (see .github/workflows/linux.yml)" >&2
+        exit 1
+    fi
+done
+
 appdir=build/AppDir
 rm -rf "$appdir"
 mkdir -p "$appdir/usr/lib"
