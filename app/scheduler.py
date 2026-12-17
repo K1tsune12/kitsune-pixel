@@ -64,6 +64,7 @@ def stream_wait(period: float, took: float) -> float:
 # songs is not the end of the music), and seconds with something before it is back (a notification is not music)
 SKIP_AFTER = {"spotify": 6, "sound": 6, "gamer": 0}
 BACK_AFTER = {"spotify": 0, "sound": 2, "gamer": 0}
+MINUTE_WAIT = 10  # seconds another live screen stays longer, so the fox clock comes up on a new minute
 SEND_LEAD = 1.0  # seconds a live screen is sent ahead, so the device does not flash the next GIF first
 
 
@@ -401,6 +402,9 @@ class LiveScheduler:
                 key = self.key(kind)
                 if key is None:
                     continue  # nothing to show yet (the weather could not be fetched): skip it this time
+                if kind == "foxclock" and self.showing not in (None, kind) and \
+                        self._clock_time().second >= 60 - MINUTE_WAIT:
+                    return  # the minute is about to change: what is up stays until then, not two sends in a row
                 if kind != self.showing:
                     self.sent_key = None
                 if key != self.sent_key and not self.ensure(kind):

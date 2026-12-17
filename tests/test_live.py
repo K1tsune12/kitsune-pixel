@@ -547,3 +547,21 @@ def test_the_temperature_line_stays_the_temperature(scene):
     no_place, _ = live.fox_clock_frames(when, scene=scene, extra="temp")  # "--": not the date in its place
     date_no_place, _ = live.fox_clock_frames(when, scene=scene, extra="date")
     assert no_place[0].tobytes() != date_no_place[0].tobytes()
+
+
+def test_the_clock_comes_up_on_a_new_minute_and_is_sent_once(setup):
+    """Coming up seconds before the minute changed, it was sent twice in a row: the display stood still twice."""
+    api, clock, _ = setup
+    api.set_clock({"fox": True}) if hasattr(api, "set_clock") else \
+        api._library.settings.__setitem__("clock", {"fox": True})
+    api.set_playlist([{"live": "pet", "time": 30}, {"live": "clock", "time": 30}])
+    clock.today = clock.today.replace(second=24)
+    api._live.resumed()
+    came = []
+    for _ in range(50):
+        before = len(uploads(api))
+        api._live.tick()
+        if api._live.showing == "foxclock" and len(uploads(api)) > before:
+            came.append(clock.today.second)
+        clock.advance(1)
+    assert came == [0]

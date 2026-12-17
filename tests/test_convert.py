@@ -1,9 +1,11 @@
+import base64
+import datetime as dt
 import io
 
 import pytest
 from PIL import Image
 
-from app import convert, samples
+from app import convert, live, night, samples
 
 
 def _gif(frames, durations):
@@ -185,3 +187,26 @@ def test_fast_auto_colors_picks_what_idotmatrix_would(kind):
     _, expected, _ = GifModule.__new__(GifModule)._encode_gif_auto(frames, [80] * 8, 4.0)
     assert colors == expected
     assert len(reduced) == 8 and reduced[0].mode == "P"
+
+
+def test_a_heavy_live_screen_is_sent_as_changes_only():
+    """The display stands still while it receives a GIF: a night of fireflies (39 KB) froze it for 5 seconds."""
+    when = dt.datetime(2026, 12, 17, 0, 50)
+    sky = {"kind": "cloudy", "temp": 14, "isDay": False}
+    frames, durations = live.fox_clock_frames(when, scene="full", weather_data=sky)
+    gif, preview = live.encode(frames, durations, (32, 32), 2.2)
+    assert len(frames) == night.FRAMES and len(gif) < 12_000
+    lut = [round(255 * (i / 255) ** 2.2) for i in range(256)]
+    with Image.open(io.BytesIO(gif)) as sent:
+        assert sent.n_frames == len(frames)
+        for index, expected in enumerate(preview["frames"]):  # not a pixel is lost on the way
+            sent.seek(index)
+            assert sent.info["duration"] == durations[index]
+            assert sent.convert("RGB").tobytes() == bytes(lut[v] for v in base64.b64decode(expected))
+
+
+def test_a_light_live_screen_keeps_whole_frames():
+    frames, durations = live.fox_clock_frames(dt.datetime(2026, 12, 17, 15, 50), scene="full")
+    gif, _ = live.encode(frames, durations, (32, 32), 2.2)
+    assert len(gif) < convert.LIGHT_ABOVE
+    assert gif[gif.index(b"\x21\xf9\x04") + 3] >> 2 & 7 == 2  # each frame wipes the one before, as always

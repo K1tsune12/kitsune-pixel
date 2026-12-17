@@ -14,11 +14,12 @@ import io
 import json
 import logging
 import math
+import struct
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageChops, ImageCms, ImageEnhance, ImageOps, ImageSequence, ImageStat
+from PIL import GifImagePlugin, Image, ImageChops, ImageCms, ImageEnhance, ImageOps, ImageSequence, ImageStat
 
 from idotmatrix.modules.gif import AUTO_COLOR_STEPS, GifModule
 from idotmatrix.util.quality import _TO_LAB, color_score
@@ -36,6 +37,7 @@ CACHE_PIXEL_BUDGET = 48_000_000
 UPLOAD_SECONDS_PER_KB = 0.15
 UPLOAD_SECONDS_BASE = 0.4
 
+LIGHT_ABOVE = 8192  # bytes: a live screen bigger than two of the display's chunks is sent as changes only
 FIT_MODES = ("fill", "fit", "stretch")
 RESAMPLES = {"pixel": Image.Resampling.NEAREST, "smooth": Image.Resampling.BOX, "sharp": Image.Resampling.LANCZOS}
 COLOR_CHOICES = ("auto", 256, 128, 64, 32, 16, 8)
@@ -446,7 +448,43 @@ def _encode(frames: list[Image.Image], durations: list[int], colors, gamma: floa
         colors, reduced = _auto_colors(frames, max_color_error=4.0, kinds=(True,) if steady else (False, True))
     else:
         reduced = _reduce(frames, colors, True)
-    return GifModule._save_gif(_led_palette(reduced, gamma), durations, colors), reduced, colors
+    gif = GifModule._save_gif(_led_palette(reduced, gamma), durations, colors)
+    if steady and len(gif) > LIGHT_ABOVE:
+        fewer = _reduce(frames, colors - 1, True)  # one palette entry is kept for "same as before"
+        light = _changes_gif(_led_palette(fewer, gamma), durations, colors)
+        if len(light) < len(gif):
+            return light, fewer, colors
+    return gif, reduced, colors
+
+
+def _changes_gif(frames: list[Image.Image], durations: list[int], colors: int) -> bytes:
+    """
+    The same animation in about a quarter of the bytes: one color table for the whole file, and each frame only says
+    what changed (the other pixels are transparent and stay as they were). The display stands still while it receives
+    a GIF, about 0.12 s a KB, so a night full of fireflies froze it for 5 s every time it came up.
+    frames: palette pictures that all share one palette of fewer than that many colors.
+    """
+    size = 2
+    while size < colors:
+        size *= 2
+    same = size - 1  # the palette entry for "as it was"
+    palette = bytes((frames[0].getpalette() + [0] * 768)[:3 * same]) + b"\0\0\0"
+    width, height = frames[0].size
+    out = [b"GIF89a", struct.pack("<HHBBB", width, height, 0xF0 | (size.bit_length() - 2), 0, 0), palette,
+           b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0"]
+    before = None
+    for frame, ms in zip(frames, durations):
+        pixels = frame.tobytes()
+        options = {"duration": ms, "disposal": 1, "interlace": 0}
+        drawn = pixels
+        if before is not None:
+            options["transparency"] = same
+            drawn = bytes(same if new == old else new for new, old in zip(pixels, before))
+        picture = Image.frombytes("P", (width, height), drawn)
+        picture.putpalette(palette)
+        out += GifImagePlugin.getdata(picture, **options)
+        before = pixels
+    return b"".join(out) + b";"
 
 
 def _reduce(frames: list[Image.Image], colors: int, shared: bool) -> list[Image.Image]:
