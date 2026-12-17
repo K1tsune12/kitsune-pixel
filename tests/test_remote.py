@@ -476,3 +476,20 @@ def test_quick_state_is_small(tmp_path):
     assert state["weatherPlace"] is None and state["brightness"] is None
     assert state["remote"] is None and "items" not in state
     json.dumps(state)
+
+
+def test_a_port_for_this_run_is_not_saved(tmp_path):
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    (ui / "index.html").write_text("<head></head>", encoding="utf-8")
+    config = remote.RemoteConfig(tmp_path)
+    srv = remote.RemoteServer(FakeApi(), ui, config, remote.EventHub(), local_token="t" * 32)
+    srv.port_now = free_port()
+    assert srv.start()
+    try:
+        info = srv.info()
+        assert info["port"] == srv.port_now and info["urls"][0].endswith(f":{srv.port_now}/")
+        config.save()
+        assert remote.RemoteConfig(tmp_path).port == remote.DEFAULT_PORT
+    finally:
+        srv.stop()

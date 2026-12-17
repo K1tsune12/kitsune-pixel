@@ -308,6 +308,11 @@ class RemoteServer:
         self._server: _HttpServer | None = None
         self._thread: threading.Thread | None = None
         self.error: str | None = None
+        self.port_now: int | None = None  # a port for this run only, not saved: the usual one was taken
+
+    @property
+    def port(self) -> int:
+        return self.port_now or self.config.port
 
     @property
     def running(self) -> bool:
@@ -333,15 +338,15 @@ class RemoteServer:
             return True
         handler = type("Handler", (_Handler,), {"remote": self})
         try:
-            server = _HttpServer((host, self.config.port), handler)
+            server = _HttpServer((host, self.port), handler)
         except OSError as error:
             self.error = str(error)
-            log.warning("remote: could not listen on port %s: %s", self.config.port, error)
+            log.warning("remote: could not listen on port %s: %s", self.port, error)
             return False
         self._server, self.error = server, None
         self._thread = threading.Thread(target=server.serve_forever, name="remote-http", daemon=True)
         self._thread.start()
-        log.info("remote: listening on %s:%s", host, self.config.port)
+        log.info("remote: listening on %s:%s", host, self.port)
         return True
 
     def stop(self) -> None:
@@ -367,13 +372,13 @@ class RemoteServer:
         return not self.always_on or self.config.enabled or is_loopback(address)
 
     def urls(self) -> list[str]:
-        return [f"http://{address}:{self.config.port}/" for address in lan_addresses()]
+        return [f"http://{address}:{self.port}/" for address in lan_addresses()]
 
     def info(self, qr: bool = True) -> dict:
         urls = self.urls()
         link = f"{urls[0]}?code={self.config.code}" if urls else None
         return {"enabled": self.config.enabled, "running": self.running and (self.config.enabled or not self.always_on),
-                "port": self.config.port, "code": self.config.code, "urls": urls, "link": link,
+                "port": self.port, "code": self.config.code, "urls": urls, "link": link,
                 "qr": qr_svg(link) if link and qr else None,
                 "browsers": self.events.listeners, "error": self.error}
 

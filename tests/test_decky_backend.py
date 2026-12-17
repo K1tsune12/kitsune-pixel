@@ -96,3 +96,20 @@ def test_port_from_remote_json(plugin, tmp_path):
     assert plugin._port() == 48000
     (folder / "remote.json").write_text('{"port": 80}', encoding="utf-8")
     assert plugin._port() == plugin.DEFAULT_PORT
+
+
+def test_a_taken_port_is_swapped_for_a_spare_one(plugin, monkeypatch):
+    """An outgoing connection of any program can be given our port by the system, and hold it for a minute after."""
+    import socket
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        taken = other.getsockname()[1]
+        spare = plugin._free_port(taken)
+        assert spare in plugin.SPARE_PORTS
+        monkeypatch.setattr(plugin, "SPARE_PORTS", ())
+        assert plugin._free_port(taken) == taken  # nothing free: the core says so itself
+    assert plugin._free_port(taken) == taken
+
+    core = plugin.Core()
+    core.token, core.port = "t" * 32, spare
+    assert core._env(plugin._user())["KITSUNE_PIXEL_PORT"] == str(spare)

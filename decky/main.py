@@ -24,6 +24,9 @@ CORE = os.path.join(decky.DECKY_PLUGIN_DIR, "bin", "kitsune-pixel-core", "kitsun
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 APP_ID = "kitsune-pixel"
 DEFAULT_PORT = 47390
+# Linux lends ports from 32768 up to any outgoing connection, so now and then another program sits on ours for a
+# minute or more: these are below that range
+SPARE_PORTS = range(27390, 27400)
 EXIT_BUSY = 3
 WATCH_SECONDS = 4
 CALL_TIMEOUT = 40  # a scan takes up to 30 s
@@ -47,6 +50,19 @@ def _port() -> int:
         return port if 1024 <= port <= 65535 else DEFAULT_PORT
     except (OSError, ValueError, TypeError, AttributeError):
         return DEFAULT_PORT
+
+
+def _free_port(wanted: int) -> int:
+    """The port to start the core on: the wanted one, or a spare one for this run when it is taken."""
+    for port in (wanted, *SPARE_PORTS):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the core's own server does
+                probe.bind(("0.0.0.0", port))
+            return port
+        except OSError:
+            continue
+    return wanted
 
 
 def app_running(uid: int) -> bool:
@@ -105,7 +121,7 @@ class Core:
             env["LD_LIBRARY_PATH"] = original
         env.update({"HOME": user.pw_dir, "USER": user.pw_name, "LOGNAME": user.pw_name,
                     "XDG_RUNTIME_DIR": f"/run/user/{user.pw_uid}",
-                    "KITSUNE_PIXEL_LOCAL_TOKEN": self.token})
+                    "KITSUNE_PIXEL_LOCAL_TOKEN": self.token, "KITSUNE_PIXEL_PORT": str(self.port)})
         env.pop("XDG_DATA_HOME", None)  # the app's own default: ~/.local/share/kitsune-pixel
         env.pop("KITSUNE_PIXEL_DATA", None)
         return env
@@ -121,7 +137,10 @@ class Core:
             self.state, self.error = "busy", ""
             return
         self.token = secrets.token_urlsafe(32)
-        self.port = _port()
+        wanted = _port()
+        self.port = _free_port(wanted)
+        if self.port != wanted:
+            decky.logger.warning("port %s is taken, using %s this time", wanted, self.port)
         extra = {}
         if os.getuid() == 0:  # Decky may run us as root: the core belongs to the Deck's user (Bluetooth, files)
             extra = {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": os.getgrouplist(user.pw_name,

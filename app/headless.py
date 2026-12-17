@@ -25,6 +25,7 @@ from .library import Library
 from .paths import APP_NAME, VERSION, data_dir, resource_dir
 
 TOKEN_ENV = "KITSUNE_PIXEL_LOCAL_TOKEN"
+PORT_ENV = "KITSUNE_PIXEL_PORT"  # the port for this run, when the plugin found the usual one taken
 EXIT_BUSY = 3  # the app (or another core) already has the display
 EXIT_NO_PORT = 4  # the HTTP port is taken
 EXIT_NO_TOKEN = 2
@@ -58,6 +59,9 @@ def main(environ=os.environ) -> int:
     settings = library.settings
     server = remote.RemoteServer(api, resource_dir() / "ui", remote.RemoteConfig(folder), api._events,
                                  language=lambda: settings.get("language", "pt-BR"), local_token=token)
+    port = environ.get(PORT_ENV, "")
+    if port.isdigit() and 1024 <= int(port) <= 65535:
+        server.port_now = int(port)
     api._remote = server
     if not server.start():
         logging.error("core: no port, quitting")
@@ -80,7 +84,7 @@ def main(environ=os.environ) -> int:
     desktop.watch_display(api._monitor_changed)
     desktop.watch_sleep(api._sleep_changed)
     api._on_loaded()
-    print(f"ready {server.config.port}", flush=True)
+    print(f"ready {server.port}", flush=True)
     parent = os.getppid()
     while not done.wait(1):
         if os.getppid() != parent:  # the plugin went away without stopping us (a Decky reinstall can do that)
