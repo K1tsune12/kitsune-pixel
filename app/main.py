@@ -97,6 +97,7 @@ def main() -> None:
     folder = data_dir()
     _setup_logging(folder)
     logging.info("%s %s starting, data in %s", APP_NAME, VERSION, folder)
+    desktop.use_system_certificates()
     if LINUX:
         _prepare_linux_gui(folder)
     _drop_stale_ui_cache(folder)

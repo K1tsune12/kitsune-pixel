@@ -9,6 +9,7 @@ import io
 import logging
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -152,6 +153,30 @@ def desktop_fields(text: str) -> dict[str, str]:
             key, value = line.split("=", 1)
             out[key.strip()] = value.strip()
     return out
+
+
+# ---------- certificates ----------
+
+# where Linux distributions keep the certificates they trust, in one file
+CERTIFICATES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem",
+                "/etc/ssl/cert.pem")
+
+
+def use_system_certificates(environ=os.environ, found=None, files=CERTIFICATES) -> str | None:
+    """The bundled OpenSSL looks for certificates where the system it was built on keeps them. Elsewhere (built on
+    Ubuntu, running on SteamOS) it finds none and every https request fails: the weather and the Spotify covers. So
+    it is told where this system's are."""
+    if not LINUX:
+        return None
+    found = found or ssl.get_default_verify_paths()
+    if found.cafile or found.capath:
+        return None
+    for path in files:
+        if os.path.isfile(path):
+            environ["SSL_CERT_FILE"] = path
+            log.info("certificates: using %s", path)
+            return path
+    return None
 
 
 # ---------- opening folders ----------

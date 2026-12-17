@@ -69,6 +69,24 @@ def test_child_env_drops_bundled_library_paths(monkeypatch):
     assert "LD_LIBRARY_PATH" not in desktop.clean_child_env({"LD_LIBRARY_PATH": "/tmp/_MEI/lib"})
 
 
+def test_certificates_of_the_system_it_runs_on(tmp_path, monkeypatch):
+    """Built on Ubuntu, OpenSSL looks in /usr/lib/ssl, which SteamOS and Fedora do not have."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(desktop, "LINUX", True)
+    bundle = tmp_path / "ca-certificates.crt"
+    files = (str(tmp_path / "missing.crt"), str(bundle))
+    nothing = SimpleNamespace(cafile=None, capath=None)
+    env = {}
+    assert desktop.use_system_certificates(env, nothing, files) is None and env == {}
+    bundle.write_text("certificates")
+    for there in (SimpleNamespace(cafile="/x", capath=None), SimpleNamespace(cafile=None, capath="/x")):
+        assert desktop.use_system_certificates(env, there, files) is None and env == {}
+    assert desktop.use_system_certificates(env, nothing, files) == str(bundle)
+    assert env == {"SSL_CERT_FILE": str(bundle)}
+    monkeypatch.setattr(desktop, "LINUX", False)
+    assert desktop.use_system_certificates({}, nothing, files) is None
+
+
 def test_display_state_from_drm(tmp_path):
     def connector(name, status, enabled, dpms):
         for key, value in (("status", status), ("enabled", enabled), ("dpms", dpms)):

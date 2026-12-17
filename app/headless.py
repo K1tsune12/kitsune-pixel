@@ -52,6 +52,7 @@ def main(environ=os.environ) -> int:
     folder = data_dir()
     _setup_logging(folder)
     logging.info("%s %s core starting, data in %s", APP_NAME, VERSION, folder)
+    desktop.use_system_certificates()
 
     library = Library(folder)
     api = Api(library)
