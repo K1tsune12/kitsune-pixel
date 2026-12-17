@@ -1,5 +1,6 @@
-# Tests on Linux and builds the AppImage on an older Ubuntu, so it runs on most current distributions (glibc 2.35
-# or newer). Started by hand from the Actions tab, or by a version tag; the AppImage is kept as a run artifact.
+# Tests on Linux and builds the AppImage and the Decky plugin on an older Ubuntu, so they run on most current
+# distributions (glibc 2.35 or newer), then starts both on a newer one. Started by hand from the Actions tab, or by a
+# version tag; the two files are kept as run artifacts.
 name: Linux AppImage
 
 on:
@@ -31,3 +32,72 @@ jobs:
         with:
           name: KitsunePixel-AppImage
           path: dist/*.AppImage
+
+  decky:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build
+        run: |
+          npm install -g pnpm@10
+          PYTHON=python ./build_decky.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KitsunePixel-decky
+          path: dist/KitsunePixel-decky-*.zip
+
+  # a file that only opens on the system it was built on has already reached a release once
+  start:
+    needs: [appimage, decky]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Screen without a monitor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb imagemagick libegl1 libgl1 libopengl0
+      - name: The AppImage opens and stays open
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          KITSUNE_PIXEL_DATA: ${{ github.workspace }}/app-data
+        run: |
+          mkdir -p "$KITSUNE_PIXEL_DATA"
+          chmod +x ./*.AppImage
+          Xvfb :7 -screen 0 1280x800x24 & export DISPLAY=:7
+          sleep 2
+          ./*.AppImage > app.txt 2>&1 & app=$!
+          sleep 45
+          import -window root app.png || true
+          cat app.txt "$KITSUNE_PIXEL_DATA"/*.log || true
+          kill -0 "$app"
+          grep -q "starting" "$KITSUNE_PIXEL_DATA"/kitsune-pixel.log
+          ! grep -i "could not initialize\|core dumped\|segmentation" app.txt
+          kill "$app"
+      - name: The plugin's core starts and serves the interface
+        env:
+          KITSUNE_PIXEL_DATA: ${{ github.workspace }}/core-data
+          KITSUNE_PIXEL_LOCAL_TOKEN: only-for-this-test-run
+        run: |
+          mkdir -p "$KITSUNE_PIXEL_DATA"
+          unzip -q KitsunePixel-decky-*.zip -d plugin
+          chmod +x "plugin/Kitsune Pixel/bin/kitsune-pixel-core/kitsune-pixel-core"
+          test -s "plugin/Kitsune Pixel/dist/index.js"
+          "plugin/Kitsune Pixel/bin/kitsune-pixel-core/kitsune-pixel-core" > core.txt 2>&1 & core=$!
+          sleep 15
+          cat core.txt "$KITSUNE_PIXEL_DATA"/*.log
+          port=$(sed -n 's/^ready //p' core.txt)
+          curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:$port/"
+          kill "$core"; wait "$core"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: started
+          path: app.png
