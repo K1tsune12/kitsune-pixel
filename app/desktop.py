@@ -721,6 +721,45 @@ def _restore_window(window) -> None:
     ctypes.windll.user32.ShowWindow(handle, 9)  # SW_RESTORE
 
 
+_qt_raiser = None
+
+
+def _bring_back_qt(window) -> bool:
+    """Qt: takes the window out of the taskbar or the tray to the front, still maximized if it was. pywebview's
+    restore asks for the normal size and a maximize after it puts it back, which KDE sometimes applied the other way
+    round (the window came back at its normal size) and otherwise showed as a blink. Done on Qt's own thread. False
+    when there is no Qt window here."""
+    global _qt_raiser
+    native = getattr(window, "native", None)
+    try:
+        from qtpy import QtCore, QtWidgets
+    except ImportError:
+        return False
+    app = QtWidgets.QApplication.instance()
+    if app is None or not isinstance(native, QtWidgets.QWidget):
+        return False
+    if _qt_raiser is None:
+        class Raiser(QtCore.QObject):
+            bring = QtCore.Signal(object)
+
+            def __init__(self):
+                super().__init__()
+                self.bring.connect(self.on_bring)
+
+            @QtCore.Slot(object)
+            def on_bring(self, widget):
+                widget.setWindowState(widget.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
+                widget.show()
+                widget.raise_()
+                widget.activateWindow()
+
+        raiser = Raiser()
+        raiser.moveToThread(app.thread())  # the signal then reaches it through Qt's event loop
+        _qt_raiser = raiser
+    _qt_raiser.bring.emit(native)
+    return True
+
+
 class WindowKeeper:
     """Hides the window to the tray when minimized or closed, as the settings say, and brings it back.
 
@@ -798,6 +837,8 @@ class WindowKeeper:
         if WINDOWS:
             if minimized:
                 _restore_window(self._window)
+            return
+        if _bring_back_qt(self._window):
             return
         self._window.restore()  # on Qt this is also what raises the window
         if maximized:

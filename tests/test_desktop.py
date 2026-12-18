@@ -104,6 +104,15 @@ def test_window_comes_back_as_it_was_left(monkeypatch, maximized):
     keeper.show()
     assert window.calls == ["show", "restore"] + ["maximize"] * maximized
 
+    window.calls.clear()
+    monkeypatch.setattr(desktop, "_bring_back_qt", lambda w: w.calls.append("qt") or True)
+    keeper.show()
+    assert window.calls == ["show", "qt"]  # a Qt window keeps its own maximized state: no restore to undo it
+
+
+def test_bring_back_needs_a_qt_window():
+    assert desktop._bring_back_qt(FakeWindow()) is False
+
 
 def test_window_settings_and_language(tmp_path):
     api = Api(Library(tmp_path), device_factory=ModeDevice)
