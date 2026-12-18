@@ -1,6 +1,6 @@
 {
   "name": "kitsune-pixel-decky",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Decky plugin of Kitsune Pixel: the iDotMatrix display from Steam's Game Mode",
   "type": "module",
   "private": true,
