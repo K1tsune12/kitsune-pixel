@@ -120,7 +120,10 @@ def test_qt_window_minimized_while_maximized(monkeypatch):
     pytest.importorskip("qtpy")
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     import threading
-    from qtpy import QtCore, QtWidgets
+    try:
+        from qtpy import QtCore, QtWidgets
+    except ImportError as error:  # Qt without its system libraries (libEGL on a bare CI machine)
+        pytest.skip(str(error))
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     states = QtCore.Qt.WindowState
     window = FakeWindow()
