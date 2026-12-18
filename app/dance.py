@@ -132,6 +132,8 @@ def _corner_notes(img, step: int, theme: str) -> None:
 
 
 SOLO_SPARKS = ((2, 23), (29, 23), (15, 1))  # the bottom corners and between the ears: never on the face
+BAND_SPARKS = ((15, 1), (1, 18), (30, 18))  # between the two heads and under their chins, off the faces
+DJ_SPARKS = ((2, 11), (29, 11), (2, 16), (29, 16))  # beside the DJ, under the notes
 
 
 def _sparks(img, step: int, theme: str, spots=((3, 12), (28, 14), (5, 22), (26, 3))) -> None:
@@ -143,8 +145,8 @@ def _sparks(img, step: int, theme: str, spots=((3, 12), (28, 14), (5, 22), (26, 
                 _put(img, x + dx, y + dy, tuple(c // 2 for c in color))
 
 
-def _zz(img, step: int, x: int = 26) -> None:
-    _glyph(img, ZZ, x, 1 + (step // 2) % 2, (170, 190, 255))
+def _zz(img, step: int, x: int = 26, y: int = 1) -> None:
+    _glyph(img, ZZ, x, y + (step // 2) % 2, (170, 190, 255))
 
 
 def _face_headset(img, hy: int, step: int, theme: str, t: float) -> None:
@@ -191,7 +193,7 @@ def _solo(img, o: dict, step: int, level: int, heights: list[float], shift: floa
         hx, hy = 4, 2 + dy
     else:
         eyes = "sleep" if level == 0 else ("happy" if step % 4 in (0, 1) and level >= 2 else "open")
-        hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", "face", eyes, 0, 0, dy - 3, mark=False)
+        hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", "face", eyes, 0, 0, dy - 3)
     if level:
         if foxface:
             _face_headset(img, hy, step, o["theme"], shift)
@@ -216,9 +218,9 @@ def _band(img, o: dict, step: int, level: int, heights: list[float], shift: floa
         if level:
             _small_headset(img, x, 2 + dy, o["theme"], shift + i * 0.5, step)
     if level == 0:
-        _zz(img, step)
+        _zz(img, step, 14, 20)  # under the two heads, where the quiet equalizer leaves room
     if level == 3:
-        _sparks(img, step, o["theme"])
+        _sparks(img, step, o["theme"], BAND_SPARKS)
     _equalizer(img, heights, 20, 31, o["theme"], shift)
 
 
@@ -229,7 +231,8 @@ def _dj(img, o: dict, step: int, level: int, heights: list[float], shift: float,
         _small_headset(img, 8, 1 + dy, o["theme"], shift, step)
     else:
         _zz(img, step)
-    _notes(img, step, o["theme"], level >= 1)
+    if level:
+        _corner_notes(img, step, o["theme"])
     # the table: a light strip, two records spinning and the mixer's sliders in the middle
     for x in range(32):
         _put(img, x, 19, light(o["theme"], shift + x / 32))
@@ -252,7 +255,7 @@ def _dj(img, o: dict, step: int, level: int, heights: list[float], shift: float,
         for k in range(8):
             _put(img, x, 30 - k, light(o["theme"], shift + i / 4, 1.0) if k < h else (50, 50, 64))
     if level == 3:
-        _sparks(img, step, o["theme"])
+        _sparks(img, step, o["theme"], DJ_SPARKS)
 
 
 SCENE_DRAW = {"solo": _solo, "band": _band, "dj": _dj}
