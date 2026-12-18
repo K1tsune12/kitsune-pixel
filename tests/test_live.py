@@ -448,6 +448,16 @@ def test_pet_routine_picks_the_mood_by_weekday_and_hour():
             assert len(frames) in (pet.FRAMES, night.FRAMES) and frames[0].getbbox()
 
 
+def test_the_pet_stays_up_until_23_and_is_sleepy_only_when_asked():
+    """By the hour it is calm, with fireflies, until 23:00; sleepy is only for a routine or a mood picked by hand."""
+    from app import pet
+    for hour, mood in ((18, "calm"), (21, "calm"), (22, "calm"), (23, "sleep"), (3, "sleep"), (9, "happy")):
+        assert pet.resolve({}, dt.datetime(2026, 12, 9, hour, 30), None, None)["mood"] == mood
+    rules = [{"days": [1] * 7, "from": "21:00", "to": "23:00", "mood": "sleepy"}]
+    assert pet.resolve({"source": "routine", "routine": rules}, dt.datetime(2026, 12, 9, 21, 30), None, None)[
+        "mood"] == "sleepy"
+
+
 def test_generated_pets_are_real_animals():
     from app import bigpet, characters
     seen = set()

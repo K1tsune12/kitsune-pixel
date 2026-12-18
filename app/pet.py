@@ -149,10 +149,8 @@ def routine_mood(rules: list[dict], now: dt.datetime) -> str | None:
 
 
 def _auto_mood(now: dt.datetime) -> str:
-    period = period_of(now.hour)
-    if period == "evening" and now.hour >= 21:
-        return "sleepy"
-    return PERIOD_MOOD[period]
+    """By the hour: awake and calm through the evening, with fireflies around, until it lies down at 23:00."""
+    return PERIOD_MOOD[period_of(now.hour)]
 
 
 def resolve(options: dict, now: dt.datetime, real_weather: dict | None, game_mood: str | None) -> dict:
@@ -218,6 +216,9 @@ def _glyph(img, rows, x, y, color) -> None:
                 _put(img, x + rx, y + ry, color)
 
 
+ZZ_BLUE = (150, 175, 255)  # the same blue as the Zs of the sleeper curled up at night
+
+
 def _fade(color, amount):
     return tuple(round(c * amount) for c in color)
 
@@ -281,9 +282,9 @@ def _between(img, hx, hy, mood, step, game, hat=True, music=False) -> None:
     cx = hx + 10
     top = max(0, hy - 2) if hy > 2 else 0
     if mood == "sleep":
-        _glyph(img, ZZ, cx + 0, top, _fade((150, 175, 255), _pulse(step)))
+        _glyph(img, ZZ, cx + 0, top, _fade(ZZ_BLUE, 0.6 + 0.4 * _pulse(step)))
     elif mood == "sleepy":
-        _glyph(img, ["11", "01", "10", "11"], cx + 1, top + 1, _fade((150, 175, 255), _pulse(step)))
+        _glyph(img, ZZ, cx + 1, top, _fade(ZZ_BLUE, 0.6 + 0.4 * _pulse(step)))
     elif mood == "love":
         t = step % 16
         _glyph(img, HEART4, cx, top + 2 - t // 5, _fade((255, 80, 140), max(0.0, 1 - t / 15)))
@@ -858,7 +859,8 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
         _st_party_hat(img, hy)
     if not umbrella:
         if not (music and mood not in MUSIC_SKIPS):  # the song's notes have that space
-            _between(img, 9, 3, mood, step, game, hat=False)  # beside the head, in the free space over the back
+            # beside the head, in the free space over the back; a Z goes further right, clear of the sky's cloud
+            _between(img, 12 if mood in ("sleep", "sleepy") else 9, 3, mood, step, game, hat=False)
 
 
 EYES = {"happy": "happy", "play": "happy", "calm": "open", "sleepy": "half", "sleep": "sleep", "love": "heart",
@@ -914,7 +916,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         if clear:
             night.sky(img, late, (26, 5) if curl else None, stars=o["background"] == "none" or period != "night",
                       look=state.get("moon"))
-        if mood == "calm" and period in ("evening", "night") and not wet:
+        if mood in ("calm", "sleepy") and period in ("evening", "night") and not wet:
             _fireflies(img, step)
         if mood == "party":
             _confetti(img, step)
