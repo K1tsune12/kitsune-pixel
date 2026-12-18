@@ -219,3 +219,18 @@ def test_keeper_remembers_the_normal_size_and_place():
     keeper.on_restored()
     keeper.save()
     assert settings["window"]["maximized"] is False and len(saves) == 2
+
+
+def test_on_wayland(monkeypatch):
+    """The settings tell Wayland users that minimizing cannot reach the tray there."""
+    monkeypatch.setattr(desktop, "LINUX", True)
+    for name in ("QT_QPA_PLATFORM", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
+        monkeypatch.delenv(name, raising=False)
+    assert desktop.on_wayland() is False
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    assert desktop.on_wayland() is True
+    monkeypatch.setenv("QT_QPA_PLATFORM", "xcb")  # forced through XWayland: minimizing is told there
+    assert desktop.on_wayland() is False
+    monkeypatch.setattr(desktop, "LINUX", False)
+    monkeypatch.delenv("QT_QPA_PLATFORM")
+    assert desktop.on_wayland() is False

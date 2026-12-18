@@ -721,6 +721,14 @@ def _restore_window(window) -> None:
     ctypes.windll.user32.ShowWindow(handle, 9)  # SW_RESTORE
 
 
+def on_wayland() -> bool:
+    """True when the window is a Wayland one. Wayland never tells a window it was minimized, so it cannot go to the
+    tray that way there (closing to the tray works)."""
+    if not LINUX or os.environ.get("QT_QPA_PLATFORM", "").startswith("xcb"):
+        return False
+    return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
+
+
 _qt_helper = None
 
 

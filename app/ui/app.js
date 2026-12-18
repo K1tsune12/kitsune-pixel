@@ -1361,9 +1361,15 @@
   };
   const LINUX_PLACEHOLDERS = { "#gamerGames": "Nome do programa, separados por vírgula, ex.: retroarch" };
 
+  /** Wayland never tells a window it was minimized, so there it stays in the taskbar: closing works like Telegram's. */
+  const WAYLAND_TEXT = {
+    "#minimizeTrayHint": "No Wayland o sistema não avisa o app ao minimizar, então a janela fica na barra. Use Fechar para a bandeja",
+  };
+
   function platformTexts(app) {
     if (app.platform !== "linux") return;
-    for (const [sel, text] of Object.entries(LINUX_TEXT)) {
+    const texts = app.wayland ? { ...LINUX_TEXT, ...WAYLAND_TEXT } : LINUX_TEXT;
+    for (const [sel, text] of Object.entries(texts)) {
       const el = $(sel);
       if (el && el.dataset.platformText !== text) {
         el.dataset.platformText = text;

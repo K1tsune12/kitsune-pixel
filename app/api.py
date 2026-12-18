@@ -267,6 +267,7 @@ class Api:
             else sys.platform,
             "dataFolder": str(self._library.root),
             "headless": self._headless,
+            "wayland": desktop.on_wayland(),
         }
 
     @_friendly
