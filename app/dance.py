@@ -123,8 +123,19 @@ def _notes(img, step: int, theme: str, lively: bool) -> None:
         _glyph(img, NOTE, 27, 5 - rise // 2, light(theme, 0.6 + step / FRAMES))
 
 
-def _sparks(img, step: int, theme: str) -> None:
-    for i, (x, y) in enumerate(((3, 12), (28, 14), (5, 22), (26, 3))):
+def _corner_notes(img, step: int, theme: str) -> None:
+    """The solo scene's notes, one in each top corner, clear of the ears and the headphones. Both stay up the whole
+    loop and sway a pixel on alternate beats, so nothing blinks."""
+    for i, x in enumerate((0, 28)):
+        lift = 1 if (step // 2 + i) % 2 == 0 else 0
+        _glyph(img, NOTE, x, 1 - lift, light(theme, 0.1 + i * 0.5 + step / FRAMES))
+
+
+SOLO_SPARKS = ((2, 23), (29, 23), (15, 1))  # the bottom corners and between the ears: never on the face
+
+
+def _sparks(img, step: int, theme: str, spots=((3, 12), (28, 14), (5, 22), (26, 3))) -> None:
+    for i, (x, y) in enumerate(spots):
         if (step + i) % 4 == 0:
             color = light(theme, i / 4 + step / FRAMES)
             _put(img, x, y, color)
@@ -132,8 +143,29 @@ def _sparks(img, step: int, theme: str) -> None:
                 _put(img, x + dx, y + dy, tuple(c // 2 for c in color))
 
 
-def _zz(img, step: int) -> None:
-    _glyph(img, ZZ, 26, 1 + (step // 2) % 2, (170, 190, 255))
+def _zz(img, step: int, x: int = 26) -> None:
+    _glyph(img, ZZ, x, 1 + (step // 2) % 2, (170, 190, 255))
+
+
+def _face_headset(img, hy: int, step: int, theme: str, t: float) -> None:
+    """Over-ear headphones on the canine diamond face, made for listening (no gamer mic across the cheek): a band
+    over the head that goes on behind the ears, and dark cups whose middle glows in the theme's color, brighter on
+    the beat. hy is the head's origin, as pet._face_headphones takes it."""
+    band, cup, rim = (130, 130, 150), (62, 62, 80), (44, 44, 58)
+    y0 = hy - 7  # the face's row 0
+    for x in range(12, 20):  # between the ears; it runs on behind them
+        _put(img, x, y0 + 6, band)
+    for x, y in ((2, 8), (29, 8)):  # out from behind the ears, onto the cups
+        _put(img, x, y0 + y, band)
+    glow = light(theme, t, 1.0 if step % 4 < 2 else 0.55)
+    for x0 in (0, 29):  # 3 wide and 7 tall, with a darker rim
+        for x in range(x0, x0 + 3):
+            for y in range(9, 16):
+                edge = y in (9, 15) or x == (x0 if x0 == 0 else x0 + 2)
+                _put(img, x, y0 + y, rim if edge else cup)
+        inner = x0 + 1
+        for y in (11, 12, 13):
+            _put(img, inner, y0 + y, glow)
 
 
 # ---------- scenes ----------
@@ -159,20 +191,21 @@ def _solo(img, o: dict, step: int, level: int, heights: list[float], shift: floa
         hx, hy = 4, 2 + dy
     else:
         eyes = "sleep" if level == 0 else ("happy" if step % 4 in (0, 1) and level >= 2 else "open")
-        hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", "face", eyes, 0, 0, dy - 3)
+        hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", "face", eyes, 0, 0, dy - 3, mark=False)
     if level:
         if foxface:
-            pet._face_headphones(img, hy, step, True)
+            _face_headset(img, hy, step, o["theme"], shift)
         else:
             pet._headphones(img, hx, hy, step, True)
             glow = light(o["theme"], shift)
             _put(img, hx + 0, hy + 10, glow)
             _put(img, hx + 23, hy + 10, glow)
     else:
-        _zz(img, step)
-    _notes(img, step, o["theme"], level >= 1)
+        _zz(img, step, 29)  # in the corner, off the ear
+    if level:
+        _corner_notes(img, step, o["theme"])
     if level == 3:
-        _sparks(img, step, o["theme"])
+        _sparks(img, step, o["theme"], SOLO_SPARKS)
 
 
 def _band(img, o: dict, step: int, level: int, heights: list[float], shift: float, mascot) -> None:

@@ -214,8 +214,9 @@ def _face_spans() -> dict:
 _FACE = _face_spans()
 
 
-def draw_face(img: Image.Image, pal: dict, dy: int = 0) -> None:
-    """The fox's face with its eyes open (bigpet.draw_eyes paints the other moods over them). dy moves it down."""
+def draw_face(img: Image.Image, pal: dict, dy: int = 0, mark: bool = True) -> None:
+    """The fox's face with its eyes open (bigpet.draw_eyes paints the other moods over them). dy moves it down;
+    mark off leaves out the dark mark on the forehead."""
     colors = palette(pal)
     width, height = img.size
 
@@ -225,6 +226,8 @@ def draw_face(img: Image.Image, pal: dict, dy: int = 0) -> None:
 
     for y, items in _FACE.items():
         for x0, x1, ch in items:
+            if ch == "D" and not mark:
+                continue
             for x in range(x0, x1 + 1):
                 put(x, y, ch)
                 put(31 - x, y, ch)
