@@ -517,10 +517,9 @@ def standing(name: str, look: str) -> bool:
     return look == "body" and bool(spec) and spec.get("kind") in ("fox", "wolf")
 
 
-def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False,
-         mark: bool = True) -> tuple:
+def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int = 0, rosy: bool = False) -> tuple:
     """Draws the pet; returns where its head is (hx, hy). look: "body" or "face". The standing fox returns (0, dy),
-    the origin of its own head box (see standfox). mark off leaves the forehead of the canine face plain."""
+    the origin of its own head box (see standfox)."""
     spec = spec_for(name)
     if standing(name, look):
         from . import standfox, standwolf
@@ -530,9 +529,9 @@ def draw(img, name: str, look: str, eyes: str, breath: int, sway: int, dy: int =
     if look == "face" and spec.get("kind") in ("fox", "wolf"):  # the canine diamond face (standfox, standwolf)
         from . import standfox, standwolf
         if spec.get("kind") == "wolf":
-            standwolf.draw_face(img, dy + breath, mark)
+            standwolf.draw_face(img, dy + breath)
         else:
-            standfox.draw_face(img, spec["palette"], dy + breath, mark)
+            standfox.draw_face(img, spec["palette"], dy + breath)
         hx, hy = 4, 7 + dy + breath
         draw_eyes(img, spec, hx, hy, eyes)
         if rosy:

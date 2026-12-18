@@ -101,10 +101,10 @@ FACE_PALETTE = {"O": COLORS["O"], "S": COLORS["D"], "N": COLORS["d"], "C": COLOR
 BROW, BROW_DARK = (100, 102, 110), (78, 80, 88)
 
 
-def draw_face(img: Image.Image, dy: int = 0, mark: bool = True) -> None:
+def draw_face(img: Image.Image, dy: int = 0) -> None:
     """The wolf's big face with its eyes open (bigpet.draw_eyes paints the other moods over them): golden ear
     insides, a darker brow coming down the forehead in a V, amber eyes under a dark line, white cheeks."""
-    standfox.draw_face(img, FACE_PALETTE, dy, mark)
+    standfox.draw_face(img, FACE_PALETTE, dy)
     width, height = img.size
 
     def put(x, y, color):
@@ -119,6 +119,8 @@ def draw_face(img: Image.Image, dy: int = 0, mark: bool = True) -> None:
         for x in range(a, b + 1):
             if get(x, y) == COLORS["O"]:
                 put(x, y, BROW)
+    for y in (9, 10, 11):  # the deeper line down the middle of the brow
+        put(15, y, standfox.palette(FACE_PALETTE)["D"])
     eye = standfox.FACE_EYE_ROW
     for y in range(eye, eye + 3):
         put(10, y, COLORS["Y"])
