@@ -219,6 +219,15 @@ def _glyph(img, rows, x, y, color) -> None:
 SLEEPY_BLUE = (40, 75, 255)  # deeper than the night sky's clouds, so the sleepy z stands out in front of one
 
 
+def _sleepy_z(img, start, end, step) -> None:
+    """A little z that comes out by the head and floats up and away, fading in and out, once a loop."""
+    t = step % FRAMES
+    x = start[0] + (end[0] - start[0]) * t // (FRAMES - 1)
+    y = start[1] + (end[1] - start[1]) * t // (FRAMES - 1)
+    glow = min(1.0, (t + 1) / 3, (FRAMES - t) / 4)
+    _glyph(img, ["11", "01", "10", "11"], x, y, _fade(SLEEPY_BLUE, glow))
+
+
 def _fade(color, amount):
     return tuple(round(c * amount) for c in color)
 
@@ -284,7 +293,10 @@ def _between(img, hx, hy, mood, step, game, hat=True, music=False) -> None:
     if mood == "sleep":
         _glyph(img, ZZ, cx + 0, top, _fade((150, 175, 255), _pulse(step)))
     elif mood == "sleepy":
-        _glyph(img, ["11", "01", "10", "11"], cx + 1, top + 1, _fade(SLEEPY_BLUE, _pulse(step)))
+        if hat:  # over the head: it comes out of the top, between the ears
+            _sleepy_z(img, (cx + 1, top + 2), (cx + 2, top - 3), step)
+        else:  # the standing pet: out by the side of its head
+            _sleepy_z(img, (cx - 3, top + 5), (cx + 1, top), step)
     elif mood == "love":
         t = step % 16
         _glyph(img, HEART4, cx, top + 2 - t // 5, _fade((255, 80, 140), max(0.0, 1 - t / 15)))
