@@ -594,8 +594,17 @@ def _curled_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
         live.fog_bands(img, (8, 10, 12), 20, 32, step // 2, is_day)
 
 
-def _st_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
-    """The weather in the free corner over the standing fox's back, between its head and its tail."""
+def _st_symbol(mood: str, game, music: bool) -> bool:
+    """Whether the standing pet shows a mood symbol (a heart, an X, a note...) in the gap between its head and tail.
+    Not the song's notes, which keep under the cloud on their own, nor the sleepy z, which rises through it."""
+    if music and mood not in MUSIC_SKIPS:
+        return False
+    return mood in ("love", "angry", "surprised", "chill") or (mood == "gaming" and game in ("play", "party"))
+
+
+def _st_sky(img, kind: str, is_day: bool, step: int, look=None, symbol: bool = False) -> None:
+    """The weather in the free corner over the standing fox's back, between its head and its tail. With a mood
+    symbol under it, a cloud in front of the sun or the moon sits a pixel higher, off the symbol."""
     sway = 1 if step % 8 in (2, 3, 4, 5) else 0
     if kind in ("clear", "partly"):
         if is_day:
@@ -604,7 +613,7 @@ def _st_sky(img, kind: str, is_day: bool, step: int, look=None) -> None:
             live._moon_disk(img, 23, 2, look)
     if kind in ("partly", "cloudy", "fog"):
         tones = live.cloud_tones(kind, is_day)
-        live.cloud(img, "mini", 16 + sway, 4 if kind == "partly" else 2, tones)
+        live.cloud(img, "mini", 16 + sway, (3 if symbol else 4) if kind == "partly" else 2, tones)
         if kind == "fog":
             live.fog_bands(img, (8, 10), 17, 24, step // 2, is_day)
 
@@ -832,7 +841,7 @@ def _st_notes(img, hy, step) -> None:
 
 
 def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, device=None,
-                     music=False) -> None:
+                     music=False, sky=False) -> None:
     if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
         _st_sunglasses(img, hy, step)
     if flags.get("beanie") and mood not in ("gaming", "chill", "party", "workout"):
@@ -871,7 +880,10 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
         _st_party_hat(img, hy)
     if not umbrella:
         if not (music and mood not in MUSIC_SKIPS):  # the song's notes have that space
-            _between(img, 9, 3, mood, step, game, hat=False)  # beside the head, in the free space over the back
+            # beside the head, in the free space over the back; under a cloud, the sun or the moon, a little lower, so
+            # the symbol does not sit on them
+            low = sky and _st_symbol(mood, game, music)
+            _between(img, 7 if low else 9, 9 if low else 3, mood, step, game, hat=False)
 
 
 EYES = {"happy": "happy", "play": "happy", "calm": "open", "sleepy": "half", "sleep": "sleep", "love": "heart",
@@ -938,11 +950,13 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         if kind == "storm" and step in (5, 6):
             live._bolt(img, 20 if stand else 2, 6)
         cloudy = curl and kind in ("partly", "cloudy", "fog")
+        sky = stand and not (curl and clear) and o["background"] == "none" and \
+            kind in ("clear", "partly", "cloudy", "fog") and not (mood == "sad" and kind != "clear")
         if cloudy and o["background"] == "none":
             _curled_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
-        elif stand and not (curl and clear) and o["background"] == "none" and \
-                kind in ("clear", "partly", "cloudy", "fog") and not (mood == "sad" and kind != "clear"):
-            _st_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"))
+        elif sky:
+            _st_sky(img, kind, bool(weather_data.get("isDay", True)), step, state.get("moon"),
+                    symbol=_st_symbol(mood, game, music))
         breath = 1 if step in BREATH else 0
         sway = (1 if step % 4 < 2 else 0) if mood == "play" or (music and mood == "gaming") \
             else (1 if step in (2, 3, 4, 5) else 0)
@@ -985,7 +999,7 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
                                  rosy=mood in ROSY)
             if stand:
                 _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, eyes, state.get("device"),
-                                 music)
+                                 music, sky=sky and not cloudy)
                 out.append(img)
                 continue
             if flags.get("glasses") and eyes not in ("sleep", "heart") and mood != "sleep" and not holding:
