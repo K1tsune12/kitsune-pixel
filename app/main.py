@@ -141,6 +141,8 @@ def main() -> None:
     window.events.loaded += api._on_loaded
     window.events.closing += keeper.on_closing
     window.events.minimized += keeper.on_minimized
+    if LINUX:  # Qt there
+        window.events.shown += lambda: desktop.watch_maximized_minimize(window, keeper.on_minimized)
     window.events.closed += tray.stop  # the icon goes first, so quitting looks done at once
     window.events.closed += api._shutdown
     desktop.listen_for_show(keeper.show)

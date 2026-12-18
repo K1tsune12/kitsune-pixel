@@ -721,43 +721,81 @@ def _restore_window(window) -> None:
     ctypes.windll.user32.ShowWindow(handle, 9)  # SW_RESTORE
 
 
-_qt_raiser = None
+_qt_helper = None
+
+
+def _qt_window(window):
+    """The Qt helper and the window's Qt widget, or (None, None) when the window is not a Qt one. The helper lives on
+    Qt's own thread, so what its signals ask for is done there whichever thread emits them."""
+    global _qt_helper
+    native = getattr(window, "native", None)
+    try:
+        from qtpy import QtCore, QtWidgets
+    except ImportError:
+        return None, None
+    app = QtWidgets.QApplication.instance()
+    if app is None or not isinstance(native, QtWidgets.QWidget):
+        return None, None
+    if _qt_helper is None:
+        states = QtCore.Qt.WindowState
+
+        class MinimizeWatch(QtCore.QObject):
+            def __init__(self, parent, callback):
+                super().__init__(parent)
+                self.callback = callback
+
+            def eventFilter(self, widget, event):
+                if event.type() == QtCore.QEvent.Type.WindowStateChange:
+                    state, old = widget.windowState(), event.oldState()
+                    if state & states.WindowMinimized and state & states.WindowMaximized \
+                            and not old & states.WindowMinimized:
+                        threading.Thread(target=self.callback, daemon=True).start()  # as pywebview runs its events
+                return False
+
+        class Helper(QtCore.QObject):
+            bring = QtCore.Signal(object)
+            watch = QtCore.Signal(object, object)
+
+            def __init__(self):
+                super().__init__()
+                self.bring.connect(self.on_bring)
+                self.watch.connect(self.on_watch)
+
+            @QtCore.Slot(object)
+            def on_bring(self, widget):
+                widget.setWindowState(widget.windowState() & ~states.WindowMinimized)
+                widget.show()
+                widget.raise_()
+                widget.activateWindow()
+
+            @QtCore.Slot(object, object)
+            def on_watch(self, widget, callback):
+                widget.installEventFilter(MinimizeWatch(self, callback))
+
+        helper = Helper()
+        helper.moveToThread(app.thread())  # the signals then reach it through Qt's event loop
+        _qt_helper = helper
+    return _qt_helper, native
 
 
 def _bring_back_qt(window) -> bool:
     """Qt: takes the window out of the taskbar or the tray to the front, still maximized if it was. pywebview's
     restore asks for the normal size and a maximize after it puts it back, which KDE sometimes applied the other way
-    round (the window came back at its normal size) and otherwise showed as a blink. Done on Qt's own thread. False
-    when there is no Qt window here."""
-    global _qt_raiser
-    native = getattr(window, "native", None)
-    try:
-        from qtpy import QtCore, QtWidgets
-    except ImportError:
+    round (the window came back at its normal size) and otherwise showed as a blink. False when there is no Qt window
+    here."""
+    helper, native = _qt_window(window)
+    if helper is None:
         return False
-    app = QtWidgets.QApplication.instance()
-    if app is None or not isinstance(native, QtWidgets.QWidget):
-        return False
-    if _qt_raiser is None:
-        class Raiser(QtCore.QObject):
-            bring = QtCore.Signal(object)
-
-            def __init__(self):
-                super().__init__()
-                self.bring.connect(self.on_bring)
-
-            @QtCore.Slot(object)
-            def on_bring(self, widget):
-                widget.setWindowState(widget.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
-                widget.show()
-                widget.raise_()
-                widget.activateWindow()
-
-        raiser = Raiser()
-        raiser.moveToThread(app.thread())  # the signal then reaches it through Qt's event loop
-        _qt_raiser = raiser
-    _qt_raiser.bring.emit(native)
+    helper.bring.emit(native)
     return True
+
+
+def watch_maximized_minimize(window, callback) -> None:
+    """Qt: calls back when a maximized window is minimized. pywebview's minimized event only comes for a window that
+    was at its normal size, so a maximized one went to the taskbar even with hiding to the tray turned on."""
+    helper, native = _qt_window(window)
+    if helper is not None:
+        helper.watch.emit(native, callback)
 
 
 class WindowKeeper:

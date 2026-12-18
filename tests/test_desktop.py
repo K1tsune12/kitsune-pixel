@@ -112,6 +112,32 @@ def test_window_comes_back_as_it_was_left(monkeypatch, maximized):
 
 def test_bring_back_needs_a_qt_window():
     assert desktop._bring_back_qt(FakeWindow()) is False
+    desktop.watch_maximized_minimize(FakeWindow(), lambda: None)  # nothing to watch, nothing breaks
+
+
+def test_qt_window_minimized_while_maximized(monkeypatch):
+    """pywebview tells only a normal-size window's minimizing, so a maximized one never went to the tray."""
+    pytest.importorskip("qtpy")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    import threading
+    from qtpy import QtCore, QtWidgets
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    states = QtCore.Qt.WindowState
+    window = FakeWindow()
+    window.native = QtWidgets.QWidget()
+    called = threading.Event()
+    desktop.watch_maximized_minimize(window, called.set)
+    app.processEvents()
+    window.native.setWindowState(states.WindowMaximized)
+    window.native.setWindowState(states.WindowMinimized)  # pywebview tells this one itself
+    assert not called.wait(0.3)
+    window.native.setWindowState(states.WindowMaximized)
+    window.native.setWindowState(states.WindowMaximized | states.WindowMinimized)
+    assert called.wait(2)
+
+    assert desktop._bring_back_qt(window) is True
+    app.processEvents()
+    assert window.native.windowState() == states.WindowMaximized  # out of the taskbar, still maximized
 
 
 def test_window_settings_and_language(tmp_path):
