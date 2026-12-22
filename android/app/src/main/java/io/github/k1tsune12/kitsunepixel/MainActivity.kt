@@ -148,6 +148,10 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun musicAllowed(): Boolean = Music(this@MainActivity).allowed()
 
+        /** The song on now as JSON (see Music.now), or null. */
+        @JavascriptInterface
+        fun song(): String? = Music(this@MainActivity).now()
+
         @JavascriptInterface
         fun askMusic() = runOnUiThread {
             val own = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(

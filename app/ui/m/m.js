@@ -693,16 +693,33 @@
         after();
       };
       const song = h(`<div class="sec"></div>`);
-      const drawSong = () => api("spotify_info").then((info) => {
-        if (window.KPAndroid && window.KPAndroid.musicAllowed && !window.KPAndroid.musicAllowed()) {
+      const phone = window.KPAndroid && window.KPAndroid.song ? window.KPAndroid : null;
+      // on the phone Android answers by itself: asking the core draws the whole screen again, and that holds the display
+      const look = async () => {
+        if (!phone) return api("spotify_info");
+        if (!phone.musicAllowed()) return { ask: true };
+        const raw = phone.song();
+        return { supported: true, song: raw ? JSON.parse(raw) : null };
+      };
+      let last = null;
+      const drawSong = async () => {
+        let info;
+        try { info = await look(); } catch { return; }
+        const now = info.ask ? "ask" : info.song ? [info.song.title, info.song.artist, info.song.playing].join("\n") : "none";
+        if (now === last) return;
+        const first = last === null;
+        last = now;
+        if (info.ask) {
           song.innerHTML = `<button class="list-row">${ic("music")}<span class="t">Deixar ler o Spotify<small>Ligue o Kitsune Pixel na tela que abrir. Só a música é lida, nenhuma notificação.</small></span>${ic("right", "s")}</button>`;
-          $("button", song).onclick = () => window.KPAndroid.askMusic();
-        } else if (!info.supported) song.innerHTML = `<p class="hint" style="margin:0">Neste celular a música tocando ainda não é lida: a tela mostra o aviso de abrir o Spotify.</p>`;
-        else if (info.song) song.innerHTML = `<div class="list-row">${ic("music")}<span class="t">${esc(info.song.title || "")}<small>${esc(info.song.artist || "")}</small></span></div>`;
+          $("button", song).onclick = () => phone.askMusic();
+        } else if (!info.supported) song.innerHTML = `<p class="hint" style="margin:0">Aqui a música tocando não é lida: a tela mostra o aviso de abrir o Spotify.</p>`;
+        else if (info.song) song.innerHTML = `<div class="list-row">${ic("music")}<span class="t">${esc(info.song.title || "")}<small>${esc(info.song.artist || "")}${info.song.playing ? "" : " · pausada"}</small></span></div>`;
         else song.innerHTML = `<p class="hint" style="margin:0">Nada tocando no Spotify agora.</p>`;
-      }).catch(() => {});
+        // the core looks every 2 s: the preview is drawn once it knows the new song
+        if (!first) setTimeout(() => { if (box.isConnected) after(); }, 2500);
+      };
       drawSong();
-      every(5000, () => { if (box.isConnected) { drawSong(); after(); } });
+      every(phone ? 2000 : 10000, () => { if (box.isConnected) drawSong(); });
       box.append(song);
       box.append(section("Cena", seg(SPOTIFY_SCENES, () => spotifyOpts().scene, (v) => save({ scene: v }))));
       const t = h(`<div class="sec stack"></div>`);
