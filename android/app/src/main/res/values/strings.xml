@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kitsune Pixel</string>
+    <string name="channel_core">Conexão com a tela</string>
+    <string name="notif_title">Kitsune Pixel</string>
+    <string name="notif_starting">Iniciando…</string>
+    <string name="notif_running">Cuidando da tela</string>
+    <string name="notif_stop">Parar</string>
+</resources>
