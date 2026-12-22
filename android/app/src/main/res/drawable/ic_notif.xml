@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- written by tools/android_icon.py -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M3,3h2v1h1v1h4v-1h1v-1h2v6h-1v2h-1v1h-1v1h-2v-1h-1v-1h-1v-2h-1z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M1,0h1v1h-1zM14,0h1v1h-1zM1,1h2v1h-2zM13,1h2v1h-2zM1,2h3v1h-3zM12,2h3v1h-3zM1,3h4v1h-4zM11,3h4v1h-4zM1,4h14v1h-14zM1,5h14v1h-14zM1,6h14v1h-14zM1,7h3v1h-3zM5,7h6v1h-6zM12,7h3v1h-3zM0,8h4v1h-4zM5,8h6v1h-6zM12,8h4v1h-4zM0,9h16v1h-16zM0,10h16v1h-16zM1,11h14v1h-14zM2,12h12v1h-12zM4,13h8v1h-8zM6,14h1v1h-1zM9,14h1v1h-1zM7,15h2v1h-2z" />
 </vector>

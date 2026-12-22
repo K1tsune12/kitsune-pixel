@@ -12,13 +12,17 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
 
 /** The app's window: asks for the permissions, starts the service and shows the core's interface in a WebView. */
 class MainActivity : Activity() {
@@ -31,7 +35,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         web = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#14111A"))
+            setBackgroundColor(BACKGROUND)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -58,14 +62,20 @@ class MainActivity : Activity() {
                 }
             }
         }
+        web.addJavascriptInterface(Phone(), "KPAndroid")
+        // a WebView does not honor its own padding, so the frame around it keeps clear of the system bars
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(BACKGROUND)
+            addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         if (Build.VERSION.SDK_INT >= 30) {
-            web.setOnApplyWindowInsetsListener { view, insets ->
+            frame.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 WindowInsets.CONSUMED
             }
         }
-        setContentView(web)
+        setContentView(frame)
         web.loadDataWithBaseURL(null, LOADING, "text/html", "utf-8", null)
         if (askPermissions()) startCore()
     }
@@ -109,22 +119,54 @@ class MainActivity : Activity() {
                 setCookie(origin, "${Core.cookie}; Path=/")
                 flush()
             }
-            web.loadUrl("$origin/")
+            web.loadUrl("$origin/m/index.html")
             askBatteryOnce()
         }
     }
 
-    /** Android's own question to let the app run without battery limits, asked once. */
+    /** What the interface asks of the phone: the settings pages it cannot open by itself. */
+    private inner class Phone {
+        @JavascriptInterface
+        fun battery() = runOnUiThread {
+            if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
+                Toast.makeText(this@MainActivity, R.string.battery_ok, Toast.LENGTH_SHORT).show()
+            } else if (!open(batteryQuestion())) {
+                open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        }
+
+        /** Xiaomi's list of apps allowed to start by themselves; other phones open the app's own page. */
+        @JavascriptInterface
+        fun autostart() = runOnUiThread {
+            val xiaomi = Intent().setClassName("com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            if (!open(xiaomi)) open(appPage())
+        }
+
+        @JavascriptInterface
+        fun appSettings() = runOnUiThread { open(appPage()) }
+    }
+
+    private fun appPage() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+
     @SuppressLint("BatteryLife")
+    private fun batteryQuestion() =
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+
+    private fun open(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Android's own question to let the app run without battery limits, asked once. */
     private fun askBatteryOnce() {
         val prefs = getSharedPreferences("kp", MODE_PRIVATE)
         if (prefs.getBoolean("askedBattery", false)) return
         prefs.edit().putBoolean("askedBattery", true).apply()
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
-        try {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-        } catch (_: Exception) {
-        }
+        open(batteryQuestion())
     }
 
     @Deprecated("startActivityForResult is all a plain Activity has")
@@ -146,8 +188,9 @@ class MainActivity : Activity() {
     companion object {
         private const val ASK_PERMISSIONS = 1
         private const val PICK_FILE = 2
+        private val BACKGROUND = Color.parseColor("#0C0A10")
         private const val LOADING = """<!doctype html><html><body style="margin:0;height:100vh;display:flex;
-            align-items:center;justify-content:center;background:#14111A;color:#FFB27A;font:600 18px sans-serif;
+            align-items:center;justify-content:center;background:#0C0A10;color:#FFB35C;font:600 18px sans-serif;
             text-align:center">Acordando a raposa…</body></html>"""
     }
 }

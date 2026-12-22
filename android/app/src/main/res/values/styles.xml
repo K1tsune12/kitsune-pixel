@@ -6,6 +6,6 @@
         <item name="android:navigationBarColor">@color/night</item>
         <item name="android:colorAccent">@color/fox</item>
     </style>
-    <color name="night">#FF14111A</color>
-    <color name="fox">#FFFF8A3D</color>
+    <color name="night">#FF0C0A10</color>
+    <color name="fox">#FFFF7A1A</color>
 </resources>

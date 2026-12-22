@@ -24,7 +24,7 @@
     <application
         android:name=".KitsuneApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Kitsune"
         android:usesCleartextTraffic="true"
