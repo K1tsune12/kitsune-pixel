@@ -146,7 +146,7 @@ def start(files_dir: str, bridge) -> str:
 
     from idotmatrix.client import IDotMatrixClient
 
-    from . import remote
+    from . import android_media, nowplaying, remote
     from .api import Api
     from .device import DeviceService
     from .library import Library
@@ -163,6 +163,7 @@ def start(files_dir: str, bridge) -> str:
     api = Api(library, device_factory=lambda emit: DeviceService(emit, client_factory=client_factory,
                                                                  scanner=scanner))
     api._headless = True
+    api._live.nowplaying = nowplaying.NowPlaying(reader=android_media.Reader(bridge))
     settings = library.settings
     config = remote.RemoteConfig(folder)
     server = remote.RemoteServer(api, resource_dir() / "ui", config, api._events,

@@ -13,11 +13,17 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-/** What the Python core asks of Android: new Bluetooth links and a scan for displays. */
+/** What the Python core asks of Android: new Bluetooth links, a scan for displays and what Spotify plays. */
 @SuppressLint("MissingPermission")
 class KpBridge(private val context: Context) {
 
+    private val music = Music(context)
+
     fun newLink(): BleLink = BleLink(context)
+
+    fun nowPlaying(): String? = music.now()
+
+    fun cover(): ByteArray? = music.cover()
 
     /** Looks for iDotMatrix displays (names starting with IDM-) for timeoutMs. Returns a JSON list. */
     fun scan(timeoutMs: Long): String {

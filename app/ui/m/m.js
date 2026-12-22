@@ -693,11 +693,16 @@
         after();
       };
       const song = h(`<div class="sec"></div>`);
-      api("spotify_info").then((info) => {
-        if (!info.supported) song.innerHTML = `<p class="hint" style="margin:0">Neste celular a música tocando ainda não é lida: a tela mostra o aviso de abrir o Spotify.</p>`;
+      const drawSong = () => api("spotify_info").then((info) => {
+        if (window.KPAndroid && window.KPAndroid.musicAllowed && !window.KPAndroid.musicAllowed()) {
+          song.innerHTML = `<button class="list-row">${ic("music")}<span class="t">Deixar ler o Spotify<small>Ligue o Kitsune Pixel na tela que abrir. Só a música é lida, nenhuma notificação.</small></span>${ic("right", "s")}</button>`;
+          $("button", song).onclick = () => window.KPAndroid.askMusic();
+        } else if (!info.supported) song.innerHTML = `<p class="hint" style="margin:0">Neste celular a música tocando ainda não é lida: a tela mostra o aviso de abrir o Spotify.</p>`;
         else if (info.song) song.innerHTML = `<div class="list-row">${ic("music")}<span class="t">${esc(info.song.title || "")}<small>${esc(info.song.artist || "")}</small></span></div>`;
-        else song.innerHTML = `<p class="hint" style="margin:0">Nada tocando agora.</p>`;
+        else song.innerHTML = `<p class="hint" style="margin:0">Nada tocando no Spotify agora.</p>`;
       }).catch(() => {});
+      drawSong();
+      every(5000, () => { if (box.isConnected) { drawSong(); after(); } });
       box.append(song);
       box.append(section("Cena", seg(SPOTIFY_SCENES, () => spotifyOpts().scene, (v) => save({ scene: v }))));
       const t = h(`<div class="sec stack"></div>`);

@@ -7,4 +7,5 @@
     <string name="notif_running">Cuidando da tela</string>
     <string name="notif_stop">Parar</string>
     <string name="battery_ok">Já está sem restrição de bateria</string>
+    <string name="music_access">Kitsune Pixel (música do Spotify)</string>
 </resources>

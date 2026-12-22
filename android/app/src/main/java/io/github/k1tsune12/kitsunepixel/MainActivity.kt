@@ -3,6 +3,7 @@ package io.github.k1tsune12.kitsunepixel
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -141,6 +142,18 @@ class MainActivity : Activity() {
             val xiaomi = Intent().setClassName("com.miui.securitycenter",
                 "com.miui.permcenter.autostart.AutoStartManagementActivity")
             if (!open(xiaomi)) open(appPage())
+        }
+
+        /** Whether Spotify's song can be read (Android's notification access). */
+        @JavascriptInterface
+        fun musicAllowed(): Boolean = Music(this@MainActivity).allowed()
+
+        @JavascriptInterface
+        fun askMusic() = runOnUiThread {
+            val own = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                ComponentName(this@MainActivity, MusicAccess::class.java).flattenToString())
+            if (Build.VERSION.SDK_INT < 30 || !open(own)) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
         @JavascriptInterface
