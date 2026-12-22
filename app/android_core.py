@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import sys
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,10 @@ log = logging.getLogger(__name__)
 CONNECT_MS = 20_000
 DISCONNECT_MS = 6_000
 PORTS = range(47390, 47400)  # the usual one first; another app could hold it
+RECONNECT_AWAKE_SECONDS = 600
+FAST_ABOVE = 6000  # bytes of a GIF worth the fast Bluetooth link
+MOODS = {"foxclock": "De olho no relógio", "clock": "De olho no relógio", "weather": "Farejando se vem chuva",
+         "pet": "Brincando com o bichinho", "sound": "Dançando no ritmo", "birthday": "De olho na tela"}
 UUID_READ_DATA = "0000fa03-0000-1000-8000-00805f9b34fb"
 UUID_DEVICE_NAME = "00002a00-0000-1000-8000-00805f9b34fb"
 
@@ -85,6 +90,11 @@ class AndroidTransport:
     async def write(self, data: bytes | bytearray, response: bool) -> None:
         await asyncio.to_thread(self._require().write, bytes(data), bool(response))
 
+    async def hurry(self, on: bool) -> None:
+        link = self._link
+        if link is not None and self.is_connected:
+            await asyncio.to_thread(link.hurry, on)
+
     async def read(self) -> bytes:
         return bytes(await asyncio.to_thread(self._require().read, UUID_READ_DATA))
 
@@ -134,6 +144,77 @@ def _setup_logging(folder: Path) -> None:
     logging.getLogger("bleak").setLevel(logging.WARNING)
 
 
+def needs_awake(api, now: float, lost_at: float | None) -> bool:
+    """Whether the phone's processor has to stay on with its screen off. A display that plays by itself, or no display
+    at all, does not need it: Android wakes the app when the display goes away."""
+    from . import birthday
+
+    device, live = api._device, api._live
+    if api._busy.locked() or device.state == "connecting":
+        return True
+    if device.state == "reconnecting":  # a display that stays away is looked for only when the phone is awake
+        return lost_at is not None and now - lost_at < RECONNECT_AWAKE_SECONDS
+    if device.state != "connected" or (device.info or {}).get("screenOn") is False:
+        return False
+    if live.pinned or live._party_until or (not live.paused and live._live_steps()):
+        return True
+    options = live.birthday_options()
+    return bool(options["party"] and birthday.is_today(options, live._today()))
+
+
+def mood(api) -> str:
+    """What the notification says the fox is up to."""
+    device, live = api._device, api._live
+    if device.state in ("connecting", "reconnecting"):
+        return "Farejando a sua tela…"
+    if device.state != "connected":
+        return "Cochilando até a tela aparecer"
+    if (device.info or {}).get("screenOn") is False:
+        return "Shhh, a tela está dormindo"
+    up = live.pinned or live.showing
+    if up == "spotify":
+        return "Balançando o rabo com a sua música" if live.nowplaying.playing() else "De orelha em pé, esperando a música"
+    return MOODS.get(up, "Correndo atrás dos pixels")
+
+
+def _save_battery(api, bridge) -> None:
+    """Rides on the core's one-second tick: the wake lock and the notification follow what goes on, and the looks for
+    a running game, which a phone never has, are left out."""
+    live, device = api._live, api._device
+    live._watch_game = lambda now: None
+    tick, upload = live.tick, device.upload
+    seen = {"awake": None, "text": None, "lost": None}
+
+    def quiet_tick() -> None:
+        try:
+            tick()
+        finally:
+            now = time.monotonic()
+            seen["lost"] = (seen["lost"] or now) if device.state == "reconnecting" else None
+            awake, text = needs_awake(api, now, seen["lost"]), mood(api)
+            if text != seen["text"]:
+                seen["text"] = text
+                bridge.say(text)
+            if awake != seen["awake"]:
+                seen["awake"] = awake
+                log.info("keeping the phone awake: %s", awake)
+                bridge.keepAwake(awake)
+
+    async def quick_upload(gif, *args, **kwargs):
+        manager = getattr(device._client, "_connection_manager", None) or getattr(device._client, "connection_manager", None)
+        transport = getattr(manager, "_transport", None)
+        fast = len(gif) > FAST_ABOVE and hasattr(transport, "hurry")
+        if fast:
+            await transport.hurry(True)
+        try:
+            return await upload(gif, *args, **kwargs)
+        finally:
+            if fast:
+                await transport.hurry(False)
+
+    live.tick, device.upload = quiet_tick, quick_upload
+
+
 def start(files_dir: str, bridge) -> str:
     """Starts the core once per process. Returns JSON: the port and the cookie the WebView signs in with."""
     global _core
@@ -145,6 +226,9 @@ def start(files_dir: str, bridge) -> str:
     labcms.install()  # Pillow on Android has no littleCMS; before idotmatrix imports ImageCms
 
     from idotmatrix.client import IDotMatrixClient
+
+    from . import fullgif
+    fullgif.install()  # Pillow 11 crops the frames of a GIF, and the display then blinks around them
 
     from . import android_media, nowplaying, remote
     from .api import Api
@@ -163,12 +247,16 @@ def start(files_dir: str, bridge) -> str:
     api = Api(library, device_factory=lambda emit: DeviceService(emit, client_factory=client_factory,
                                                                  scanner=scanner))
     api._headless = True
-    api._live.nowplaying = nowplaying.NowPlaying(reader=android_media.Reader(bridge))
+    playing = api._live.nowplaying = nowplaying.NowPlaying(reader=android_media.Reader(bridge))
+    # the Spotify screen follows closely; for the headphones on the other screens a slower look is enough
+    playing.pace = lambda: nowplaying.POLL_SECONDS if "spotify" in (api._live.pinned, api._live.showing) else 6.0
+    _save_battery(api, bridge)
     settings = library.settings
     config = remote.RemoteConfig(folder)
     server = remote.RemoteServer(api, resource_dir() / "ui", config, api._events,
                                  language=lambda: settings.get("language", "pt-BR"),
                                  local_token=os.urandom(24).hex())
+    server.poll = 3.0
     api._remote = server
     for port in PORTS:
         server.port_now = port

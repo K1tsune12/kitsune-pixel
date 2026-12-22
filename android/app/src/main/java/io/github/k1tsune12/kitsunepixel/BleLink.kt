@@ -73,7 +73,10 @@ class BleLink(private val context: Context) {
                 }
                 g.close()
                 if (gatt === g) gatt = null
-                if (was) listener?.onDisconnected()
+                if (was) {
+                    Awake.nudge(context)
+                    listener?.onDisconnected()
+                }
             }
         }
 
@@ -175,8 +178,14 @@ class BleLink(private val context: Context) {
         } catch (e: IOException) {
             Log.w(TAG, "MTU stays at $mtu: ${e.message}")
         }
-        gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+        hurry(false)
         Log.i(TAG, "connected to $address, MTU $mtu")
+    }
+
+    /** The fast link costs battery on both ends: only for a long send. The balanced one carries the live screens. */
+    fun hurry(on: Boolean) {
+        gatt?.requestConnectionPriority(
+            if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
     }
 
     fun write(data: ByteArray, withResponse: Boolean) {

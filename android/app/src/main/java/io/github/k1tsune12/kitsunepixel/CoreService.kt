@@ -10,18 +10,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.Process
 import android.util.Log
 import kotlin.concurrent.thread
 
 /**
- * Keeps the core alive with the phone locked: a foreground service of the connectedDevice type, with a partial wake
- * lock so the live screens keep their timing while the screen is off.
+ * Keeps the core alive with the phone locked: a foreground service of the connectedDevice type. The processor
+ * is kept on only while a live screen needs its timing (Awake).
  */
 class CoreService : Service() {
-
-    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,13 +31,14 @@ class CoreService : Service() {
             },
         )
         goForeground(getString(R.string.notif_starting))
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KitsunePixel:core")
-            .apply { setReferenceCounted(false); acquire() }
+        running = this
+        Awake.hold(this, true)  // while it starts; from then on the core says when (KpBridge.keepAwake)
         Core.start(this)
         Core.whenReady {
-            val text = Core.error?.let { "Erro: $it" } ?: getString(R.string.notif_running)
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+            Core.error?.let {
+                show("Erro: $it")
+                Awake.hold(this, false)
+            }
         }
     }
 
@@ -60,9 +58,13 @@ class CoreService : Service() {
     }
 
     override fun onDestroy() {
-        wakeLock?.let { if (it.isHeld) it.release() }
+        running = null
+        Awake.hold(this, false)
         super.onDestroy()
     }
+
+    private fun show(text: String) =
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
 
     private fun goForeground(text: String) {
         val notification = notification(text)
@@ -86,6 +88,7 @@ class CoreService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.notif_stop), stop).build())
             .build()
     }
@@ -95,6 +98,13 @@ class CoreService : Service() {
         private const val CHANNEL = "core"
         private const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "io.github.k1tsune12.kitsunepixel.STOP"
+
+        @Volatile private var running: CoreService? = null
+
+        /** What the notification says. */
+        fun say(text: String) {
+            running?.show(text)
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, CoreService::class.java))

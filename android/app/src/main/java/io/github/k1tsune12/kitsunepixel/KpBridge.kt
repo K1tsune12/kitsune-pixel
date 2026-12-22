@@ -21,6 +21,10 @@ class KpBridge(private val context: Context) {
 
     fun newLink(): BleLink = BleLink(context)
 
+    fun keepAwake(on: Boolean) = Awake.hold(context, on)
+
+    fun say(text: String) = CoreService.say(text)
+
     fun nowPlaying(): String? = music.now()
 
     fun cover(): ByteArray? = music.cover()

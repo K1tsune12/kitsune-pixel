@@ -85,7 +85,6 @@ class NowPlaying:
         self._mpris = mpris.Reader()  # Linux
         self._info: dict | None = None
         self._at = 0.0
-        self._wanted = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._cover_key: tuple | None = None
@@ -93,6 +92,7 @@ class NowPlaying:
         self._cover_looks = 0
         self._changed_at = 0.0  # when the song last changed
         self._gone_at = 0.0  # since when nothing plays (0: something does)
+        self.pace = lambda: POLL_SECONDS  # seconds to the next look
 
     @property
     def supported(self) -> bool:
@@ -131,7 +131,7 @@ class NowPlaying:
             info = self._steady(info, time.time())
             with self._lock:
                 self._info, self._at = info, time.time()
-            time.sleep(POLL_SECONDS)
+            time.sleep(self.pace())
 
     def _steady(self, info: dict | None, now: float) -> dict | None:
         """The same look without the hiccups of a song change: a moment of nothing keeps the last song up, and a moment

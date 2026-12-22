@@ -3,8 +3,7 @@
     <string name="app_name">Kitsune Pixel</string>
     <string name="channel_core">Conexão com a tela</string>
     <string name="notif_title">Kitsune Pixel</string>
-    <string name="notif_starting">Iniciando…</string>
-    <string name="notif_running">Cuidando da tela</string>
+    <string name="notif_starting">A raposa está se espreguiçando…</string>
     <string name="notif_stop">Parar</string>
     <string name="battery_ok">Já está sem restrição de bateria</string>
     <string name="music_access">Kitsune Pixel (música do Spotify)</string>

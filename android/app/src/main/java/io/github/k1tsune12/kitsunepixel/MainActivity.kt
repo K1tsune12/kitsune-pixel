@@ -198,6 +198,24 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("onBackPressed is all a plain Activity has before Android 13's callback")
+    /** Out of sight the page stands still: no scripts, no drawing. The core goes on by itself. */
+    private val rest = Runnable {
+        web.onPause()
+        web.pauseTimers()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        web.postDelayed(rest, 1500)  // the page first hears that it is hidden and lets its connection go
+    }
+
+    override fun onStart() {
+        super.onStart()
+        web.removeCallbacks(rest)
+        web.resumeTimers()
+        web.onResume()
+    }
+
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
     }

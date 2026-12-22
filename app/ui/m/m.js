@@ -111,17 +111,25 @@
   }
 
   function listen() {
-    const source = new EventSource("/events");
-    let opened = false;
-    source.onopen = async () => {
-      if (opened) { try { await loadState(); onEvent("device", S.device); onEvent("live", S.live); } catch (_) { /* later */ } }
-      opened = true;
+    let opened = false, source = null;
+    // out of sight nothing is listened to; back in sight it opens again and the state is read anew
+    const follow = () => {
+      if (document.hidden) { if (source) source.close(); source = null; } else if (!source) open();
     };
-    source.onmessage = (e) => {
-      let event;
-      try { event = JSON.parse(e.data); } catch (_) { return; }
-      onEvent(event.kind, event.payload);
+    const open = () => {
+      source = new EventSource("/events");
+      source.onopen = async () => {
+        if (opened) { try { await loadState(); onEvent("device", S.device); onEvent("live", S.live); } catch (_) { /* later */ } }
+        opened = true;
+      };
+      source.onmessage = (e) => {
+        let event;
+        try { event = JSON.parse(e.data); } catch (_) { return; }
+        onEvent(event.kind, event.payload);
+      };
     };
+    document.addEventListener("visibilitychange", follow);
+    open();
   }
 
   const linking = () => ["connecting", "reconnecting"].includes(S.device && S.device.state);
@@ -257,7 +265,7 @@
       if (a.big && style !== "flat") LED.drawLeds(canvas, p._rgb[i], p.width, p.height, style);
       else quickLeds(canvas, p._rgb[i], p.width, p.height, style);
     }
-    requestAnimationFrame(tick);
+    setTimeout(() => requestAnimationFrame(tick), 30);  // the LED pictures change a few times a second, not 60
   }
   requestAnimationFrame(tick);
 

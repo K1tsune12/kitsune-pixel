@@ -303,6 +303,7 @@ class RemoteServer:
         self.ui_dir = Path(ui_dir).resolve()
         self.config = config
         self.events = events
+        self.poll = 0.5  # seconds between looks for a stop; a request is answered at once anyway
         self.language = language
         self.limiter = LoginLimiter()
         self._server: _HttpServer | None = None
@@ -344,7 +345,7 @@ class RemoteServer:
             log.warning("remote: could not listen on port %s: %s", self.port, error)
             return False
         self._server, self.error = server, None
-        self._thread = threading.Thread(target=server.serve_forever, name="remote-http", daemon=True)
+        self._thread = threading.Thread(target=server.serve_forever, args=(self.poll,), name="remote-http", daemon=True)
         self._thread.start()
         log.info("remote: listening on %s:%s", host, self.port)
         return True
