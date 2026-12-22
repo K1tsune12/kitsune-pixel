@@ -291,6 +291,53 @@ def test_weather_needs_a_place(setup):
     assert api.live_preview("weather")["width"] == 32
 
 
+def test_the_weather_is_fetched_as_often_as_chosen_and_soon_again_without_the_airport(setup):
+    api, clock, _ = setup
+    report = metar("SBBI", -25.40, -49.23, now=time.time())  # the report's age is checked against the real time
+    api._fetch = fake_fetch({"https://api.open-meteo.com": CURRENT, "https://geocoding-api": GEO,
+                             "https://aviationweather.gov": [report]})
+    api.set_weather_place("Curitiba")
+    api._live.weather = None
+    first = api._live.current_weather()
+    assert not first.get("partial") and first["observed"] == "SBBI"
+    calls = len(api._fetch.calls)
+    clock.advance(9 * 60)
+    api._live.current_weather()
+    assert len(api._fetch.calls) == calls  # the default is every 10 minutes
+    clock.advance(2 * 60)
+    api._live.current_weather()
+    assert len(api._fetch.calls) > calls
+    api.set_weather_look({"refresh": 30})
+    calls = len(api._fetch.calls)
+    clock.advance(20 * 60)
+    api._live.current_weather()
+    assert len(api._fetch.calls) == calls
+    # the airport's service fails: the forecast's guess shows, and it is fetched again in a few minutes
+    api._fetch = fake_fetch({"https://api.open-meteo.com": CURRENT, "https://aviationweather.gov": OSError("down")})
+    api._live.weather = None
+    guess = api._live.current_weather()
+    assert guess["partial"] and guess["kind"] == "rain"
+    clock.advance(weather.RETRY_PARTIAL_SECONDS + 1)
+    api._fetch.calls.clear()
+    api._live.current_weather()
+    assert api._fetch.calls
+
+
+def test_opening_the_app_fetches_the_weather_again(setup, monkeypatch):
+    api, clock, _ = setup
+    api.set_weather_place("Curitiba")
+    started = []
+    monkeypatch.setattr(scheduler.threading, "Thread", lambda target, daemon: type("T", (), {
+        "start": lambda self: (started.append(1), target())})())
+    api._fetch.calls.clear()
+    api._live.refresh_weather()
+    assert not api._fetch.calls  # it was fetched just now
+    clock.advance(weather.FRESH_ON_OPEN_SECONDS + 1)
+    api._live.refresh_weather()
+    assert any(url.startswith("https://api.open-meteo.com") for url in api._fetch.calls)
+    assert api._live.weather["fetched"] == clock()
+
+
 def test_disconnected_does_nothing(setup):
     api, clock, _ = setup
     api.set_playlist([{"live": "clock", "time": 10}])

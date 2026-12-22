@@ -142,6 +142,7 @@ class Api:
         if settings.get("autoConnect") and settings.get("deviceAddress"):
             threading.Thread(target=self._auto_connect, daemon=True).start()
         self._live.start()
+        self._live.refresh_weather(0)  # fetched as the app opens, before any screen asks for it
 
     def _auto_connect(self) -> None:
         settings = self._library.settings
@@ -181,6 +182,7 @@ class Api:
                     log.warning("sleep: could not let the link go (%s)", error or type(error).__name__)
                 log.info("sleep: display dark, Bluetooth link let go")
             return
+        self._live.refresh_weather()  # hours may have gone by
         link, self._wake_link = self._wake_link, None
         if not link or not link[0]:
             return
@@ -959,12 +961,14 @@ class Api:
 
     @_friendly
     def set_weather_look(self, options: dict) -> dict:
-        """How the weather screen looks: character, layout, unit and whether the character reacts."""
+        """How the weather screen looks: character, layout, unit and whether the character reacts, and how often the
+        weather is fetched again (minutes)."""
         previous = {**weather.DEFAULT_LOOK, **(self._library.settings.get("weatherLook") or {})}
         merged = {**previous, **(options or {})}
         clean = {"character": characters.clean(merged.get("character")),
                  "layout": merged.get("layout") if merged.get("layout") in weather.LAYOUTS else "scene",
-                 "unit": "F" if merged.get("unit") == "F" else "C", "react": bool(merged.get("react", True))}
+                 "unit": "F" if merged.get("unit") == "F" else "C", "react": bool(merged.get("react", True)),
+                 "refresh": weather.refresh_minutes(merged.get("refresh"))}
         self._remember("weatherLook", clean)
         self._live.sent_key = None  # the weather screen, if up, is drawn again with the new look
         return clean

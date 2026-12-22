@@ -199,7 +199,10 @@ def test_slot_time_can_count_plays_of_the_animation(api):
 
 def test_weather_look_and_clock_character_are_cleaned(api):
     look = api.set_weather_look({"layout": "info", "character": "penguin", "unit": "F"})
-    assert look == {"character": "penguin", "layout": "info", "unit": "F", "react": True}
+    assert look == {"character": "penguin", "layout": "info", "unit": "F", "react": True, "refresh": 10}
+    assert api.set_weather_look({"refresh": 5})["refresh"] == 5
+    assert api.set_weather_look({"refresh": 7})["refresh"] == 10  # only the offered choices
+    assert api.set_weather_look({"unit": "C"})["refresh"] == 10
     assert api.set_weather_look({"layout": "nope", "character": "someone"})["layout"] == "scene"
     assert api._library.settings["weatherLook"]["character"] == "fox"
     clock = api.set_clock({"style": 8, "fox": True, "character": "bunny", "scene": "sky", "extra": "temp", "react": False})

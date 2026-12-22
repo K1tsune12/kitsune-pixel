@@ -19,7 +19,10 @@ from collections.abc import Callable
 
 USER_AGENT = "KitsunePixel/1.0"
 TIMEOUT = 10
-REFRESH_SECONDS = 15 * 60
+REFRESH_MINUTES = (5, 10, 15, 30)  # how often the weather is fetched again, the user's pick (weatherLook.refresh)
+REFRESH_SECONDS = 10 * 60  # the default
+RETRY_PARTIAL_SECONDS = 3 * 60  # the airport's report could not be read: the forecast's guess is used until then
+FRESH_ON_OPEN_SECONDS = 2 * 60  # opening the app fetches it again unless it is newer than this
 
 STATES = {
     "AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas", "BA": "Bahia", "CE": "Ceará",
@@ -137,7 +140,10 @@ def current(lat: float, lon: float, fetch: Fetch = http_json) -> dict:
                     "sunrise": _hhmm(column("sunrise")[0] if column("sunrise") else None),
                     "sunset": _hhmm(column("sunset")[0] if column("sunset") else None)})
         out["days"] = days[1:4]
-    seen = observed(lat, lon, fetch)
+    reports = _metar_reports(lat, lon, fetch)
+    if reports is None:  # the report could not be fetched (not "no airport near"): try again soon
+        out["partial"] = True
+    seen = _nearest_report(reports or [], lat, lon)
     if seen:
         out.update(kind=seen["kind"], label=LABELS[seen["kind"]], observed=seen["station"])
         if seen.get("temp") is not None:
@@ -180,9 +186,8 @@ def metar_kind(report: dict) -> str | None:
     return None
 
 
-def observed(lat: float, lon: float, fetch: Fetch = http_json, now: float | None = None) -> dict | None:
-    """The newest report of the nearest airport within METAR_RANGE_KM, if it is recent and readable. Any failure
-    means no report: the forecast's own idea of now is used then."""
+def _metar_reports(lat: float, lon: float, fetch: Fetch) -> list | None:
+    """The airports' reports around the place, or None when the service could not be reached or read."""
     box = 0.35  # degrees, a little more than the range
     corners = ",".join(f"{v:.3f}" for v in (lat - box, lon - box, lat + box, lon + box))
     query = urllib.parse.urlencode({"bbox": corners, "format": "json"}, safe=",")  # the service wants plain commas
@@ -190,8 +195,16 @@ def observed(lat: float, lon: float, fetch: Fetch = http_json, now: float | None
         reports = fetch(f"{METAR_URL}?{query}")
     except Exception:
         return None
-    if not isinstance(reports, list):
-        return None
+    return reports if isinstance(reports, list) else None
+
+
+def observed(lat: float, lon: float, fetch: Fetch = http_json, now: float | None = None) -> dict | None:
+    """The newest report of the nearest airport within METAR_RANGE_KM, if it is recent and readable. Any failure
+    means no report: the forecast's own idea of now is used then."""
+    return _nearest_report(_metar_reports(lat, lon, fetch) or [], lat, lon, now)
+
+
+def _nearest_report(reports: list, lat: float, lon: float, now: float | None = None) -> dict | None:
     now = time.time() if now is None else now
     best = None
     for report in reports:
@@ -233,7 +246,23 @@ LABELS = {"clear": "Céu limpo", "partly": "Poucas nuvens", "cloudy": "Nublado",
           "rain": "Chuva", "snow": "Neve", "storm": "Tempestade"}
 
 LAYOUTS = ("fox", "info", "scene")
-DEFAULT_LOOK = {"character": "fox", "layout": "scene", "unit": "C", "react": True}
+DEFAULT_LOOK = {"character": "fox", "layout": "scene", "unit": "C", "react": True, "refresh": REFRESH_SECONDS // 60}
+
+
+def refresh_minutes(value) -> int:
+    """The user's pick of how often to fetch the weather, kept to the offered choices."""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return REFRESH_SECONDS // 60
+    return value if value in REFRESH_MINUTES else REFRESH_SECONDS // 60
+
+
+def max_age(data: dict, look: dict) -> int:
+    """Seconds until a fetched weather is fetched again: the user's pick, or a few minutes when the airport's report
+    was missing because the service failed."""
+    seconds = refresh_minutes(look.get("refresh")) * 60
+    return min(seconds, RETRY_PARTIAL_SECONDS) if data.get("partial") else seconds
 
 
 def to_unit(celsius, unit: str):

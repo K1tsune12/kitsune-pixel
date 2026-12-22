@@ -827,7 +827,7 @@
       if (!core().S.settings.weatherPlace) { core().toast("info", "Escolha o lugar primeiro"); $("#weatherQuery").focus(); return; }
       activate("Clima", () => core().call("show_live", "weather"));
     });
-    const look = () => ({ character: "fox", layout: "scene", unit: "C", react: true, ...(core().S.settings.weatherLook || {}) });
+    const look = () => ({ character: "fox", layout: "scene", unit: "C", react: true, refresh: 10, ...(core().S.settings.weatherLook || {}) });
     const setLook = async (change) => {
       core().S.settings.weatherLook = { ...look(), ...change };
       syncWeatherLook();
@@ -840,13 +840,14 @@
     M.weatherLook = look;
     chips($("#weatherLayout"), WEATHER_LAYOUTS, () => look().layout, (v) => setLook({ layout: v }));
     chips($("#weatherUnit"), [["C", "Celsius (°C)"], ["F", "Fahrenheit (°F)"]], () => look().unit, (v) => setLook({ unit: v }));
+    chips($("#weatherEvery"), [5, 10, 15, 30].map((m) => [m, `${m} min`]), () => String(look().refresh), (v) => setLook({ refresh: Number(v) }));
     charGrid($("#weatherChars"), () => look().character, (v) => setLook({ character: v }));
     $("#weatherReact").addEventListener("click", () => setLook({ react: !look().react }));
     syncWeatherLook();
   }
 
   function syncWeatherLook() {
-    ["#weatherLayout", "#weatherUnit", "#weatherChars"].forEach((id) => $(id)._sync?.());
+    ["#weatherLayout", "#weatherUnit", "#weatherEvery", "#weatherChars"].forEach((id) => $(id)._sync?.());
     $("#weatherReact").classList.toggle("on", M.weatherLook().react !== false);
   }
 
@@ -905,8 +906,8 @@
   }
 
   async function enterWeather() {
-    if (!core().S.settings.weatherPlace || M.weatherLoaded) return;
-    M.weatherLoaded = true;
+    // every visit: weather_info fetches again when the last fetch is older than the chosen interval
+    if (!core().S.settings.weatherPlace) return;
     try { showWeather(await window.pywebview.api.weather_info(false)); } catch (_) { /* offline: the card stays hidden */ }
     loadWeatherPreview();
   }

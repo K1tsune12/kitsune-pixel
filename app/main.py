@@ -129,7 +129,12 @@ def main() -> None:
     )
     keeper = desktop.WindowKeeper(window, settings, library.save_settings)
     keeper.bind()
-    tray = desktop.make_tray(samples.fox_frame(transparent=True).resize((64, 64)), keeper.show, keeper.quit,
+
+    def show_window() -> None:
+        keeper.show()
+        api._live.refresh_weather()  # opening it shows today's weather, not the last fetch's
+
+    tray = desktop.make_tray(samples.fox_frame(transparent=True).resize((64, 64)), show_window, keeper.quit,
                         settings.get("language", "pt-BR"))
     api._attach(window)
     api._desktop = (keeper, tray)
@@ -141,11 +146,12 @@ def main() -> None:
     window.events.loaded += api._on_loaded
     window.events.closing += keeper.on_closing
     window.events.minimized += keeper.on_minimized
+    window.events.restored += lambda: api._live.refresh_weather()  # back from the taskbar
     if LINUX:  # Qt there
         window.events.shown += lambda: desktop.watch_maximized_minimize(window, keeper.on_minimized)
     window.events.closed += tray.stop  # the icon goes first, so quitting looks done at once
     window.events.closed += api._shutdown
-    desktop.listen_for_show(keeper.show)
+    desktop.listen_for_show(show_window)
     desktop.watch_display(api._monitor_changed)
     desktop.watch_sleep(api._sleep_changed)
     tray.start()

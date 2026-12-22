@@ -901,6 +901,26 @@ class LiveScheduler:
         except Exception:  # offline: the clock goes on without it
             return None
 
+    def refresh_weather(self, older_than: float = weather.FRESH_ON_OPEN_SECONDS) -> None:
+        """Fetches the weather again in the background unless it is newer than older_than seconds: when the app
+        opens or its window comes back, so what it shows is today's and not the last fetch's."""
+        if not self._api._library.settings.get("weatherPlace"):
+            return
+        if self.weather and self._clock() - self.weather.get("fetched", 0) < older_than:
+            return
+
+        def fetch() -> None:
+            self._weather_error_at = 0.0
+            if self.weather:
+                self.weather = {**self.weather, "fetched": 0}  # stale: the next call fetches
+            try:
+                self.current_weather()
+            except Exception:
+                log.exception("weather: could not fetch it again")
+            self.sent_key = None  # a weather screen up is drawn again with it
+
+        threading.Thread(target=fetch, daemon=True).start()
+
     def current_weather(self, force_error: bool = False) -> dict | None:
         place = self._api._library.settings.get("weatherPlace")
         if not place:
@@ -909,7 +929,7 @@ class LiveScheduler:
             return None
         now = self._clock()
         fresh = self.weather and self.weather.get("place") == place.get("name") \
-            and now - self.weather["fetched"] < weather.REFRESH_SECONDS
+            and now - self.weather["fetched"] < weather.max_age(self.weather, self._weather_look())
         if fresh:
             return self.weather
         if not force_error and now - self._weather_error_at < 120:
