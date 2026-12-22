@@ -10,7 +10,7 @@ from __future__ import annotations
 from PIL import Image
 
 from . import gamer
-from .live import _canvas, _dim, _fox, _put, _text, _text_width
+from .live import _canvas, _dim, _put, _text, _text_width
 
 THEMES = ("arcade", "rpg", "retro", "cyber", "deck", "ps5", "laptop", "desktop")
 DEFAULT = {"theme": "arcade", "rows": ["cpu", "cputemp", "gputemp"], "every": 3}
@@ -97,9 +97,9 @@ def frames(snap: dict, history: list[dict], options: dict | None = None,
     for step in range(4):
         pal = gamer._rgb_palette(step) if opts["theme"] == "desktop" else gamer.PALETTES[opts["theme"]]
         img = _canvas()
-        _fox(img, 0, -1, blink=step == 3, classic=True)
+        gamer._gamer_fox(img, "blink" if step == 3 else gamer.EYES_FOR.get(react, "open"))
         if react != "calm":
-            gamer._reaction(img, react, step)
+            gamer._fox_reaction(img, react, step)
         _graph(img, rows[0], history, snap, pal, step, hot)
         for i, name in enumerate(rows):
             gamer._row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, opts["theme"] in ("arcade", "cyber"),

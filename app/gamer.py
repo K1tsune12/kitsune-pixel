@@ -9,9 +9,8 @@ from __future__ import annotations
 
 from PIL import Image
 
-from . import devices
-from .live import BASE, SMALL, _canvas, _dim, _fox, _glyph, _put, _text, _text_width
-from .samples import FOX_CLASSIC, blink_rows
+from . import bigpet, devices, standfox
+from .live import BASE, SMALL, _canvas, _dim, _glyph, _put, _text, _text_width
 
 THEMES = ("arcade", "rpg", "retro", "cyber", "ghost", "purple", "deck", "ps5", "laptop", "desktop")
 METRICS = ("cpu", "gpu", "ram", "vram", "gputemp", "cputemp", "bat")
@@ -110,9 +109,6 @@ def _rgb_palette(step: int) -> dict:
             "bars": [devices.rainbow(base + i * 0.33) for i in range(3)]}
 
 
-# the fox's own drawing, in purples, for the purple theme
-PURPLE_FOX = {"O": (165, 85, 250), "S": (125, 60, 205), "d": (70, 30, 120), "P": (255, 120, 210),
-              "W": (240, 225, 255), "K": (30, 8, 50), "Y": (255, 200, 90)}
 GHOST_TOP, GHOST_BOTTOM =(22, 0, 40), (75, 12, 105)  # the purple gradient behind everything
 
 # an original little ghost that floats where the fox would be; its hem waves
@@ -135,6 +131,60 @@ GHOST_HEMS = [".DD.DDD.DDD.DD..", "..DD.DDD.DDD.DD."]
 GHOST_COLORS = {"G": (160, 90, 240), "H": (215, 175, 255), "W": (255, 255, 255), "K": (35, 10, 60),
                 "P": (255, 120, 200), "D": (115, 55, 190)}
 HEADSET = (70, 70, 90)
+
+# the fox in the corner of the FPS and monitor screens: the pet's own head (the standing fox's, 16 x 14), not the
+# round first fox that read as a cat. Its gaming headset is the pet's, fitted to the corner's 16 columns.
+PURPLE_COAT = {"O": (165, 85, 250), "D": (125, 60, 205), "d": (70, 30, 120), "L": (240, 225, 255),
+               "W": (240, 225, 255), "G": (200, 180, 235), "K": (30, 8, 50), "N": (30, 8, 50), "H": (255, 255, 255),
+               "Y": (255, 200, 90), "P": (255, 120, 210)}
+EYES_FOR = {"sweat": "wide", "fire": "half", "party": "happy"}  # as the pet looks when a game goes so
+CORNER_FOX = {
+    "band": [(x, 2) for x in range(4, 12)] + [(3, 3), (2, 4), (1, 5), (12, 3), (13, 4), (14, 5)],
+    "cups": [(x, y) for x in (0, 15) for y in range(5, 10)],  # thin, so the white cheeks still show
+    "glow": [(0, 7), (15, 7)],
+    "mic": [(0, 10), (1, 11), (2, 12)], "tip": (3, 12),
+    "visor": (2, 13, 7), "sweat": (13, 2), "fire": (5, 10, 1), "party": [(15, 0), (0, 13), (15, 13), (0, 0)],
+}
+
+
+def _gamer_fox(img: Image.Image, eyes: str = "open", coat: dict | None = None) -> None:
+    """The pet's fox head in the corner (x 0 to 15, y 0 to 13). eyes: the pet's eye modes (open, blink, wide...)."""
+    g: dict = {}
+    standfox._head(g, 0, eyes, False)
+    colors = coat or standfox.palette(bigpet.spec_for("fox")["palette"])
+    for (x, y), ch in g.items():
+        _put(img, x - 1, y - 1, colors[ch])
+
+
+def _gamer_headset(img: Image.Image, step: int, glow=None) -> None:
+    """The gaming headset made for the corner fox: band, cups with a light, and a mic to its mouth."""
+    fox = CORNER_FOX
+    for x, y in fox["band"] + fox["cups"] + fox["mic"]:
+        _put(img, x, y, HEADSET)
+    glow = glow or [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
+    for x, y in fox["glow"]:
+        _put(img, x, y, glow)
+    _put(img, *fox["tip"], (255, 60, 50) if step % 2 == 0 else (90, 20, 20))
+
+
+def _fox_reaction(img: Image.Image, kind: str, step: int) -> None:
+    """Sweat, fire and party for the corner fox, placed for its drawing."""
+    fox = CORNER_FOX
+    if kind == "sweat":
+        x, y = fox["sweat"]
+        y += step % 3
+        _put(img, x, y, (120, 200, 255))
+        _put(img, x, y + 1, (60, 140, 255))
+    elif kind == "fire":
+        left, right, top = fox["fire"]
+        flames = [(255, 60, 20), (255, 140, 20), (255, 220, 60)]
+        for i, x in enumerate(range(left, right + 1)):
+            for dy in range(2 + (i + step) % 2):  # licking up two or three pixels
+                _put(img, x, top - dy, flames[(i + step + dy) % 3])
+    elif kind == "party":
+        for i, (x, y) in enumerate(fox["party"]):
+            if (i + step) % 2 == 0:
+                _put(img, x, y, (255, 240, 120) if i % 2 else (255, 255, 255))
 
 
 def _picked(options: dict | None, name: str) -> int | None:
@@ -321,19 +371,16 @@ def _ghost(img: Image.Image, step: int) -> None:
                 _put(img, x, y - 1 + bob, GHOST_COLORS[ch])
 
 
-def _purple_fox(img: Image.Image, blink: bool) -> None:
-    rows = blink_rows(FOX_CLASSIC, True) if blink else FOX_CLASSIC
-    for y, row in enumerate(rows):
-        for x, ch in enumerate(row):
-            if ch in PURPLE_FOX:
-                _put(img, x, y - 1, PURPLE_FOX[ch])
+def _purple_fox(img: Image.Image, eyes: str = "open") -> None:
+    _gamer_fox(img, eyes, PURPLE_COAT)
 
 
 def _visor(img: Image.Image, step: int) -> None:
     """Cyber: a glowing visor over the eyes."""
-    for x in range(2, 14):
-        _put(img, x, 6, (0, 255, 240) if (x + step) % 6 else (255, 255, 255))
-        _put(img, x, 7, (0, 110, 150))
+    left, right, y = CORNER_FOX["visor"]
+    for x in range(left, right + 1):
+        _put(img, x, y, (0, 255, 240) if (x + step) % 6 else (255, 255, 255))
+        _put(img, x, y + 1, (0, 110, 150))
 
 
 def _cyber_finish(img: Image.Image, step: int) -> None:
@@ -443,14 +490,17 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
             _ghost(img, step)
         elif theme == "purple":
             _gradient(img)
-            _purple_fox(img, blink=step == 3)
-            _headset(img, step, glow=glow)
+            _purple_fox(img, "blink" if step == 3 else EYES_FOR.get(react, "open"))
+            _gamer_headset(img, step, glow=glow)
         else:
-            _fox(img, 0, -1, blink=step == 3, classic=True)  # the first fox: its headset was drawn for it
-            _headset(img, step, glow=glow)
+            _gamer_fox(img, "blink" if step == 3 else EYES_FOR.get(react, "open"))
+            _gamer_headset(img, step, glow=glow)
         if theme == "cyber" and step != 3 and own is None:
             _visor(img, step)
-        _reaction(img, react, step)
+        if own is None and theme != "ghost":
+            _fox_reaction(img, react, step)
+        else:
+            _reaction(img, react, step)
         _fps(img, snap.get("fps"), pal, step, badge, slow)
         for i, name in enumerate(rows):
             _row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, theme in ("arcade", "cyber"), step, hot)
