@@ -563,6 +563,59 @@ def dark_menus() -> None:
         log.info("dark menus are not available on this Windows")
 
 
+def _menu_spot(x: int, y: int) -> tuple[int, int, int]:
+    """Where a tray menu should open for a right click at (x, y), as (x, y, TrackPopupMenuEx alignment flags): inside
+    the monitor's work area, on the side away from the taskbar wherever that sits. A menu that Windows pushed onto
+    the taskbar (a taskbar at the top, as pystray always opens it above the cursor) is drawn under it, and clicks on
+    those items reach the taskbar instead."""
+    import ctypes.wintypes
+
+    TOP, BOTTOM, LEFT, RIGHT = 0x0000, 0x0020, 0x0000, 0x0008
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", ctypes.wintypes.RECT),
+                    ("rcWork", ctypes.wintypes.RECT), ("dwFlags", ctypes.c_ulong)]
+
+    user32 = ctypes.windll.user32
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    user32.MonitorFromPoint.argtypes = [ctypes.wintypes.POINT, ctypes.c_ulong]
+    user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(info)
+    monitor = user32.MonitorFromPoint(ctypes.wintypes.POINT(x, y), 2)  # MONITOR_DEFAULTTONEAREST
+    if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+        return x, y, RIGHT | BOTTOM
+    work = info.rcWork
+    middle_x, middle_y = (work.left + work.right) // 2, (work.top + work.bottom) // 2
+    flags = (LEFT if x < middle_x else RIGHT) | (TOP if y < middle_y else BOTTOM)
+    return min(max(x, work.left), work.right - 1), min(max(y, work.top), work.bottom - 1), flags
+
+
+def _tray_icon_class(pystray):
+    """pystray's Windows icon with its menu kept off the taskbar (see _menu_spot)."""
+    import ctypes.wintypes
+
+    from pystray._util import win32
+
+    base = pystray.Icon
+
+    class TrayIcon(base):
+        def _on_notify(self, wparam, lparam):
+            if not (self._menu_handle and lparam == win32.WM_RBUTTONUP):
+                return super()._on_notify(wparam, lparam)
+            win32.SetForegroundWindow(self._hwnd)  # TrackPopupMenuEx needs it, as in pystray
+            point = ctypes.wintypes.POINT()
+            win32.GetCursorPos(ctypes.byref(point))
+            x, y, flags = _menu_spot(point.x, point.y)
+            hmenu, descriptors = self._menu_handle
+            index = win32.TrackPopupMenuEx(hmenu, flags | win32.TPM_RETURNCMD, x, y, self._menu_hwnd, None)
+            ctypes.windll.user32.PostMessageW(self._hwnd, 0, 0, 0)  # WM_NULL, so the menu closes cleanly next time
+            if index > 0:
+                descriptors[index - 1](self)
+
+    return TrayIcon
+
+
 class Tray:
     def __init__(self, icon_image, on_open, on_quit, language: str = "pt-BR"):
         self._image = icon_image
@@ -583,7 +636,7 @@ class Tray:
             return
         self._pystray = pystray
         dark_menus()
-        self._icon = pystray.Icon("kitsune-pixel", self._image, APP_NAME, menu=self._menu())
+        self._icon = _tray_icon_class(pystray)("kitsune-pixel", self._image, APP_NAME, menu=self._menu())
         self._icon.run_detached()
 
     def _menu(self):

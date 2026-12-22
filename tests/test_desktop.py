@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from app import desktop
@@ -234,3 +236,14 @@ def test_on_wayland(monkeypatch):
     monkeypatch.setattr(desktop, "LINUX", False)
     monkeypatch.delenv("QT_QPA_PLATFORM")
     assert desktop.on_wayland() is False
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows tray menus")
+def test_the_tray_menu_opens_away_from_the_taskbar():
+    # a click at the very top (a taskbar up there) opens the menu downward, one at the bottom opens it upward; the
+    # spot is always inside the work area, never on the taskbar, where clicks on the menu would reach the taskbar
+    TOP_TO_BOTTOM = 0x0020
+    x, y, flags = desktop._menu_spot(10, 0)
+    assert not flags & TOP_TO_BOTTOM and y >= 0
+    x, y, flags = desktop._menu_spot(10, 100_000)
+    assert flags & TOP_TO_BOTTOM and y < 100_000
