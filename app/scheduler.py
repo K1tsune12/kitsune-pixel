@@ -2,8 +2,8 @@
 Live screens, which only work while the app runs: the display's own clock, the fox clock and the fox weather.
 
 Two ways they reach the display:
-- pinned: the user showed one on purpose; it stays and is refreshed (the fox clock every minute, the weather every
-  15 minutes) until something else is shown,
+- pinned: the user showed one on purpose; it stays and is refreshed (the fox clock every minute, the weather at the
+  interval the user picked, 10 minutes by default) until something else is shown,
 - in the playlist: a position can hold a live screen with its own time. Its device slot stays empty, so with the app
   closed the device plays only the GIFs. With the app open, the GIFs between two live screens play on the device by
   themselves; when their time is up the app shows the live screen, then writes the next GIF's slot again (the device

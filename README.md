@@ -100,7 +100,7 @@ back to what it was showing.
   They need the app open; with it closed the display skips their places and plays only the GIFs.
 - **Weather**: type a Brazilian CEP or a city name. The page shows feels like, high and low, chance of rain,
   humidity, wind, UV index, sunrise and sunset and the next three days. The display gets one of three looks,
-  refreshed every 15 minutes: a little landscape where the character peeks out of the grass (or the snow) with the
+  refreshed every 10 minutes (or 5, 15 or 30, your pick) and whenever the app opens: a little landscape where the character peeks out of the grass (or the snow) with the
   rain, snow, fog or lightning falling around it, the character beside the sky icon and the temperature, or a panel
   that also pages through the day's range, feels like, rain chance, humidity, wind and UV. Celsius or Fahrenheit.
 - **Characters**: the fox, an arctic fox, a purple fox, a fennec, a cat, a bunny, a frog, a penguin, or your own

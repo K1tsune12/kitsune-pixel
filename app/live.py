@@ -3,7 +3,7 @@ Screens the app draws itself, with the fox: a clock, the weather and a countdown
 canvas and scaled to the panel, then encoded like any other GIF (same palette rules, same LED correction).
 
 The clock and the weather need the app running, because a GIF cannot know the time: the app sends a fresh one every
-minute (clock) or every 15 minutes (weather). The countdown is one GIF that holds the whole countdown, so it keeps
+minute (clock) or every 10 minutes or so (weather, the user picks). The countdown is one GIF that holds the whole countdown, so it keeps
 going with the PC off.
 """
 from __future__ import annotations
