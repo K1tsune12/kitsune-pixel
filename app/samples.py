@@ -6,6 +6,8 @@ import math
 
 from PIL import Image
 
+from . import fullgif
+
 FOX = [  # tall ears, a darker brow, amber eyes, white cheeks flaring out and a V muzzle down to the nose
     ".O............O.",
     ".OO..........OO.",
@@ -76,11 +78,7 @@ def fox_frame(blink: bool = False, transparent: bool = False, classic: bool = Fa
 
 
 def _gif(frames: list[Image.Image], durations: list[int]) -> bytes:
-    buffer = io.BytesIO()
-    frames = [frame.convert("RGB") for frame in frames]
-    frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], duration=durations, loop=0,
-                   disposal=2, optimize=False)
-    return buffer.getvalue()
+    return fullgif.animation([frame.convert("RGB") for frame in frames], durations)
 
 
 def fox_gif() -> bytes:

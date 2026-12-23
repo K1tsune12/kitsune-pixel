@@ -200,7 +200,7 @@ function Content() {
     clock: t.clock, foxclock: t.clock, weather: t.weather, gamer: t.gamer, pet: t.pet, scene: t.scene, intro: t.intro, sound: t.sound, monitor: t.monitor, spotify: "Spotify",
   };
   const now = screens[kind] || live?.label || (live?.paused ? "" : t.playlist);
-  const machines: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: t.laptop, desktop: t.desktop };
+  const machines: Record<string, string> = { deck: "Steam Deck", ps5: "PS5", laptop: t.laptop, desktop: t.desktop, phone: t.phone };
   const saved = quick?.saved;
 
   return (

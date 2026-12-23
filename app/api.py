@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import birthday, characters, convert, dance, desktop, devices, gamer, live, models, modes, pet, remote, samples, scheduler, weather
+from . import birthday, characters, convert, dance, desktop, devices, fullgif, gamer, live, models, modes, pet, remote, samples, scheduler, weather
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
@@ -887,13 +887,10 @@ class Api:
     @_friendly
     def save_animation(self, name: str, frames_base64: list, durations: list, width: int, height: int) -> dict:
         """Stores frames drawn by the UI (text, effect, lamp) as a GIF item, so it can go into the playlist."""
-        buffer = io.BytesIO()
         source = _frames_source(frames_base64, durations, width, height)
-        frames = [frame.convert("RGB") for frame in source.frames]
-        frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], loop=0, disposal=2,
-                       optimize=False, duration=source.durations)
+        data = fullgif.animation([frame.convert("RGB") for frame in source.frames], source.durations)
         name = " ".join(str(name or "").split())[:40] or "Animação"
-        meta = self._library.import_bytes(f"{name}.gif", buffer.getvalue())
+        meta = self._library.import_bytes(f"{name}.gif", data)
         self._library.rename(meta["id"], name)  # the file name loses dashes and colons on the way in
         meta = self._library.set_params(meta["id"], {**meta["params"], "resample": "pixel", "colors": "auto"})
         return self._item_summary(meta)
@@ -987,7 +984,7 @@ class Api:
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
         if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound", "monitor", "spotify"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
-        if options and kind in ("pet", "weather", "spotify"):
+        if options and kind in ("pet", "weather", "spotify", "scene"):
             return self._live.preview_with(kind, self._clean_look(options) if kind == "weather" else options)
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)

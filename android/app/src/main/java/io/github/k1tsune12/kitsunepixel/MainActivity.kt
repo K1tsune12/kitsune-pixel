@@ -61,7 +61,12 @@ class MainActivity : Activity() {
                     filePick?.onReceiveValue(null)
                     filePick = callback
                     return try {
-                        startActivityForResult(params.createIntent(), PICK_FILE)
+                        // the page's own intent asks for its first type only, which was GIF: photos were left out
+                        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                        }, PICK_FILE)
                         true
                     } catch (_: Exception) {
                         filePick = null
@@ -202,7 +207,12 @@ class MainActivity : Activity() {
     @Deprecated("startActivityForResult is all a plain Activity has")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == PICK_FILE) {
-            filePick?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            val several = data?.clipData  // where the pictures come when more than one can be picked
+            filePick?.onReceiveValue(when {
+                resultCode != RESULT_OK || data == null -> null
+                several != null && several.itemCount > 0 -> Array(several.itemCount) { several.getItemAt(it).uri }
+                else -> data.data?.let { arrayOf(it) }
+            })
             filePick = null
             return
         }

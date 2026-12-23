@@ -155,10 +155,14 @@ class Source:
         return self.frames[0].size
 
 
+def _extent_size(box) -> tuple[int, int]:
+    return box[2] - box[0], box[3] - box[1]
+
+
 def decode(path: str) -> Source:
     """Reads every frame of a GIF/WebP/APNG (or one frame of a still image) as full RGBA frames."""
     from PIL import GifImagePlugin
-    GifImagePlugin.LOADING_STRATEGY = GifImagePlugin.LoadingStrategy.RGB_AFTER_DIFFERENT_PALETTE_ONLY
+    GifImagePlugin.LOADING_STRATEGY = GifImagePlugin.LoadingStrategy.RGB_ALWAYS
     with Image.open(path) as img:
         width, height = img.size
         frame_count = getattr(img, "n_frames", 1)
@@ -172,6 +176,14 @@ def decode(path: str) -> Source:
             if index >= kept:
                 break
             rgba = frame.convert("RGBA")
+            if frame_count == 1:
+                rgba = ImageOps.exif_transpose(rgba)  # a phone's photo is stored lying down, with a note to turn it
+                if rgba.size == (height, width) and width != height:
+                    width, height, target = height, width, target[::-1]
+            elif getattr(img, "disposal_method", 0) == 2 and img.mode == "RGB":
+                # Cleared to black, as browsers show it. Pillow uses the first color of the palette, any color, and
+                # the area around a cropped frame came out pale.
+                img.dispose = Image.new("RGB", _extent_size(img.dispose_extent)).im
             if rgba.size != target:
                 rgba = rgba.resize(target, Image.Resampling.BOX)
             frames.append(rgba)
@@ -616,6 +628,9 @@ def render(source: Source, panel: tuple[int, int], params: dict) -> Rendered:
         truncated=source.truncated,
         fingerprint=hashlib.sha1(gif).hexdigest(),
     )
+
+
+RENDER_MARK = ""  # set where files rendered by an older version have to be made again (fullgif.install)
 
 
 def params_key(params: dict) -> str:

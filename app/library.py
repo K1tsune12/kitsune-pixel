@@ -303,7 +303,7 @@ class Library:
     def output(self, item_id: str) -> tuple[dict, bytes]:
         """The preview and GIF for the saved settings, cached on disk so the library opens fast."""
         meta = self.get(item_id)
-        key = convert.params_key(self.effective(meta["params"])) + repr(self.panel)
+        key = convert.params_key(self.effective(meta["params"])) + repr(self.panel) + convert.RENDER_MARK
         folder = self.items_dir / item_id
         preview_path, gif_path = folder / "preview.json", folder / "render.gif"
         cached = _read_json(preview_path, None)

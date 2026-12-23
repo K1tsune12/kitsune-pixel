@@ -1347,6 +1347,7 @@
     $("#scrim").hidden = false;
     renderSettings();
     refreshRemote();
+    window.KPModes?.onSettings?.();
   }
 
   /** Linux has no Windows to name: the settings and hints that mention it say "the system" there. */

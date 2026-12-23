@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from app import live, modes, pet, remote, spotify, weather
+from app import devices, live, modes, pet, remote, spotify, weather
 from app.api import Api
 from app.library import DISPLAY_TIMES, LIVE_ENTRIES, Library
 
@@ -50,7 +50,7 @@ def test_the_page_loads_files_that_exist():
 def test_every_adjusted_screen_is_saved_by_a_call_that_exists():
     kept = re.search(r"const KEPT = \{(.*?)\};", JS, re.S).group(1)
     calls = re.findall(r'"(set_\w+)"', kept)
-    assert len(calls) == 4
+    assert len(calls) == 5
     for name in calls:
         assert callable(getattr(Api, name)) and name not in remote.BLOCKED
 
@@ -86,3 +86,11 @@ def test_the_routine_the_page_starts_with_is_the_cores():
     rules = re.findall(r'days: \[([\d, ]+)\], from: "([\d:]+)", to: "([\d:]+)", mood: "(\w+)"', body)
     assert [{"days": [int(d) for d in days.split(",")], "from": a, "to": b, "mood": mood}
             for days, a, b, mood in rules] == pet.DEFAULT_ROUTINE
+
+
+def test_every_machine_can_be_picked_on_the_phone_and_on_the_pc():
+    phone = re.search(r"const MACHINES = (\[.*?\]);", JS).group(1)
+    modes = (Path(__file__).parent.parent / "app" / "ui" / "modes.js").read_text(encoding="utf-8")
+    pc = re.search(r"const GAMER_DEVICES = (\[.*?\]);", modes).group(1)
+    for listed in (phone, pc):
+        assert {v for v, _ in re.findall(r'\["(\w+)", "([^"]+)"\]', listed)} == set(devices.CHOICES)

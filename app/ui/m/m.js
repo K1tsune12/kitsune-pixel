@@ -576,7 +576,7 @@
   const label = (list, v) => (list.find((x) => x[0] === v) || [v, v])[1];
 
   // where each screen's options are kept, the call that saves them and the screen that shows them
-  const KEPT = { clock: ["clock", "set_clock", "foxclock"], pet: ["pet", "set_pet", "pet"], weather: ["weatherLook", "set_weather_look", "weather"], spotify: ["spotify", "set_spotify", "spotify"] };
+  const KEPT = { clock: ["clock", "set_clock", "foxclock"], pet: ["pet", "set_pet", "pet"], weather: ["weatherLook", "set_weather_look", "weather"], spotify: ["spotify", "set_spotify", "spotify"], scene: ["gamer", "set_gamer", "scene"] };
   let draft = null;  // {id, value, touched}: options being adjusted, not saved yet
   const setting = (id) => (draft && draft.id === id && draft.value) || S.settings[KEPT[id][0]];
   /** Changes some options of a screen: in the draft while there is one, or saved right away. */
@@ -586,6 +586,12 @@
     if (r) S.settings[KEPT[id][0]] = r;
   }
   const clockOpts = () => ({ style: 0, date: true, hour24: true, color: "#ff7a1a", fox: true, character: "fox", scene: "classic", extra: "date", react: true, ...(setting("clock") || {}) });
+  // where the user plays: the fox and the pet hold the same machine
+  const MACHINES = [["auto", "Automático"], ["phone", "Celular"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop"]];
+  const MACHINE_ON = { phone: "Jogando no celular", deck: "Jogando no Steam Deck", ps5: "Jogando no PS5", laptop: "Jogando no notebook", desktop: "Jogando no desktop" };
+  const machinePick = () => (setting("scene") || {}).device || "auto";
+  const machine = () => (machinePick() === "auto" ? "phone" : machinePick());  // this interface is the phone's
+  const setMachine = async (device) => { await keep("scene", { device }); dropLive(); };
   const ROUTINE = [  // the week the core starts with
     { days: [1, 1, 1, 1, 1, 0, 0], from: "08:00", to: "10:00", mood: "coffee" }, { days: [1, 1, 1, 1, 1, 0, 0], from: "10:00", to: "22:00", mood: "work" },
     { days: [0, 0, 0, 0, 0, 1, 1], from: "10:00", to: "00:00", mood: "gaming" }, { days: [1, 1, 1, 1, 1, 1, 1], from: "00:00", to: "07:00", mood: "sleep" }];
@@ -593,7 +599,7 @@
   const lookOpts = () => ({ character: "fox", layout: "scene", unit: "C", react: true, refresh: 15, ...(setting("weather") || {}) });
   const spotifyOpts = () => ({ scene: "duo", react: true, skip: false, ...(setting("spotify") || {}) });
 
-  const OPTIONS = { clock: clockOpts, pet: petOpts, weather: lookOpts, spotify: spotifyOpts };
+  const OPTIONS = { clock: clockOpts, pet: petOpts, weather: lookOpts, spotify: spotifyOpts, scene: () => ({ device: machinePick() }) };
 
   /** One of the display's own clocks, drawn like the panel does. */
   function panelClock(o) {
@@ -628,7 +634,7 @@
       return w && w.weather && w.weather.temp !== undefined ? `${Math.round(w.weather.temp)}° · ${S.settings.weatherPlace.name}` : S.settings.weatherPlace.name;
     }
     if (id === "spotify") return label(SPOTIFY_SCENES, spotifyOpts().scene);
-    if (id === "scene") return "Jogando no celular";
+    if (id === "scene") return MACHINE_ON[machine()] || "Jogando";
     return "";
   }
 
@@ -858,7 +864,8 @@
         toggle("Pular quando nada toca", "Na playlist, ele some se o Spotify estiver fechado", () => spotifyOpts().skip, (v) => save({ skip: v })));
       box.append(t);
     } else if (id === "scene") {
-      box.append(h(`<p class="hint" style="padding:0 20px">Ela joga sozinha no celular gamer. Com o Spotify tocando, os fones acendem no ritmo.</p>`));
+      box.append(section("Onde você joga", chipsRow(MACHINES, machinePick, async (v) => { await setMachine(v); after(); })));
+      box.append(h(`<p class="hint" style="padding:0 20px">Ela joga sozinha no aparelho escolhido. Com o Spotify tocando, os fones acendem no ritmo.</p>`));
     }
     return box;
   }
@@ -922,6 +929,7 @@
   }
 
   // GIFs
+  let importNow = false;
   function gifsPage() {
     const page = h(`<div class="page"></div>`);
     page.append(bar("GIFs", `<button class="round accent" data-imp>${ic("upload", "s")}</button>`));
@@ -933,18 +941,26 @@
     const input = h(`<input type="file" multiple accept="image/gif,image/png,image/jpeg,image/webp,image/bmp,.gif,.png,.jpg,.jpeg,.webp,.bmp" hidden>`);
     page.append(input);
     $("[data-imp]", page).onclick = () => input.click();
+    if (importNow) setTimeout(() => input.click(), 60);  // came here from an Importar button
+    importNow = false;
+    // some galleries give a name without its ending, and the core goes by it
+    const ENDINGS = { "image/gif": ".gif", "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/bmp": ".bmp" };
+    const fullName = (file) => (/\.(gif|png|apng|jpe?g|webp|bmp)$/i.test(file.name) ? file.name : `${file.name.replace(/\.\w{2,5}$/, "") || "Imagem"}${ENDINGS[file.type] || ""}`);
     input.onchange = async () => {
-      const files = [...input.files];
+      const files = [...input.files], added = [];
       input.value = "";
       for (const file of files) {
         const t = toast(`Importando ${file.name}…`, "", 0);
-        const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
-        const item = await tryApi("import_data", file.name, data);
+        const data = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(null); r.readAsDataURL(file); });
+        const item = data && await tryApi("import_data", fullName(file), data);
         t.remove();
-        if (item) addItem(item);
+        if (!data) toast(`Não consegui abrir ${file.name}`);
+        if (item) { addItem(item); added.push(item); }
       }
       state.tab = "lib";
       draw();
+      if (added.length === 1) itemSheet(added[0].id, draw);  // ready to be adjusted and sent
+      else if (added.length) toast(`${added.length} imagens na biblioteca`);
     };
 
     const drawTabs = () => {
@@ -1281,6 +1297,7 @@
   function settingsPage() {
     const page = h(`<div class="page"></div>`);
     page.append(bar("Ajustes"));
+    const part = {};  // built below, put in order at the end
 
     const lay = h(`<div class="layouts"></div>`);
     const MOCKS = {
@@ -1301,7 +1318,7 @@
       toast(`Interface: ${LAYOUT_NAMES[P.layout]}`);
       render();
     };
-    page.append(section("Interface", lay));
+    part.layout = section("Interface", lay);
 
     const sw = h(`<div class="swatches"></div>`);
     sw.innerHTML = Object.entries(ACCENTS).map(([k, [n, c]]) => `<button data-a="${k}" title="${n}" style="background:${c}" class="${P.accent === k ? "on" : ""}"></button>`).join("");
@@ -1312,9 +1329,9 @@
       savePrefs();
       $$("button", sw).forEach((x) => x.classList.toggle("on", x === b));
     };
-    page.append(section("Cor de destaque", sw));
-    page.append(section("Fundo", seg([["violet", "Violeta"], ["black", "Preto"]], () => P.bg, (v) => { P.bg = v; savePrefs(); })));
-    page.append(section("Cartões do início", seg([["big", "Grandes"], ["small", "Compactos"]], () => P.cards, (v) => { P.cards = v; savePrefs(); })));
+    part.accent = section("Cor de destaque", sw);
+    part.back = section("Fundo", seg([["violet", "Violeta"], ["black", "Preto"]], () => P.bg, (v) => { P.bg = v; savePrefs(); }));
+    part.cards = section("Cartões do início", seg([["big", "Grandes"], ["small", "Compactos"]], () => P.cards, (v) => { P.cards = v; savePrefs(); }));
 
     const order = h(`<div class="order"></div>`);
     const drawOrder = () => {
@@ -1337,17 +1354,18 @@
       savePrefs();
       drawOrder();
     };
-    page.append(section("Telas do início", order, "ordem e quais aparecem"));
-    page.append(section("LEDs das prévias", seg([["round", "Redondos"], ["square", "Quadrados"], ["flat", "Lisos"]], () => ledStyle(), async (v) => {
+    part.machine = section("Onde você joga", chipsRow(MACHINES, machinePick, setMachine), "a raposa e o bichinho jogam nele");
+    part.order = section("Telas do início", order, "ordem e quais aparecem");
+    part.leds = section("LEDs das prévias", seg([["round", "Redondos"], ["square", "Quadrados"], ["flat", "Lisos"]], () => ledStyle(), async (v) => {
       const r = await tryApi("set_setting", "ledStyle", v);
       if (r) S.settings = r;
-    })));
+    }));
 
     const conn = h(`<div class="stack"></div>`);
     const drawConn = () => {
       conn.innerHTML = `<div class="list-row">${ic("bt")}<span class="t"><span class="status-line" style="color:var(--text);font-size:15px">${deviceLine()}</span><small>${esc(S.device.address || S.settings.deviceAddress || "")}${S.device.info && S.device.info.firmware ? ` · firmware ${esc(S.device.info.firmware)}` : ""}</small></span></div>
-        <div class="row-btns" style="padding:0"><button class="btn ghost small" data-scan>${ic("search", "s")}Procurar</button>${connected()
-          ? `<button class="btn ghost small" data-off>Desconectar</button>` : S.settings.deviceAddress ? `<button class="btn main small" data-on>Conectar</button>` : ""}</div>`;
+        <div class="row-btns" style="padding:0"><button class="btn ghost small" data-scan>${ic("search", "s")}Procurar telas</button>${connected()
+          ? `<button class="btn ghost small" data-off>Desconectar</button>` : S.settings.deviceAddress ? `<button class="btn main small" data-on>${ic("bt", "s")}Conectar</button>` : ""}</div>`;
       const q = (s) => $(s, conn);
       q("[data-scan]").onclick = scanSheet;
       if (q("[data-off]")) q("[data-off]").onclick = async () => { const r = await tryApi("disconnect"); if (r) { S.device = r; drawConn(); } };
@@ -1355,7 +1373,7 @@
     };
     drawConn();
     on("device", drawConn);
-    page.append(section("Conexão", conn));
+    part.conn = section("Conexão", conn);
 
     const panel = h(`<div class="stack"></div>`);
     panel.append(toggle("Virar a imagem", "Pra tela montada de cabeça pra baixo", () => !!S.settings.flipped, async (v) => {
@@ -1366,7 +1384,7 @@
     const clockBtn = h(`<button class="list-row">${ic("clock")}<span class="t">Acertar a hora da tela<small>Com a hora deste celular</small></span></button>`);
     clockBtn.onclick = async () => { if (!connected()) { askConnect(); return; } if (await tryApi("sync_time")) toast("Hora acertada"); };
     panel.append(clockBtn);
-    page.append(section("Tela", panel));
+    part.panel = section("", panel);
 
     if (window.KPAndroid) {
       const phone = h(`<div class="stack"></div>`);
@@ -1376,14 +1394,20 @@
         row("refresh", "Início automático (Xiaomi)", "Deixa o app voltar sozinho depois de reiniciar", () => window.KPAndroid.autostart()),
         row("phone", "Configurações do app", "Permissões e notificações", () => window.KPAndroid.appSettings()),
       );
-      page.append(section("Celular", phone));
+      part.phone = section("", phone);
     }
 
     const more = h(`<div class="stack"></div>`);
-    const full = h(`<button class="list-row">${ic("layers")}<span class="t">Abrir a tela completa<small>A interface do PC, com tudo (rotina, efeitos, desenho)</small></span>${ic("right", "s")}</button>`);
+    const full = h(`<button class="list-row">${ic("layers")}<span class="t">Abrir a tela completa<small>A interface do PC, com efeitos, desenho e o resto</small></span>${ic("right", "s")}</button>`);
     full.onclick = () => { location.href = "/"; };
     more.append(full);
-    page.append(section("Mais", more));
+    part.more = section("", more);
+    const group = (title, ...parts) => page.append(h(`<h3 class="group">${title}</h3>`), ...parts.filter(Boolean));
+    page.append(part.conn);  // nothing works without it
+    group("Painel", part.panel, part.machine);
+    if (part.phone) group("Este celular", part.phone);
+    group("Aparência", part.layout, part.accent, part.back, part.order, P.layout === "c" ? part.cards : null, part.leds);
+    group("Mais", part.more);
     page.append(h(`<p class="hint" style="text-align:center;padding:18px 0 0">Kitsune Pixel ${esc(S.app.version || "")}</p>`));
     return page;
   }
@@ -1548,11 +1572,10 @@
           <div class="stage"><div class="ledframe"><canvas class="led"></canvas></div></div>
           <div class="title"><small data-sub></small><h2>${esc(sc.name)}</h2></div>
           <div class="opts" data-opts></div>
-          <div class="ctrl"><div class="side"><button class="round" data-add>${ic("plus")}</button>Adicionar</div>
+          <div class="ctrl"><div class="side"><button class="round" data-add>${ic("plus")}</button>Adicionar à playlist</div>
             <button class="bigbtn" data-show>${ic("send")}</button>
             <div class="side"><button class="round" data-edit>${ic("sliders")}</button>Ajustar</div></div></section>`);
         const canvas = $("canvas", el);
-        if (!KEPT[id]) $("[data-edit]", el).parentElement.style.visibility = "hidden";  // nothing to adjust
         el.refresh = async () => {
           paint(canvas, (await screenPreview(id)) || FOX_PREVIEW, true);
           $("[data-sub]", el).textContent = showingScreen() === id ? "Tela ao vivo · no painel agora" : "Tela ao vivo";
@@ -1601,7 +1624,7 @@
         };
         $("[data-film]", el).onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) itemSheet(b.dataset.id, el.refresh); };
         $("[data-open]", el).onclick = () => go("gifs");
-        $("[data-imp]", el).onclick = () => go("gifs");
+        $("[data-imp]", el).onclick = () => { importNow = true; go("gifs"); };
         $("[data-text]", el).onclick = () => go("text");
         return el;
       }

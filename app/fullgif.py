@@ -51,6 +51,25 @@ def save(frames: list[Image.Image], durations: list[int], colors: int) -> bytes:
     return b"".join(out) + b";"
 
 
+def animation(frames: list[Image.Image], durations: list[int]) -> bytes:
+    """RGB pictures as a looping GIF for the library, of up to 256 colors a frame."""
+    if installed:
+        return save([frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=256) for frame in frames], durations, 256)
+    buffer = io.BytesIO()
+    frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], duration=durations, loop=0,
+                   disposal=2, optimize=False)
+    return buffer.getvalue()
+
+
+installed = False
+
+
 def install() -> None:
+    global installed
     from idotmatrix.modules.gif import GifModule
+
+    from . import convert
+
+    installed = True
+    convert.RENDER_MARK = " whole"  # the library's files were made with cropped frames before
     GifModule._save_gif = staticmethod(save)

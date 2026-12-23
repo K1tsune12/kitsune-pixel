@@ -310,7 +310,7 @@ class LiveScheduler:
 
     def preview_with(self, kind: str, options: dict) -> dict:
         """The preview of a screen with options that are not saved: neither the settings nor the display change."""
-        self._draft.options = ({"pet": "pet", "weather": "weatherLook", "spotify": "spotify"}[kind], options)
+        self._draft.options = ({"pet": "pet", "weather": "weatherLook", "spotify": "spotify", "scene": "gamer"}[kind], options)
         try:
             return self.render(kind)[1]
         finally:
@@ -448,10 +448,10 @@ class LiveScheduler:
     # ---------- game mode ----------
 
     def gamer_options(self) -> dict:
-        return gamer.clean(self._api._library.settings.get("gamer"))
+        return gamer.clean(self._chosen("gamer"))
 
     def device(self) -> str:
-        """The machine: the user's pick on the Gamer page, or what this one is."""
+        """The machine: the user's pick in the settings, or what this one is."""
         return devices.resolve(self.gamer_options()["device"])
 
     def gamer_limits(self) -> dict:
