@@ -205,6 +205,26 @@ def test_showing_something_else_pauses_until_the_playlist_is_sent(setup):
     assert api._device.calls[-1][0] == "clock.show"
 
 
+def test_sending_a_playlist_of_only_live_screens_plays_it_and_erases_nothing(setup):
+    api, clock, item = setup
+    api.set_playlist([{"item": item, "time": 10}])
+    api.sync_playlist()
+    known = dict(api._known_slots())
+    api.set_playlist([{"live": "clock", "time": 10}])
+    api.show_color("#ffffff")
+    api._live.tick()
+    assert api._live.paused and api._live.showing is None
+    clears = len(api._device.clears)
+    result = api.sync_playlist()
+    assert result["live"] == 1 and result["items"] == 0
+    assert len(api._device.clears) == clears and api._known_slots() == known
+    api._live.tick()
+    assert not api._live.paused and api._live.showing == "clock"
+    api._device.state = "disconnected"
+    with pytest.raises(Exception, match="Conecte"):
+        api.sync_playlist()
+
+
 def test_live_screens_take_their_place_in_the_playlist(setup):
     api, clock, item = setup
     api.set_playlist([{"item": item, "time": 10}, {"item": item, "time": 5}, {"live": "clock", "time": 20}])

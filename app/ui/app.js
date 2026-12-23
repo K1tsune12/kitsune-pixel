@@ -1113,7 +1113,7 @@
     if (S.busy) return;
     if (!connected()) { openDrawer(); toast("info", "Conecte a tela primeiro"); return; }
     await flushSave();
-    const empty = !S.playlist.some((entry) => entry && entry.item);
+    const empty = !S.playlist.some(Boolean);  // live screens alone just play: nothing on the display is erased
     if (empty) {
       const ok = await confirmDialog("Apagar a playlist da tela?", "A playlist não tem GIFs. Enviar vai apagar os GIFs guardados na tela, e eles não voltam.", "Apagar da tela", true);
       if (!ok) return;
@@ -1125,7 +1125,7 @@
       S.paused = false;
       const kept = r.items - r.sent;
       let text;
-      if (!r.items) text = r.live ? "Sem GIFs na tela: só o relógio e o clima, com o app aberto" : "A tela ficou sem playlist";
+      if (!r.items) text = r.live ? "Playlist na tela: as telas ao vivo rodam com o app aberto" : "A tela ficou sem playlist";
       else if (!r.sent) text = "Tudo já estava na tela. A playlist voltou a tocar.";
       else text = `Playlist na tela: ${r.sent} enviado${r.sent > 1 ? "s" : ""}${kept ? `, ${kept} já estava${kept > 1 ? "m" : ""} lá` : ""}`;
       toast("ok", text);

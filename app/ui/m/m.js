@@ -1188,8 +1188,9 @@
     };
     $("[data-send]", act).onclick = async (ev) => {
       if (!connected()) { askConnect(); return; }
-      if (!S.playlist.some((e) => e && e.item)) { toast("A playlist não tem GIFs: as telas ao vivo rodam sem enviar nada"); return; }
-      if (!await confirmSheet("Enviar a playlist?", "Os GIFs desta playlist vão pros lugares guardados na tela, no lugar dos que estão lá.", "Enviar")) return;
+      if (!S.playlist.some(Boolean)) { toast("A playlist está vazia"); return; }
+      // only GIFs are written to the panel: live screens alone replace nothing, so there is nothing to confirm
+      if (S.playlist.some((e) => e && e.item) && !await confirmSheet("Enviar a playlist?", "Os GIFs desta playlist vão pros lugares guardados na tela, no lugar dos que estão lá.", "Enviar")) return;
       ev.currentTarget && ev.currentTarget.setAttribute("disabled", "");
       const r = await tryApi("sync_playlist");
       $("[data-send]", act).removeAttribute("disabled");
@@ -1433,10 +1434,7 @@
   async function backToPlaylist() {
     if (!connected()) { askConnect(); return; }
     if (!S.playlist.some(Boolean)) { toast("A playlist está vazia"); return; }
-    if (S.playlist.some((e) => e && e.item)) {
-      const r = await tryApi("sync_playlist");
-      if (r) toast("Voltou pra playlist");
-    } else toast("As telas ao vivo da playlist voltam sozinhas");
+    if (await tryApi("sync_playlist")) toast("Voltou pra playlist");
   }
 
   // ---------- layout C: remote control ----------

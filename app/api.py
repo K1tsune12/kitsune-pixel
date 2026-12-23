@@ -591,10 +591,13 @@ class Api:
     def sync_playlist(self, force: bool = False, wipe_empty: bool = False) -> dict:
         """Writes the playlist into the device's slots, skipping what is known to be there already.
 
-        An empty playlist would erase every slot, so it is refused unless the caller confirmed it (wipe_empty).
+        An empty playlist would erase every slot, so it is refused unless the caller confirmed it (wipe_empty). One
+        with only live screens has nothing to write: it just plays again, and the GIFs on the device stay there.
         """
         if not wipe_empty and not any(entry and entry.get("item") for entry in self._library.playlist):
-            raise UserError("A playlist não tem GIFs. Enviar apagaria os GIFs guardados na tela.")
+            if not any(entry and entry.get("live") for entry in self._library.playlist):
+                raise UserError("A playlist não tem GIFs. Enviar apagaria os GIFs guardados na tela.")
+            return self._play_live_only()
         if not self._take_busy():
             raise UserError("Já tem um envio em andamento")
         try:
@@ -604,6 +607,19 @@ class Api:
         self._resume_memo = (0.0, None)
         self._live.resumed()
         return result
+
+    def _play_live_only(self) -> dict:
+        if self._device.state != "connected":
+            raise UserError("Conecte a tela primeiro")
+        live = self._live._live_steps()
+        if not live:
+            raise UserError("Escolha o lugar do clima primeiro")
+        if not self._take_busy():
+            raise UserError("Já tem um envio em andamento")
+        self._busy.release()
+        self._live.resumed()
+        return {"sent": 0, "cleared": 0, "bytes": 0, "items": 0, "live": len(live),
+                "deviceSlots": self._known_slots()}
 
     def _sync_playlist(self, force: bool) -> dict:
         if self._device.state != "connected":
