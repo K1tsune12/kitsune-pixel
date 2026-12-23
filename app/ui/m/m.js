@@ -1115,15 +1115,36 @@
     </div>`);
     const canvas = $("canvas", body), slider = $("input", body);
 
-    // the core draws it, one picture at a time: while one is on its way only the latest change waits
-    let drawing = false, again = false;
+    // a long animation takes the core over a second: under the finger the first frame is drawn right here, and the core
+    // draws the real thing once the finger rests, one picture at a time
+    const still = new Image(), tiny = h(`<canvas width="32" height="32"></canvas>`), ctx = tiny.getContext("2d", { willReadFrequently: true });
+    still.src = info.dataUrl;
+    const sketch = () => {
+      if (!still.naturalWidth || p.follow) return;
+      const v = view(p.zoom), k = still.naturalWidth / W, x = W / 2 + p.pan_x * (W - v.w) / 2 - v.w / 2, y = H / 2 + p.pan_y * (H - v.h) / 2 - v.h / 2;
+      const s = 32 / Math.max(v.w, v.h), [tw, th] = p.fit === "fit" ? [v.w * s, v.h * s] : [32, 32];
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = p.background || "#000";
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.translate(16, 16);
+      if (p.flip) ctx.scale(-1, 1);
+      ctx.rotate(p.rotate * Math.PI / 180);
+      ctx.imageSmoothingEnabled = p.resample !== "pixel";
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(still, x * k, y * k, v.w * k, v.h * k, -tw / 2, -th / 2, tw, th);
+      const px = ctx.getImageData(0, 0, 32, 32).data, rgb = new Uint8ClampedArray(32 * 32 * 3);
+      for (let i = 0; i < 1024; i++) rgb.set(px.subarray(i * 4, i * 4 + 3), i * 3);
+      paint(canvas, { width: 32, height: 32, frames: [""], durations: [1000], _rgb: [rgb], _total: 1000 }, true);
+    };
+    let drawing = false, again = false, wait = null;
     const draw = async () => {
+      wait = null;
       if (drawing) { again = true; return; }
       drawing = true;
       do {
         again = false;
         const r = await api("render", item.id, p).catch(() => null);
-        if (r) paint(canvas, r, true);
+        if (r && !again && !wait) paint(canvas, r, true);  // not over a newer change
       } while (again && canvas.isConnected);
       drawing = false;
     };
@@ -1131,8 +1152,17 @@
       slider.value = p.zoom;
       slider.style.setProperty("--fill", `${(p.zoom - 1) / 7 * 100}%`);
       $(".a-bright span", body).textContent = `${p.zoom.toFixed(1).replace(".", ",")}x`;
+      const v = view(p.zoom), room = W - v.w > 1 || H - v.h > 1;
+      $(".peek p", body).textContent = room ? "Arraste pra enquadrar, use dois dedos pra dar zoom" : "Aparece inteiro: aumente pra poder arrastar";
     };
-    const change = (part) => { Object.assign(p, part); touched = true; sync(); draw(); };
+    const change = (part) => {
+      Object.assign(p, part);
+      touched = true;
+      sync();
+      sketch();
+      clearTimeout(wait);
+      wait = setTimeout(draw, 220);
+    };
 
     // the part of the picture that is shown, same math as convert.crop_box, and how much of it one screen pixel is
     const view = (zoom) => {
@@ -1200,7 +1230,7 @@
       redrawFits(); follow.classList.remove("on");
     };
 
-    const done = h(`<div class="row-btns"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
+    const done = h(`<div class="row-btns keep"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
     $("button", done).onclick = async (e) => {
       const button = e.currentTarget;
       if (touched) {
@@ -1787,7 +1817,7 @@
           body.append(screenOptions(id, peek));
           peek();
           // nothing goes to the display from here: it is saved, seen on the story, and sent from there
-          const done = h(`<div class="row-btns"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
+          const done = h(`<div class="row-btns keep"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
           $("button", done).onclick = async (e) => {
             const mine = draft, button = e.currentTarget;
             if (mine.value) {
