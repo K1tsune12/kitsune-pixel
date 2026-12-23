@@ -218,7 +218,6 @@ textarea.field { height: 110px; padding: 14px 16px; resize: none; }
 .tabnav .pill { width: 60px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
 .tabnav button.on .pill { background: var(--accent-soft); }
 .has-tabnav .actions, .has-tabnav .selbar { bottom: 80px; }
-.has-tabnav .toasts { bottom: 96px; }
 
 /* ===== layout B: one screen at a time ===== */
 .stories { position: fixed; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }

@@ -298,10 +298,26 @@
 
   // ---------- toasts, sheets ----------
 
+  /** Keeps the messages just above the buttons at the bottom of what is open, whatever the layout: never over them. */
+  function placeToasts() {
+    const tall = window.innerHeight;
+    let top = tall;
+    if (sheets.length) top = tall - sheets[sheets.length - 1].el.offsetHeight;
+    else for (const el of $$(".tabnav, .fab, .actions, .selbar, .story .ctrl > *")) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.right > 1 && r.left < window.innerWidth - 1 && r.bottom > tall * 0.6 && r.top < tall) top = Math.min(top, r.top);
+    }
+    $("#toasts").style.bottom = `${Math.round(tall - top) + 12}px`;
+  }
+  window.addEventListener("resize", placeToasts);
+
   function toast(text, kind = "", ms = 3200) {
     if (!text) return null;
+    // the same message again takes the place of the one still up, so tapping twice does not pile them
+    $$("#toasts .toast").forEach((x) => { if (x !== progressEl && x.textContent === text) x.remove(); });
     const el = h(`<div class="toast ${kind}">${esc(text)}</div>`);
     $("#toasts").append(el);
+    placeToasts();
     if (ms) setTimeout(() => el.remove(), ms);
     return el;
   }
@@ -311,6 +327,7 @@
     if (!progressEl) {
       progressEl = h(`<div class="toast"><span></span><div class="pbar"><i></i></div></div>`);
       $("#toasts").append(progressEl);
+      placeToasts();
     }
     $("span", progressEl).textContent = p.label || "Enviando";
     $("i", progressEl).style.width = `${Math.round(100 * (p.done || 0) / Math.max(1, p.total || 1))}%`;
@@ -325,6 +342,7 @@
     document.body.append(back, el);
     const entry = { el, back, onClose: opts.onClose };
     sheets.push(entry);
+    placeToasts();
     history.pushState({ sheet: sheets.length }, "");
     back.addEventListener("click", () => history.back());
     let startY = null;
@@ -340,6 +358,7 @@
     if (!entry) return;
     entry.el.remove();
     entry.back.remove();
+    placeToasts();
     if (entry.onClose) entry.onClose();
   }
   window.addEventListener("popstate", () => { if (sheets.length) dropSheet(); });
@@ -1699,6 +1718,7 @@
     document.body.classList.toggle("has-tabnav", tabs);
     if (tabs) app.append(h(`<div class="tabnav-space"></div>`), tabNav());
     window.scrollTo(0, 0);
+    requestAnimationFrame(placeToasts);
   }
   window.addEventListener("hashchange", render);
 
