@@ -203,6 +203,13 @@ What to know:
   remote itself) stay in the app.
 - The code and the signed-in browsers (hashed) are kept in `remote.json` in the data folder.
 
+## Android
+
+`KitsunePixel-<version>-Android.apk` runs the same core on a phone (Android 8 or newer, 64-bit ARM): it connects to the
+panel by itself, with no PC, and has an interface made for the phone, in Brazilian Portuguese only for now. Open the
+file on the phone, allow installing from that source, then allow Bluetooth and notifications. The panel talks to one
+device at a time.
+
 ## Steam Deck plugin (Decky)
 
 In Game Mode there is no desktop for the app's window, so a [Decky Loader](https://decky.xyz) plugin runs the app's
