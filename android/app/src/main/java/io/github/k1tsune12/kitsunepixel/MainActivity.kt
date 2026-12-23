@@ -17,6 +17,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -46,6 +47,12 @@ class MainActivity : Activity() {
                     if (loaded || url == null || !url.startsWith("http://127.0.0.1")) return
                     loaded = true
                     view.clearHistory()  // or going back from the first page lands on the loading one
+                }
+
+                /** Android ends the page's process when memory runs short; unanswered, that ends the whole app. */
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (!isDestroyed) recreate()
+                    return true
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -220,7 +227,6 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    @Deprecated("onBackPressed is all a plain Activity has before Android 13's callback")
     /** Out of sight the page stands still: no scripts, no drawing. The core goes on by itself. */
     private val rest = Runnable {
         web.onPause()
@@ -239,6 +245,14 @@ class MainActivity : Activity() {
         web.onResume()
     }
 
+    /** The timers are stopped for every page of the app: one left waiting here would freeze the next window's page. */
+    override fun onDestroy() {
+        web.removeCallbacks(rest)
+        web.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("onBackPressed is all a plain Activity has before Android 13's callback")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
     }

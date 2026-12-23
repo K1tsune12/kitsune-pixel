@@ -1,3 +1,4 @@
+import json
 import math
 import asyncio
 
@@ -136,6 +137,22 @@ def test_playlist_drops_unknown_items(api):
     assert clean[0] is None
     assert clean[1]["time"] == 3600
     assert len(clean) == 12
+
+
+def test_many_saves_at_once_lose_nothing(api):
+    """The interface saves from several threads: they shared a temporary file, and one of them failed."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as pool:
+        for done in [pool.submit(api.set_setting, "ledStyle", ("round", "square")[i % 2]) for i in range(80)]:
+            done.result()
+    saved = json.loads((api._library.root / "settings.json").read_text(encoding="utf-8"))
+    assert saved["ledStyle"] == api._library.settings["ledStyle"]
+
+
+def test_a_broken_picture_is_named_without_the_apps_own_paths(api):
+    with pytest.raises(Exception) as error:
+        api.import_data("quebrada.png", "AAAA")
+    assert str(error.value) == "Não consegui ler quebrada.png"
 
 
 def test_show_now_uses_index_none(api):

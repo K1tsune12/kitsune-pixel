@@ -56,6 +56,7 @@
     play: '<path d="M8 5.5v13l10-6.5Z"/>',
     phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
     palette: '<path d="M12 4a8 8 0 1 0 0 16c1.2 0 1.6-.8 1.3-1.7-.4-1.1.3-2.3 1.5-2.3H17a3 3 0 0 0 3-3c0-5-3.6-9-8-9Z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15" cy="8.5" r="1"/>',
+    crop: '<path d="M7 3v14h14M3 7h14v14"/>',
     refresh: '<path d="M19 8a7.5 7.5 0 1 0 .5 6"/><path d="M19.5 3.5V8H15"/>',
     flip: '<path d="M12 3v18"/><path d="M8 7 4 12l4 5M16 7l4 5-4 5"/>',
     pin2: '<path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/>',
@@ -66,11 +67,14 @@
   // ---------- talking to the core ----------
 
   async function api(name, ...args) {
-    const response = await fetch(`/api/${name}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-KP": "1", "X-KP-Client": "phone" },
-      body: JSON.stringify(args),
-    });
+    let response;
+    try {
+      response = await fetch(`/api/${name}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-KP": "1", "X-KP-Client": "phone" },
+        body: JSON.stringify(args),
+      });
+    } catch (_) { throw new Error("O app não respondeu. Tente de novo."); }
     let data = null;
     try { data = await response.json(); } catch (_) { /* not JSON */ }
     if (!response.ok) throw new Error((data && data.error) || `Erro ${response.status}`);
@@ -79,19 +83,31 @@
 
   /** Runs a call, shows its error as a toast, and returns undefined when it failed. */
   async function tryApi(name, ...args) {
-    try { return await api(name, ...args); } catch (error) { toast(error.message, "error"); return undefined; }
+    try { return await api(name, ...args); } catch (error) {
+      progress({ finished: true });  // a send that broke never says it ended
+      toast(error.message, "error");
+      return undefined;
+    }
   }
 
   const S = { device: { state: "disconnected" }, live: {}, items: [], playlist: [], settings: {}, app: {}, chars: null,
-    lastItem: null, weather: null, ready: false };
+    last: null, weather: null, ready: false };
 
   async function loadState() {
     const st = await api("get_state");
-    Object.assign(S, { device: st.device, live: st.live || {}, items: st.items, playlist: st.playlist, settings: st.settings,
-      app: st.app, ready: true });
+    setItems(st.items);
+    Object.assign(S, { device: st.device, live: st.live || {}, playlist: st.playlist, settings: st.settings, app: st.app, ready: true });
   }
 
-  const addItem = (item) => { if (!S.items.some((x) => x.id === item.id)) S.items.push(item); };
+  const addItem = (item) => { if (!S.items.some((x) => x.id === item.id)) S.items.unshift(item); };
+  /** Takes the library as the core has it; a picture framed anew somewhere else is drawn again. */
+  function setItems(items) {
+    for (const it of items) {
+      const old = S.items.find((x) => x.id === it.id);
+      if (old && JSON.stringify(old.params) !== JSON.stringify(it.params)) delete itemPrev[it.id];
+    }
+    S.items = items;
+  }
 
   let hooks = [];  // the current page's listeners, dropped when the page changes
   const on = (kind, fn) => hooks.push({ kind, fn });
@@ -100,7 +116,7 @@
     if (kind === "device") S.device = payload;
     else if (kind === "live") S.live = payload || {};
     else if (kind === "shared") {
-      if (payload.items) S.items = payload.items;
+      if (payload.items) setItems(payload.items);
       if (payload.playlist) S.playlist = payload.playlist;
     } else if (kind === "toast") toast(payload.text, payload.kind === "error" ? "error" : "");
     else if (kind === "progress") progress(payload);
@@ -118,7 +134,12 @@
     const open = () => {
       source = new EventSource("/events");
       source.onopen = async () => {
-        if (opened) { try { await loadState(); onEvent("device", S.device); onEvent("live", S.live); } catch (_) { /* later */ } }
+        if (opened) {
+          try {
+            await loadState();
+            onEvent("device", S.device); onEvent("live", S.live); onEvent("shared", {});  // each page draws what it shows
+          } catch (_) { /* later */ }
+        }
         opened = true;
       };
       source.onmessage = (e) => {
@@ -291,8 +312,10 @@
   function every(ms, fn) {
     const timer = setInterval(() => { if (!document.hidden) fn(); }, ms);
     const back = () => { if (!document.hidden) fn(); };
+    const stop = () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
     document.addEventListener("visibilitychange", back);
-    on("leave", () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); });
+    on("leave", stop);
+    return stop;
   }
   const dropLive = () => { for (const k in liveCache) delete liveCache[k]; };
 
@@ -466,6 +489,10 @@
     paintFill();
     let timer = null;
     input.addEventListener("input", () => {
+      if (!connected()) {  // nothing to dim: it goes back to where it was
+        input.value = S.settings.brightness ?? 100;
+        toast("Conecte a tela primeiro");
+      }
       paintFill();
       S.settings.brightness = Number(input.value);
       if (onLabel) onLabel(input.value);
@@ -601,9 +628,16 @@
   /** Changes some options of a screen: in the draft while there is one, or saved right away. */
   async function keep(id, part) {
     if (draft && draft.id === id) { draft.value = { ...OPTIONS[id](), ...part }; draft.touched = true; return; }
-    const r = await tryApi(KEPT[id][1], { ...OPTIONS[id](), ...part });
-    if (r) S.settings[KEPT[id][0]] = r;
+    // what is chosen counts at once and is saved in order, so a quick second tap does not undo the first
+    const [name, call] = KEPT[id], before = S.settings[name], sent = { ...OPTIONS[id](), ...part }, value = { ...(before || {}), ...sent };
+    S.settings[name] = value;
+    saving = saving.then(async () => {
+      const r = await tryApi(call, sent);
+      if (S.settings[name] === value) S.settings[name] = r || before;
+    });
+    await saving;
   }
+  let saving = Promise.resolve();
   const clockOpts = () => ({ style: 0, date: true, hour24: true, color: "#ff7a1a", fox: true, character: "fox", scene: "classic", extra: "date", react: true, ...(setting("clock") || {}) });
   // where the user plays: the fox and the pet hold the same machine
   const MACHINES = [["auto", "Automático"], ["phone", "Celular"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop"]];
@@ -628,9 +662,12 @@
   }
   const clockPreview = () => (clockOpts().fox === false ? Promise.resolve(panelClock(clockOpts())) : livePreview("foxclock"));
 
-  async function weatherNow(force) {
-    if (S.weather && !force) return S.weather;
-    S.weather = await api("weather_info", false).catch(() => null);
+  /** The weather for the cards. The core decides when to fetch it again; here it is asked every few minutes. */
+  let weatherAt = 0;
+  async function weatherNow() {
+    if (S.weather && Date.now() - weatherAt < 300000) return S.weather;
+    weatherAt = Date.now();
+    S.weather = await api("weather_info", false).catch(() => S.weather);
     return S.weather;
   }
 
@@ -875,7 +912,7 @@
         if (!first) setTimeout(() => { if (box.isConnected) after(); }, 2500);
       };
       drawSong();
-      every(phone ? 2000 : 10000, () => { if (box.isConnected) drawSong(); });
+      const stop = every(phone ? 2000 : 10000, () => { if (box.isConnected) drawSong(); else stop(); });  // its sheet closed
       box.append(song);
       box.append(section("Cena", seg(SPOTIFY_SCENES, () => spotifyOpts().scene, (v) => save({ scene: v }))));
       const t = h(`<div class="sec stack"></div>`);
@@ -894,8 +931,8 @@
     if (id === "weather" && !S.settings.weatherPlace) { toast("Escolha o lugar primeiro"); return false; }
     if (button) button.setAttribute("disabled", "");
     try {
-      if (id === "clock" && clockOpts().fox === false) await api("show_clock", clockOpts());
-      else S.live = await api("show_live", id === "clock" ? "foxclock" : id);
+      if (id === "clock" && clockOpts().fox === false) { await api("show_clock", clockOpts()); S.last = { label: "Relógio", clock: true }; }
+      else { S.live = await api("show_live", id === "clock" ? "foxclock" : id); S.last = null; }
       toast(`${SCREENS[id].name} no painel`);
       onEvent("live", S.live);
       return true;
@@ -904,7 +941,7 @@
   }
 
   async function addToPlaylist(entries) {
-    const slots = S.playlist.slice();
+    const slots = S.playlist.slice(), before = S.playlist;
     let added = 0;
     for (const entry of entries) {
       const i = slots.findIndex((x) => !x);
@@ -913,9 +950,10 @@
       added++;
     }
     if (!added) { toast("A playlist está cheia (12 lugares)"); return; }
+    S.playlist = slots;  // at once: a second tap adds to this one
     const r = await tryApi("set_playlist", slots);
+    if (S.playlist === slots) S.playlist = r || before;
     if (!r) return;
-    S.playlist = r;
     toast(added === 1 ? "Foi pra playlist" : `${added} foram pra playlist`);
     if (added < entries.length) toast(`${entries.length - added} não couberam: a playlist tem 12 lugares`);
   }
@@ -969,6 +1007,10 @@
       const files = [...input.files], added = [];
       input.value = "";
       for (const file of files) {
+        if (/^image\/(heic|heif|avif)/.test(file.type) || /\.(heic|heif|avif)$/i.test(file.name)) {
+          toast(`${file.name}: esse formato de foto não abre aqui. Salve como JPEG e tente de novo.`, "error", 6000);
+          continue;
+        }
         const t = toast(`Importando ${file.name}…`, "", 0);
         const data = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(null); r.readAsDataURL(file); });
         const item = data && await tryApi("import_data", fullName(file), data);
@@ -1054,26 +1096,155 @@
     return page;
   }
 
+  const FITS = [["fill", "Preencher"], ["fit", "Caber"], ["stretch", "Esticar"]];
+
+  let framing = false;
+  /** Zoom and framing of a picture, right on its LED preview: a finger drags it, two zoom. Saved only by Salvar. */
+  async function frameSheet(item, onSaved) {
+    if (framing) return;  // a double tap opens it once
+    framing = true;
+    const info = await tryApi("source_info", item.id);
+    framing = false;
+    if (!info) return;
+    const W = info.width, H = info.height, p = { ...item.params };
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let touched = false;
+    const body = h(`<div>
+      <div class="peek"><div class="ledframe framing"><canvas class="led"></canvas></div><p class="muted">Arraste pra enquadrar, use dois dedos pra dar zoom</p></div>
+      <div class="sec"><div class="cap">Tamanho</div><div class="a-bright" style="margin:0"><button class="step" data-by="-0.1" aria-label="Menor">−</button><input type="range" min="1" max="8" step="0.05"><button class="step" data-by="0.1" aria-label="Maior">+</button><span></span></div></div>
+    </div>`);
+    const canvas = $("canvas", body), slider = $("input", body);
+
+    // the core draws it, one picture at a time: while one is on its way only the latest change waits
+    let drawing = false, again = false;
+    const draw = async () => {
+      if (drawing) { again = true; return; }
+      drawing = true;
+      do {
+        again = false;
+        const r = await api("render", item.id, p).catch(() => null);
+        if (r) paint(canvas, r, true);
+      } while (again && canvas.isConnected);
+      drawing = false;
+    };
+    const sync = () => {
+      slider.value = p.zoom;
+      slider.style.setProperty("--fill", `${(p.zoom - 1) / 7 * 100}%`);
+      $(".a-bright span", body).textContent = `${p.zoom.toFixed(1).replace(".", ",")}x`;
+    };
+    const change = (part) => { Object.assign(p, part); touched = true; sync(); draw(); };
+
+    // the part of the picture that is shown, same math as convert.crop_box, and how much of it one screen pixel is
+    const view = (zoom) => {
+      const side = Math.min(W, H) / zoom;
+      const w = p.fit === "fill" ? side : W / zoom, t = p.fit === "fill" ? side : H / zoom, css = canvas.clientWidth || 1;
+      const u = p.fit === "fit" ? [Math.max(w, t) / css, Math.max(w, t) / css] : [w / css, t / css];
+      return { w, h: t, u };
+    };
+    const pan = (center, size, total) => (total - size > 0.5 ? Math.round(clamp((center - total / 2) / ((total - size) / 2), -1, 1) * 1000) / 1000 : 0);
+    /** A point of the preview, from its middle, before the turn and the mirror. */
+    const unturn = ([x, y]) => {
+      if (p.flip) x = -x;
+      for (let i = 0; i < p.rotate / 90; i++) [x, y] = [y, -x];
+      return [x, y];
+    };
+    const fingers = new Map();
+    const grip = () => {
+      const r = canvas.getBoundingClientRect(), at = [...fingers.values()].slice(0, 2);
+      const mid = [0, 1].map((k) => at.reduce((a, f) => a + f[k], 0) / at.length);
+      return { at: unturn([mid[0] - r.left - r.width / 2, mid[1] - r.top - r.height / 2]),
+        apart: at.length > 1 ? Math.hypot(at[0][0] - at[1][0], at[0][1] - at[1][1]) : 0 };
+    };
+    let held = null, zoomTo = p.zoom;
+    const hold = () => { held = fingers.size ? grip() : null; zoomTo = p.zoom; };
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* the finger is already up */ }
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      hold();
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      const now = grip(), a = view(p.zoom);
+      if (held.apart && now.apart) zoomTo = clamp(zoomTo * now.apart / held.apart, 1, 8);
+      const zoom = Math.round(zoomTo * 100) / 100, b = view(zoom);
+      // what was under the fingers stays under them
+      const cx = W / 2 + p.pan_x * (W - a.w) / 2 + held.at[0] * a.u[0] - now.at[0] * b.u[0];
+      const cy = H / 2 + p.pan_y * (H - a.h) / 2 + held.at[1] * a.u[1] - now.at[1] * b.u[1];
+      held = now;
+      if (p.follow) { p.follow = false; follow.classList.remove("on"); }  // framed by hand from here on
+      change({ zoom, pan_x: pan(cx, b.w, W), pan_y: pan(cy, b.h, H) });
+    });
+    for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, (e) => { fingers.delete(e.pointerId); hold(); });
+
+    slider.addEventListener("input", () => change({ zoom: Number(slider.value) }));
+    $$(".step", body).forEach((b) => { b.onclick = () => change({ zoom: Math.round(clamp(p.zoom + Number(b.dataset.by), 1, 8) * 100) / 100 }); });
+
+    const fits = section("Na telinha", seg(FITS, () => p.fit, (v) => change({ fit: v })));
+    const follow = toggle("Seguir o desenho", "O enquadramento anda junto com ele", () => p.follow, (v) => change({ follow: v }));
+    const tools = h(`<div class="chips"><button class="chip" data-find>${ic("search", "xs")}Achar o desenho</button><button class="chip" data-turn>${ic("refresh", "xs")}Girar</button><button class="chip" data-flip>${ic("flip", "xs")}Espelhar</button><button class="chip" data-reset>${ic("x", "xs")}Sem ajuste</button></div>`);
+    const extra = section("Ajudas", tools);
+    if (info.frames > 1) { follow.style.marginTop = "10px"; extra.append(follow); }
+    body.append(fits, extra);
+    const redrawFits = () => $$(".seg button", fits).forEach((b) => b.classList.toggle("on", b.dataset.v === p.fit));
+    $("[data-find]", tools).onclick = async () => {
+      const found = await api("subject_frame", item.id).catch(() => null);
+      if (!found) { toast("O desenho já ocupa a tela toda"); return; }
+      change(found); redrawFits();
+    };
+    $("[data-turn]", tools).onclick = () => change({ rotate: (p.rotate + 90) % 360 });
+    $("[data-flip]", tools).onclick = () => change({ flip: !p.flip });
+    $("[data-reset]", tools).onclick = () => {
+      change({ fit: "fill", zoom: 1, pan_x: 0, pan_y: 0, rotate: 0, flip: false, follow: false });
+      redrawFits(); follow.classList.remove("on");
+    };
+
+    const done = h(`<div class="row-btns"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
+    $("button", done).onclick = async (e) => {
+      const button = e.currentTarget;
+      if (touched) {
+        button.setAttribute("disabled", "");
+        const r = await tryApi("save_params", item.id, p);
+        button.removeAttribute("disabled");
+        if (!r) return;
+        for (const x of [item, S.items.find((y) => y.id === item.id)]) if (x) Object.assign(x, r);
+        delete itemPrev[item.id];
+        touched = false;
+        toast(S.playlist.some((x) => x && x.item === item.id) ? "Salvo! Envie a playlist de novo pra mudar no painel" : "Enquadramento salvo");
+        onSaved();
+      }
+      s.close();
+    };
+    body.append(done);
+    const s = sheet("Enquadrar", body, { onClose: () => { if (touched) toast("Nada mudou: faltou tocar em Salvar"); } });
+    sync();
+    draw();
+  }
+
   function itemSheet(id, redraw) {
     const item = S.items.find((x) => x.id === id);
     if (!item) return;
     const body = h(`<div>
       <div class="body"><div class="ledframe" style="max-width:300px;margin:8px auto 0"><canvas class="led"></canvas></div><p class="muted" data-info style="text-align:center;margin:10px 0 0"></p></div>
-      <div class="row-btns"><button class="btn ghost" data-pl>${ic("plus", "s")}Playlist</button><button class="btn main" data-show>${ic("send", "s")}Mostrar agora</button></div>
+      <div class="row-btns"><button class="btn ghost" data-frame>${ic("crop", "s")}Tamanho e enquadramento</button></div>
+      <div class="row-btns" style="padding-top:10px"><button class="btn ghost" data-pl>${ic("plus", "s")}Playlist</button><button class="btn main" data-show>${ic("send", "s")}Mostrar agora</button></div>
       <div class="row-btns" style="padding-top:10px"><button class="btn ghost small" data-ren>${ic("pencil", "s")}Renomear</button><button class="btn bad small" data-del>${ic("trash", "s")}Apagar</button></div>
     </div>`);
     const s = sheet(item.name, body);
-    itemPreview(id).then((p) => {
+    const show = () => itemPreview(id).then((p) => {
       paint($("canvas", body), p, true);
       if (p) $("[data-info]", body).textContent = `${p.frames.length} quadro${p.frames.length > 1 ? "s" : ""} · ${(p.bytes / 1024).toFixed(1)} KB · uns ${p.uploadSeconds} s pra enviar`;
     });
+    show();
+    $("[data-frame]", body).onclick = () => frameSheet(item, () => { show(); redraw && redraw(); });
     $("[data-pl]", body).onclick = () => { addToPlaylist([{ item: id, time: 10 }]); s.close(); };
     $("[data-show]", body).onclick = async (e) => {
       if (!connected()) { askConnect(); return; }
       e.currentTarget.setAttribute("disabled", "");
       s.close();
       const r = await tryApi("show_now", id);
-      if (r) { S.lastItem = id; toast(`${item.name} no painel`); }
+      if (r) { S.last = { item: id }; toast(`${item.name} no painel`); onEvent("live", S.live); }
     };
     $("[data-ren]", body).onclick = async () => {
       const name = await askText("Novo nome", item.name, "Nome do GIF");
@@ -1121,8 +1292,11 @@
     page.append(head, cycle, list, act);
 
     const save = async (slots) => {
+      const before = S.playlist;
+      S.playlist = slots;
+      draw();
       const r = await tryApi("set_playlist", slots);
-      if (r) S.playlist = r;
+      if (S.playlist === slots) S.playlist = r || before;
       draw();
     };
 
@@ -1248,7 +1422,7 @@
       await save(slots);
     };
     list.addEventListener("pointerup", drop);
-    list.addEventListener("pointercancel", drop);
+    list.addEventListener("pointercancel", () => { if (dragging) { dragging.to = dragging.from; drop(); } });
 
     on("shared", draw);
     draw();
@@ -1287,7 +1461,10 @@
       e.currentTarget.setAttribute("disabled", "");
       const r = await tryApi("show_text", o);
       $("[data-show]", act).removeAttribute("disabled");
-      if (r !== undefined) toast("Texto no painel");
+      if (r === undefined) return;
+      S.settings.text = { ...o };
+      S.last = { label: "Texto" };
+      toast("Texto no painel");
     };
     page.append(act);
     return page;
@@ -1307,7 +1484,9 @@
       e.currentTarget.setAttribute("disabled", "");
       const r = await tryApi("show_fox_timer", minutes, 0);
       $("[data-go]", act).removeAttribute("disabled");
-      if (r !== undefined) toast(`Timer de ${minutes} min no painel`);
+      if (r === undefined) return;
+      S.last = { label: "Timer" };
+      toast(`Timer de ${minutes} min no painel`);
     };
     page.append(act);
     return page;
@@ -1438,15 +1617,16 @@
     const l = S.live || {};
     if (!connected()) return S.device.state === "connecting" || S.device.state === "reconnecting" ? "Conectando…" : "Tela desconectada";
     if (l.label) return l.label;
-    if (S.lastItem) { const it = S.items.find((x) => x.id === S.lastItem); if (it && l.paused) return it.name; }
-    return l.paused ? "Parado" : "Playlist";
+    if (!l.paused) return "Playlist";
+    const it = S.last && S.last.item && S.items.find((x) => x.id === S.last.item);
+    return it ? it.name : (S.last && S.last.label) || "Playlist pausada";
   }
   async function nowPreview() {
     const l = S.live || {};
     const k = l.pinned || l.showing;
     if (k === "clock") return clockPreview();
     if (k && ["foxclock", "weather", "pet", "spotify", "gamer", "sound", "scene", "monitor"].includes(k)) return livePreview(k);
-    if (S.lastItem && l.paused) return itemPreview(S.lastItem);
+    if (l.paused) return S.last && S.last.item ? itemPreview(S.last.item) : S.last && S.last.clock ? clockPreview() : null;
     const first = S.playlist.find(Boolean);
     return first ? entryPreview(first) : null;
   }

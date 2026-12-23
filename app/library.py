@@ -7,6 +7,7 @@ never leaves a half-written JSON behind, and every JSON write keeps the previous
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import shutil
@@ -18,6 +19,8 @@ from pathlib import Path
 from PIL import Image
 
 from . import convert
+
+log = logging.getLogger(__name__)
 
 SLOT_COUNT = 12
 # live screens a playlist position can hold: the app shows them there while it runs (the device slot stays empty)
@@ -55,14 +58,18 @@ DEFAULT_SETTINGS = {
 }
 
 
+_write_lock = threading.Lock()  # calls come from many threads: two saves at once shared the temporary file
+
+
 def _write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=1)
-    if path.exists():
-        shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
-    os.replace(tmp, path)
+    with _write_lock:
+        text = json.dumps(data, ensure_ascii=False, indent=1)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        if path.exists():
+            shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
+        os.replace(tmp, path)
 
 
 def _read_json(path: Path, default):
@@ -188,7 +195,8 @@ class Library:
             source = self.cache.get(str(target))
         except Exception as error:
             shutil.rmtree(folder, ignore_errors=True)
-            raise ValueError(f"Não consegui ler {filename}: {error}") from None
+            log.warning("import of %s failed: %s", filename, error)
+            raise ValueError(f"Não consegui ler {filename}") from None
         meta = {
             "id": item_id,
             "name": display_name(filename),

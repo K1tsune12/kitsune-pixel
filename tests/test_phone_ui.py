@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from app import devices, live, modes, pet, remote, spotify, weather
+from app import convert, devices, live, modes, pet, remote, spotify, weather
 from app.api import Api
 from app.library import DISPLAY_TIMES, LIVE_ENTRIES, Library
 
@@ -53,6 +53,10 @@ def test_every_adjusted_screen_is_saved_by_a_call_that_exists():
     assert len(calls) == 5
     for name in calls:
         assert callable(getattr(Api, name)) and name not in remote.BLOCKED
+
+
+def test_the_framing_editor_knows_the_cores_ways_to_fit():
+    assert set(_choices("FITS")) == set(convert.FIT_MODES)
 
 
 def test_trying_options_changes_neither_the_settings_nor_the_display(tmp_path):

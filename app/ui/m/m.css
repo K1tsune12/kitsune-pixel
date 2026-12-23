@@ -117,6 +117,8 @@ textarea.field { height: 110px; padding: 14px 16px; resize: none; }
 .sheet h3 { margin: 12px 20px 2px; font-size: 20px; }
 .sheet .body { padding: 0 20px; }
 .sheet .sec { padding-left: 20px; padding-right: 20px; }
+.sheet .peek .ledframe.framing { width: min(300px, 38vh); } .framing canvas { touch-action: none; cursor: grab; }
+.sheet .peek p { text-align: center; font-size: 13px; margin: 10px 16px 0; }
 .row-btns { display: flex; gap: 10px; padding: 18px 20px 0; } .row-btns .btn { flex: 1; }
 .sheet .peek { position: sticky; top: -10px; z-index: 3; padding: 10px 0 12px; background: linear-gradient(180deg, #15121b 82%, transparent); }
 .sheet .peek .ledframe { width: 164px; margin: 0 auto; padding: 8px; border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
