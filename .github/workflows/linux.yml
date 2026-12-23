@@ -32,6 +32,7 @@ jobs:
         with:
           name: KitsunePixel-AppImage
           path: dist/*.AppImage
+          retention-days: 3
 
   decky:
     runs-on: ubuntu-22.04
@@ -51,6 +52,7 @@ jobs:
         with:
           name: KitsunePixel-decky
           path: dist/KitsunePixel-decky-*.zip
+          retention-days: 3
 
   # a file that only opens on the system it was built on has already reached a release once
   start:
@@ -101,3 +103,4 @@ jobs:
         with:
           name: started
           path: app.png
+          retention-days: 3
