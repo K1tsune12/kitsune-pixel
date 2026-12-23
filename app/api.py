@@ -287,6 +287,7 @@ class Api:
             "machine": self._live.device(),
             "live": self._live.state(),
             "playlist": sum(1 for entry in self._library.playlist if entry and entry.get("item")),
+            "playlistLive": sum(1 for entry in self._library.playlist if entry and entry.get("live")),  # it plays too
             "remote": server.info(qr=False) if server is not None else None,
             "version": VERSION,
         }

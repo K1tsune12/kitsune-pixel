@@ -43,6 +43,7 @@ interface Quick {
   machine: string;
   live: { paused: boolean; pinned: string | null; showing: string | null; label: string; game: string | null };
   playlist: number;
+  playlistLive?: number;
   remote: Remote | null;
 }
 
@@ -295,7 +296,7 @@ function Content() {
                 </ButtonItem>
               </PanelSectionRow>
             ))}
-          {quick.playlist > 0 && (
+          {quick.playlist + (quick.playlistLive || 0) > 0 && (
             <PanelSectionRow>
               <ButtonItem layout="below" disabled={!!working}
                 onClick={() => run("playlist", () => api("sync_playlist"))}>

@@ -192,4 +192,5 @@ def test_the_sound_screen_never_streams(sound):
 def test_quick_state_counts_only_the_gifs_of_the_playlist(sound):
     api, clock, live = sound
     api.set_playlist([{"live": "sound", "time": 30}])
-    assert api.quick_state()["playlist"] == 0
+    state = api.quick_state()
+    assert state["playlist"] == 0 and state["playlistLive"] == 1  # the Decky panel offers to play it again
