@@ -592,34 +592,52 @@ def wet(img: Image.Image, name: str, x: int, y: int, step: int, mascot=None) -> 
                 _put(img, x + bx, y + by, tone)
 
 
-MUSIC_BAND = (70, 70, 90)
 MUSIC_GLOW = ((30, 215, 96), (20, 140, 60))  # Spotify green, pulsing
 
 
 GAME_GLOW = ((90, 230, 255), (60, 150, 255))
 
 
-def headphones(img: Image.Image, x: int, y: int, step: int, band: bool = True, game: bool = False,
-               music: bool = True) -> None:
-    """A song plays: headphones on the 16x16 head, a band over it and cups whose light pulses green.
-    band: False under a beanie, where only the cups show. game: a game runs, so they have a microphone, and the light
-    is blue unless a song plays too."""
+HEADSET_BAND, HEADSET_CUP = (130, 130, 150), (70, 70, 90)
+DARK_BAND, DARK_CUP = (66, 66, 92), (40, 40, 60)
+GREY_COATS = ("wolf",)
+
+
+def headset(img: Image.Image, x: int, y: int, glow, band: bool = True, mic=None, name: str = "fox") -> None:
+    """Over-ear headphones on the 16x16 head at (x, y), like the standing fox's: a light band and cups that stand out
+    beside the face, one column past the head (on the head's edge where the display ends).
+    band: False under a beanie, where only the cups show. mic: the color of the microphone's tip, None without one.
+    name: who wears it; on a grey coat the headset is a darker one, or it would vanish in the fur."""
+    arch, cup = HEADSET_BAND, HEADSET_CUP
+    if name in GREY_COATS:
+        arch, cup = DARK_BAND, DARK_CUP
+    left, right = max(0, x - 1), min(img.width - 2, x + 15)
     if band:
-        for dx in range(4, 12):
-            _put(img, x + dx, y + 1, MUSIC_BAND)
-    for dy in range(2 if band else 5, 9):
-        _put(img, x, y + dy, MUSIC_BAND)
-        _put(img, x + 15, y + dy, MUSIC_BAND)
+        for dx in range(5, 11):
+            _put(img, x + dx, y + 1, arch)
+        for dy in (3, 4):
+            _put(img, left + 1, y + dy, arch)
+            _put(img, right, y + dy, arch)
     for dy in range(5, 9):
-        _put(img, x + 1, y + dy, MUSIC_BAND)
-        _put(img, x + 14, y + dy, MUSIC_BAND)
+        for cx in (left, right):
+            _put(img, cx, y + dy, cup)
+            _put(img, cx + 1, y + dy, cup)
+    for dy in (6, 7):
+        _put(img, left, y + dy, glow)
+        _put(img, right + 1, y + dy, glow)
+    if mic:  # short, beside the cheek: it never reaches the muzzle
+        for mx, my in ((-1, 9), (-1, 10), (0, 11)):
+            if x + mx >= 0:
+                _put(img, x + mx, y + my, arch)
+        _put(img, x + 1, y + 12, mic)
+
+
+def headphones(img: Image.Image, x: int, y: int, step: int, band: bool = True, game: bool = False,
+               music: bool = True, name: str = "fox") -> None:
+    """A song plays: the headset with a light that pulses green. game: a game runs, so it has a microphone, and the
+    light is blue unless a song plays too."""
     glow = (MUSIC_GLOW if music else GAME_GLOW)[0 if step % 4 < 2 else 1]
-    if game:  # from the left cup along the cheek to the mouth, its tip lit
-        for mx, my in ((1, 10), (2, 11), (2, 12), (3, 13), (4, 13)):
-            _put(img, x + mx, y + my, MUSIC_BAND)
-        _put(img, x + 5, y + 13, GAME_GLOW[0])
-    _put(img, x, y + 6, glow)
-    _put(img, x + 15, y + 6, glow)
+    headset(img, x, y, glow, band, GAME_GLOW[0] if game else None, name)
 
 
 def sweat(img: Image.Image, x: int, y: int, step: int) -> None:
@@ -697,7 +715,8 @@ def draw(img: Image.Image, name: str, x: int, y: int, step: int, flags: dict, ma
     if flags.get("scarf"):
         scarf(img, name, x, y, step, mascot=mascot)
     if (flags.get("music") or flags.get("game")) and not flags.get("sleep"):
-        headphones(img, x, y, step, not flags.get("beanie"), bool(flags.get("game")), bool(flags.get("music")))
+        headphones(img, x, y, step, not flags.get("beanie"), bool(flags.get("game")), bool(flags.get("music")),
+                   name)
     if flags.get("sweat") and not flags.get("sleep"):
         sweat(img, x, y, step)
     if flags.get("umbrella") and room_above:

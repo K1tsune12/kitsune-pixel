@@ -15,7 +15,7 @@ import math
 
 from PIL import Image
 
-from . import bigpet, characters, devices, gamer, pet
+from . import bigpet, characters, devices, pet
 
 SOURCES = ("system", "mic")
 MODES = ("rhythm",)  # the live mode was taken out: the panel garbles frames that come faster than ~2.5 a second
@@ -109,9 +109,10 @@ def _equalizer(img, heights: list[float], top: int, bottom: int, theme: str, shi
                 _put(img, i * width + dx, y, color)
 
 
-def _small_headset(img, x: int, y: int, theme: str, t: float, step: int) -> None:
-    """The gamer fox's headset (mic along the cheek to just under the mouth) on a 16x16 character at (x, y)."""
-    gamer._headset(img, step, x, y + 1, glow=light(theme, t))
+def _small_headset(img, name: str, x: int, y: int, theme: str, t: float, mic: bool = False) -> None:
+    """The headset on a 16x16 character at (x, y), lit in the theme's color. Only the DJ has a microphone."""
+    glow = light(theme, t)
+    characters.headset(img, x, y, glow, mic=glow if mic else None, name=name)
 
 
 def _notes(img, step: int, theme: str, lively: bool) -> None:
@@ -160,14 +161,12 @@ def _face_headset(img, hy: int, step: int, theme: str, t: float) -> None:
     for x, y in ((2, 8), (29, 8)):  # out from behind the ears, onto the cups
         _put(img, x, y0 + y, band)
     glow = light(theme, t, 1.0 if step % 4 < 2 else 0.55)
-    for x0 in (0, 29):  # 3 wide and 7 tall, with a darker rim
-        for x in range(x0, x0 + 3):
-            for y in range(9, 16):
-                edge = y in (9, 15) or x == (x0 if x0 == 0 else x0 + 2)
-                _put(img, x, y0 + y, rim if edge else cup)
-        inner = x0 + 1
+    for outer, inner in ((0, 1), (31, 30)):  # beside the face, not over it: 2 wide and 7 tall
+        for y in range(9, 16):
+            _put(img, outer, y0 + y, rim if y in (9, 15) else cup)
+            _put(img, inner, y0 + y, rim if y in (9, 15) else cup)
         for y in (11, 12, 13):
-            _put(img, inner, y0 + y, glow)
+            _put(img, outer, y0 + y, glow)
 
 
 # ---------- scenes ----------
@@ -211,12 +210,13 @@ def _solo(img, o: dict, step: int, level: int, heights: list[float], shift: floa
 
 
 def _band(img, o: dict, step: int, level: int, heights: list[float], shift: float, mascot) -> None:
-    for i, (name, x) in enumerate(((o["character"], 0), (o["friend"], 16))):
+    # the friend first: the headsets need the room, so the lead stands a little in front
+    for i, name, x in ((1, o["friend"], 15), (0, o["character"], 1)):
         dy = _bob(step, level, offbeat=i == 1)
         blink = level == 0 or (level >= 2 and (step + i * 2) % 8 == 6)
         characters.place(img, name, x, 2 + dy, blink=blink, mascot=mascot)
         if level:
-            _small_headset(img, x, 2 + dy, o["theme"], shift + i * 0.5, step)
+            _small_headset(img, name, x, 2 + dy, o["theme"], shift + i * 0.5)
     if level == 0:
         _zz(img, step, 14, 20)  # under the two heads, where the quiet equalizer leaves room
     if level == 3:
@@ -228,7 +228,7 @@ def _dj(img, o: dict, step: int, level: int, heights: list[float], shift: float,
     dy = _bob(step, level)
     characters.place(img, o["character"], 8, 1 + dy, blink=level == 0, mascot=mascot)
     if level:
-        _small_headset(img, 8, 1 + dy, o["theme"], shift, step)
+        _small_headset(img, o["character"], 8, 1 + dy, o["theme"], shift, mic=True)
     else:
         _zz(img, step)
     if level:

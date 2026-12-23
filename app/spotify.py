@@ -249,7 +249,7 @@ def _duo(img, info, cover, cols, color, step, offset) -> None:
         for x, y in ((i, 0), (i, 16), (0, i), (16, i)):
             _put(img, x, y, tuple(v // 2 for v in color))
     bob = (step // 4) % 2 if playing else (step // 8) % 2 if empty else 0
-    _fox(img, 16, 1 + bob, step if playing else 0, asleep=bool(empty))
+    _fox(img, 15, 1 + bob, step if playing else 0, asleep=bool(empty))
     for i in range(8):
         h = abs(math.sin(step * 0.5 + i * 1.3)) * 0.6 + 0.4 * abs(math.sin(step * 0.23 + i)) if playing else 0.0
         tall = max(1, round(h * 5))
@@ -311,7 +311,7 @@ def _vinyl(img, info, cover, cols, color, step, offset) -> None:
         _put(img, x, y, (190, 190, 200))
     _put(img, arm[-1][0] - 1 if playing else 31, arm[-1][1] + 1, (230, 230, 240))
     bob = (step // 4) % 2 if playing else (step // 8) % 2 if empty else 0
-    _fox(img, 0, 6 + bob, step if playing else 0, asleep=bool(empty))
+    _fox(img, 1, 6 + bob, step if playing else 0, asleep=bool(empty))
     rise = (step // 3) % 6
     if playing and rise < 5:
         _glyph(img, NOTE, 9 + rise // 2, 4 - rise, GREEN if (step // 18) % 2 == 0 else color)

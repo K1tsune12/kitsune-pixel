@@ -456,9 +456,9 @@ def _headphones(img, hx, hy, step, gamer: bool, music: bool = False) -> None:
         light = _gamer_light(step, music)
         _put(img, hx + 0, hy + 10, light)
         _put(img, hx + 23, hy + 10, light)
-        for i, (x, y) in enumerate(((2, 13), (3, 14), (4, 14), (5, 15), (6, 15))):
+        for x, y in ((1, 13), (2, 14)):  # short, beside the cheek
             _put(img, hx + x, hy + y, band)
-        _put(img, hx + 7, hy + 15, light)
+        _put(img, hx + 3, hy + 15, light)
 
 
 def _prop_box(look, dy, hy):
@@ -742,11 +742,11 @@ def _face_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
         light = _gamer_light(step, music)
         _put(img, 1, y0 + 12, light)
         _put(img, 30, y0 + 12, light)
-        # the mic: from the bottom of the left cup down to beside the mouth
-        for x, y in ((2, 16), (3, 17), (4, 18), (5, 19), (6, 20), (7, 21), (8, 22), (9, 23), (10, 24)):
+        # the mic: from the left cup a short way down beside the cheek
+        for x, y in ((0, 17), (0, 18), (1, 19), (2, 20)):
             _put(img, x, y0 + y, band)
-        _put(img, 11, y0 + 24, light)
-        _put(img, 12, y0 + 24, light)
+        _put(img, 3, y0 + 21, light)
+        _put(img, 4, y0 + 22, light)
 
 
 def _st_laptop(img, dy, step) -> None:
