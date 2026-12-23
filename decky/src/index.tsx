@@ -1,5 +1,6 @@
 import {
   ButtonItem,
+  DropdownItem,
   Field,
   Navigation,
   PanelSection,
@@ -57,6 +58,7 @@ const rawCall = callable<[name: string, args: unknown[]], { result?: unknown; er
 const fullLink = callable<[], string | null>("full_link");
 
 const TITLE = "🦊 Kitsune Pixel";
+const MACHINES = ["deck", "ps5", "laptop", "desktop", "phone"];  // as in the app's "Onde você joga"
 const STEAM_EVERY = 15000;  // the core forgets the game if it hears nothing for 45 s
 
 declare const SteamClient: {
@@ -306,6 +308,15 @@ function Content() {
               description={`${t.machine}: ${machines[quick.machine] || quick.machine}`}>
               {working === "intro" ? "…" : t.introTest}
             </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <DropdownItem label={t.wherePlay} description={t.wherePlayHelp} disabled={!!working}
+              rgOptions={["auto", ...MACHINES].map((kind) => ({
+                data: kind,
+                label: kind === "auto" ? `${t.automatic} (${machines[quick.machine] || quick.machine})` : machines[kind],
+              }))}
+              selectedOption={quick.gamer?.device || "auto"}
+              onChange={(option) => run("device", () => api("set_gamer", { ...quick.gamer, device: option.data }))} />
           </PanelSectionRow>
           <PanelSectionRow>
             <ToggleField label={t.gamerAuto} description={t.gamerAutoHelp} checked={!!quick.gamer?.auto}
