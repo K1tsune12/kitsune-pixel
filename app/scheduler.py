@@ -657,7 +657,7 @@ class LiveScheduler:
             options = self.gamer_options()
             if self.sent_key and self._clock() - self._gamer_sent_at < options["every"]:
                 return self.sent_key  # too soon for another send
-            return gamer.key(self.read_telemetry(), {**options, **self.gamer_limits()}, self.device(), self.music_on())
+            return gamer.key(self.read_telemetry(), {**options, **self.gamer_limits()}, self.device())
         if kind == "monitor":
             options = self.monitor_options()
             snap = self.monitor_snap()
@@ -764,13 +764,13 @@ class LiveScheduler:
         elif kind == "gamer":
             snap = self.snap if self.snap and time.time() - self.snap.get("at", 0) < 2 else self.read_telemetry()
             options, mascot = {**self.gamer_options(), **self.gamer_limits()}, self.gamer_mascot()
-            device, music = self.device(), self.music_on()
-            same = (gamer.key(snap, options, device, music), getattr(self, "_mascot_stamp", None), api._gamma(),
+            device = self.device()
+            same = (gamer.key(snap, options, device), getattr(self, "_mascot_stamp", None), api._gamma(),
                     tuple(api._library.panel))
             cached = getattr(self, "_gamer_render", None)
             if cached and cached[0] == same:
                 return cached[1]  # the page asks every 2 s; most of the time nothing on screen changed
-            frames, durations = gamer.frames(snap, options, mascot, device, music)
+            frames, durations = gamer.frames(snap, options, mascot, device)
             result = live.encode(frames, durations, tuple(api._library.panel), api._gamma())
             self._gamer_render = (same, result)
             return result

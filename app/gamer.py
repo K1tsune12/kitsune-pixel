@@ -1,5 +1,5 @@
 """
-The gamer screen: the fox with a headset, the FPS and three meters (CPU, GPU, RAM, VRAM, GPU or CPU temperature), in a game
+The gamer screen: the fox, the FPS and three meters (CPU, GPU, RAM, VRAM, GPU or CPU temperature), in a game
 look. The fox reacts: it sweats when the FPS drops, burns when the PC runs hot and sparkles when the FPS flies.
 
 Layout on 32x32: fox top-left, FPS top-right, three meter rows at the bottom: label and number, with a thin bar
@@ -133,18 +133,81 @@ GHOST_COLORS = {"G": (160, 90, 240), "H": (215, 175, 255), "W": (255, 255, 255),
 HEADSET = (70, 70, 90)
 
 # the fox in the corner of the FPS and monitor screens: the pet's own head (the standing fox's, 16 x 14), not the
-# round first fox that read as a cat. Its gaming headset is the pet's, fitted to the corner's 16 columns.
+# round first fox that read as a cat. It wears no headset: any headset on 16 columns read as a helmet.
 PURPLE_COAT = {"O": (165, 85, 250), "D": (125, 60, 205), "d": (70, 30, 120), "L": (240, 225, 255),
                "W": (240, 225, 255), "G": (200, 180, 235), "K": (30, 8, 50), "N": (30, 8, 50), "H": (255, 255, 255),
                "Y": (255, 200, 90), "P": (255, 120, 210)}
-EYES_FOR = {"sweat": "wide", "fire": "half", "party": "happy"}  # as the pet looks when a game goes so
-CORNER_FOX = {
-    "band": [(x, 2) for x in range(4, 12)] + [(3, 3), (2, 4), (1, 5), (12, 3), (13, 4), (14, 5)],
-    "cups": [(x, y) for x in (0, 15) for y in range(5, 10)],  # thin, so the white cheeks still show
-    "glow": [(0, 7), (15, 7)],
-    "mic": [(0, 10), (1, 11), (2, 12)], "tip": (3, 12),
-    "visor": (2, 13, 7), "sweat": (13, 2), "fire": (5, 10, 1), "party": [(15, 0), (0, 13), (15, 13), (0, 0)],
-}
+EYES_FOR = {"sweat": "wide", "party": "happy"}  # as the pet looks when a game goes so
+CORNER_FOX = {"visor": (2, 13, 7), "sweat": (13, 2), "party": [(15, 0), (0, 13), (15, 13), (0, 0)]}
+# too hot: the flames around the head (moved one column to the right when there is room), one drawing a frame
+FLAMES = [
+    [
+        ".#...........#...#.",
+        "##............#.##.",
+        "##.............###.",
+        "###...........####.",
+        "###...........####.",
+        "###...........####.",
+        "##............####.",
+        "#..............####",
+        "#................##",
+        "................###",
+        "##...............##",
+        "###............####",
+        "####..........####.",
+        ".####........####..",
+    ],
+    [
+        "#............#.....",
+        ".#............#.#..",
+        ".##............###.",
+        "###...........####.",
+        "###...........####.",
+        "###...........####.",
+        "###...........#####",
+        "##..............###",
+        "#................#.",
+        "#...............##.",
+        "##..............###",
+        "###............####",
+        "####..........#####",
+        ".####........####..",
+    ],
+    [
+        "..#..........#..#..",
+        "#.............#..#.",
+        "##............#.##.",
+        ".##...........####.",
+        "###...........####.",
+        "###...........#####",
+        "###...........#####",
+        "##..............##.",
+        "#................##",
+        "#...............###",
+        "##..............###",
+        "###.............###",
+        "####..........####.",
+        ".#####......#####..",
+    ],
+    [
+        ".#............#....",
+        ".##............#.#.",
+        "#.#...........#.##.",
+        "###...........####.",
+        "###...........####.",
+        "###...........#####",
+        "###...........####.",
+        "##..............###",
+        "##...............##",
+        ".#..............##.",
+        "#...............###",
+        "###............####",
+        "####..........#####",
+        ".#####......#####..",
+    ],
+]
+FIRE_WHITE, FIRE_YELLOW, FIRE_RED = (255, 240, 150), (255, 190, 40), (232, 58, 10)
+SPARKS = (((7, 1), (6, 0)), ((11, 2), (12, 0)), ((9, 1), (9, 0)))
 
 
 def _gamer_fox(img: Image.Image, eyes: str = "open", coat: dict | None = None) -> None:
@@ -156,31 +219,73 @@ def _gamer_fox(img: Image.Image, eyes: str = "open", coat: dict | None = None) -
         _put(img, x - 1, y - 1, colors[ch])
 
 
-def _gamer_headset(img: Image.Image, step: int, glow=None) -> None:
-    """The gaming headset made for the corner fox: band, cups with a light, and a mic to its mouth."""
-    fox = CORNER_FOX
-    for x, y in fox["band"] + fox["cups"] + fox["mic"]:
-        _put(img, x, y, HEADSET)
-    glow = glow or [(255, 60, 200), (0, 230, 255), (255, 220, 0), (70, 255, 110)][step % 4]
-    for x, y in fox["glow"]:
-        _put(img, x, y, glow)
-    _put(img, *fox["tip"], (255, 60, 50) if step % 2 == 0 else (90, 20, 20))
+def _near(x: int, y: int, cells) -> int:
+    return min(max(abs(x - a), abs(y - b)) for a, b in cells)
+
+
+def _burning_fox(img: Image.Image, step: int, coat: dict | None = None, room: int = 18, top: int = 18) -> None:
+    """The corner fox when the PC is too hot: flames around it, ear tips like embers and burning eyes.
+
+    room, top: the last column free beside it, next to the number and next to the label above."""
+    g: dict = {}
+    standfox._head(g, 0, "open", False)
+    colors = coat or standfox.palette(bigpet.spec_for("fox")["palette"])
+    dx = 0 if room >= 17 else -1  # drawn one column to the right, so flames fit on both sides
+    head = {(x, y - 1): ch for (x, y), ch in g.items()}
+    cheeks = [cell for cell, ch in head.items() if ch in "WG"]
+    fur = [cell for cell, ch in head.items() if ch not in "WG"]
+
+    def put(x: int, y: int, color) -> None:
+        if x + dx <= (room if y >= 5 else top):
+            _put(img, x + dx, y, color)
+
+    lit = {(x, y) for y, row in enumerate(FLAMES[step]) for x, ch in enumerate(row) if ch == "#" and (x, y) not in head}
+    for x, y in lit:
+        by_fur, by_cheek = _near(x, y, fur), _near(x, y, cheeks)
+        if (x, y - 1) not in lit and (x, y - 1) not in head and by_fur > 1:
+            color = FIRE_RED  # the tip of a tongue
+        elif by_fur == 1:
+            color = (255, 206, 60)  # bright behind the fur and dark behind the white cheeks: the head stands out
+        elif by_cheek == 1:
+            color = (205, 36, 8)
+        elif by_cheek == 2:
+            color = (255, 196, 50)
+        else:
+            color = (255, 140, 20) if by_fur == 2 else FIRE_RED
+        put(x, y, color)
+    heat = (0, 1, 2, 1)[step]
+    embers = (FIRE_WHITE, FIRE_YELLOW, (255, 150, 30), (240, 96, 16))
+    for (x, y), ch in head.items():
+        ear = y <= 3 and (x <= 4 or x >= 13)
+        put(x, y, embers[min(3, max(0, y + 1 - heat))] if ear else colors[ch])
+    brow = colors["d"] if coat else (120, 30, 8)
+    for outer, inner, side in ((5, 6, 1), (12, 11, -1)):  # slanted brows, and the eyes shine white hot
+        for y in (6, 7):
+            put(outer, y, colors["O"])
+            put(inner, y, colors["O"])
+        if step != 3:
+            put(outer, 5, brow)
+        put(outer, 6, brow if step == 3 else FIRE_WHITE)
+        put(inner, 6, brow)
+        put(outer - side, 7, brow)
+        put(outer, 7, FIRE_YELLOW)
+        put(inner, 7, FIRE_WHITE)
+        put(inner + side, 7, brow)
+        put(outer - side, 6 - step % 2, (255, 214, 90) if step % 2 else FIRE_YELLOW)  # a lick of fire leaves the eye
+    for i, path in enumerate(SPARKS):
+        at = (step + i) % 4
+        if at < len(path):
+            put(*path[at], FIRE_RED if at else FIRE_YELLOW)
 
 
 def _fox_reaction(img: Image.Image, kind: str, step: int) -> None:
-    """Sweat, fire and party for the corner fox, placed for its drawing."""
+    """Sweat and party for the corner fox, placed for its drawing (for fire see _burning_fox)."""
     fox = CORNER_FOX
     if kind == "sweat":
         x, y = fox["sweat"]
         y += step % 3
         _put(img, x, y, (120, 200, 255))
         _put(img, x, y + 1, (60, 140, 255))
-    elif kind == "fire":
-        left, right, top = fox["fire"]
-        flames = [(255, 60, 20), (255, 140, 20), (255, 220, 60)]
-        for i, x in enumerate(range(left, right + 1)):
-            for dy in range(2 + (i + step) % 2):  # licking up two or three pixels
-                _put(img, x, top - dy, flames[(i + step + dy) % 3])
     elif kind == "party":
         for i, (x, y) in enumerate(fox["party"]):
             if (i + step) % 2 == 0:
@@ -371,10 +476,6 @@ def _ghost(img: Image.Image, step: int) -> None:
                 _put(img, x, y - 1 + bob, GHOST_COLORS[ch])
 
 
-def _purple_fox(img: Image.Image, eyes: str = "open") -> None:
-    _gamer_fox(img, eyes, PURPLE_COAT)
-
-
 def _visor(img: Image.Image, step: int) -> None:
     """Cyber: a glowing visor over the eyes."""
     left, right, y = CORNER_FOX["visor"]
@@ -466,9 +567,8 @@ def _mascot(img: Image.Image, mascot: Image.Image, step: int) -> None:
 
 
 def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None = None,
-           device: str | None = None, music: bool = False) -> tuple[list[Image.Image], list[int]]:
-    """device: the machine, for its badge (drawn only when the badge option is on). music: a song plays too, so the
-    headset's lights beat in its green."""
+           device: str | None = None) -> tuple[list[Image.Image], list[int]]:
+    """device: the machine, for its badge (drawn only when the badge option is on)."""
     opts = {**DEFAULT, **(options or {})}
     theme = opts["theme"] if opts["theme"] in THEMES else "arcade"
     badge = device if opts.get("badge") and device in devices.KINDS else None
@@ -479,7 +579,6 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
     out, durations = [], []
     for step in range(4):
         pal = _rgb_palette(step) if theme == "desktop" else PALETTES[theme]
-        glow = devices.MUSIC_GLOW[step % 2] if music else None
         img = _canvas()
         if own is not None:
             if theme in ("ghost", "purple"):
@@ -488,14 +587,16 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
         elif theme == "ghost":
             _gradient(img)
             _ghost(img, step)
-        elif theme == "purple":
-            _gradient(img)
-            _purple_fox(img, "blink" if step == 3 else EYES_FOR.get(react, "open"))
-            _gamer_headset(img, step, glow=glow)
         else:
-            _gamer_fox(img, "blink" if step == 3 else EYES_FOR.get(react, "open"))
-            _gamer_headset(img, step, glow=glow)
-        if theme == "cyber" and step != 3 and own is None:
+            coat = PURPLE_COAT if theme == "purple" else None
+            if coat:
+                _gradient(img)
+            if react == "fire":
+                digits = len(str(max(0, min(999, snap["fps"])))) if snap.get("fps") is not None else 2
+                _burning_fox(img, step, coat, *((15, 15) if pal["frame"] else (15 if digits > 2 else 18, 18)))
+            else:
+                _gamer_fox(img, "blink" if step == 3 else EYES_FOR.get(react, "open"), coat)
+        if theme == "cyber" and step != 3 and own is None and react != "fire":  # the burning eyes are its visor
             _visor(img, step)
         if own is None and theme != "ghost":
             _fox_reaction(img, react, step)
@@ -513,15 +614,14 @@ def frames(snap: dict, options: dict | None = None, mascot: Image.Image | None =
     return out, durations
 
 
-def key(snap: dict, options: dict | None = None, device: str | None = None,
-        music: bool = False) -> str:
+def key(snap: dict, options: dict | None = None, device: str | None = None) -> str:
     """Changes when the picture would change."""
     opts = {**DEFAULT, **(options or {})}
     rows = clean_rows(opts.get("rows"))
     values = [metric(snap, r)[0] for r in rows]
     charging = "bat" in rows and (snap.get("battery") or {}).get("charging")
     badge = device if opts.get("badge") else None
-    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap, opts)}:{badge}:{charging}:{music}" \
+    return f"{opts['theme']}:{opts.get('mascot')}:{rows}:{snap.get('fps')}:{values}:{mood(snap, opts)}:{badge}:{charging}" \
         f":{limit(opts, 'sweatBelow')}:{limit(opts, 'fireAbove')}"
 
 

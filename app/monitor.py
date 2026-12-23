@@ -97,9 +97,12 @@ def frames(snap: dict, history: list[dict], options: dict | None = None,
     for step in range(4):
         pal = gamer._rgb_palette(step) if opts["theme"] == "desktop" else gamer.PALETTES[opts["theme"]]
         img = _canvas()
-        gamer._gamer_fox(img, "blink" if step == 3 else gamer.EYES_FOR.get(react, "open"))
-        if react != "calm":
-            gamer._fox_reaction(img, react, step)
+        if react == "fire":  # the graph starts right beside it
+            gamer._burning_fox(img, step, room=15, top=15)
+        else:
+            gamer._gamer_fox(img, "blink" if step == 3 else gamer.EYES_FOR.get(react, "open"))
+            if react != "calm":
+                gamer._fox_reaction(img, react, step)
         _graph(img, rows[0], history, snap, pal, step, hot)
         for i, name in enumerate(rows):
             gamer._row(img, 14 + i * 6, name, snap, pal["bars"][i % 3], pal, opts["theme"] in ("arcade", "cyber"),

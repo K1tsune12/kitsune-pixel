@@ -465,3 +465,24 @@ def test_the_limits_reach_every_screen(game):
 
 def gamer_time():
     return scheduler.time.time()
+
+
+def test_the_corner_fox_burns_beside_the_number_and_never_over_it():
+    options = {"theme": "arcade", "rows": ["cpu"]}
+    cool = {"fps": 97, "cpu": 50, "gpuTemp": 60}
+    for fps in (7, 97, 188, None):
+        burning = gamer.frames({**cool, "fps": fps, "gpuTemp": 90}, options)[0]
+        calm = gamer.frames({**cool, "fps": fps}, options)[0]
+        first = {7: 22, 97: 20, 188: 17, None: 20}[fps]  # the number's first column
+        for hot, cold in zip(burning, calm):
+            assert hot.crop((0, 0, 16, 14)).tobytes() != cold.crop((0, 0, 16, 14)).tobytes()
+            assert hot.crop((first, 5, 32, 14)).tobytes() == cold.crop((first, 5, 32, 14)).tobytes()
+        assert len({img.tobytes() for img in burning}) == 4  # the flames move
+
+
+def test_the_corner_fox_burns_inside_a_framed_theme_and_in_purple():
+    snap = {"fps": 60, "cpu": 50, "gpuTemp": 90}
+    for img in gamer.frames(snap, {"theme": "rpg"})[0]:
+        assert all(img.getpixel((16, y)) == gamer.PALETTES["rpg"]["frame"] for y in range(14))
+    orange = gamer.frames(snap, {"theme": "deck"})[0][0].getpixel((8, 7))
+    assert gamer.frames(snap, {"theme": "purple"})[0][0].getpixel((9, 8)) == gamer.PURPLE_COAT["O"] != orange

@@ -150,8 +150,6 @@ def test_a_game_and_a_song_show_together():
             pet.frames(options, {**state, "music": True})[0][0].tobytes()
     for kind in devices.SCENES:
         assert devices.scene_frames(kind)[0][0].tobytes() != devices.scene_frames(kind, True)[0][0].tobytes()
-    snap = {"fps": 80}
-    assert gamer.key(snap) != gamer.key(snap, music=True)
 
 
 @pytest.mark.parametrize("name", ["fox", "wolf", "cat"])
