@@ -314,7 +314,7 @@ function Content() {
             <DropdownItem label={t.wherePlay} description={t.wherePlayHelp} disabled={!!working}
               rgOptions={["auto", ...MACHINES].map((kind) => ({
                 data: kind,
-                label: kind === "auto" ? `${t.automatic} (${machines[quick.machine] || quick.machine})` : machines[kind],
+                label: kind === "auto" ? t.automatic : machines[kind],  // the machine it found is named just above
               }))}
               selectedOption={quick.gamer?.device || "auto"}
               onChange={(option) => run("device", () => api("set_gamer", { ...quick.gamer, device: option.data }))} />
