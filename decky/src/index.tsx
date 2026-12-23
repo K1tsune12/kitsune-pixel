@@ -311,7 +311,7 @@ function Content() {
             </ButtonItem>
           </PanelSectionRow>
           <PanelSectionRow>
-            <DropdownItem label={t.wherePlay} description={t.wherePlayHelp} disabled={!!working}
+            <DropdownItem label={t.wherePlay} description={t.wherePlayHelp} disabled={!!working} layout="below"
               rgOptions={["auto", ...MACHINES].map((kind) => ({
                 data: kind,
                 label: kind === "auto" ? t.automatic : machines[kind],  // the machine it found is named just above
