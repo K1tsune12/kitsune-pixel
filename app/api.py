@@ -519,7 +519,14 @@ class Api:
 
     @_friendly
     def set_power(self, on: bool) -> bool:
-        self._device.run(self._device.set_power(bool(on)), timeout=15)
+        # the live stream stops first and other sends wait: a frame on its way would light the display again
+        busy = self._take_busy()
+        try:
+            self._device.run(self._device.set_power(bool(on)), timeout=15)
+        finally:
+            if busy:
+                self._busy.release()
+        self._live.sent_key = None  # back on, what was up is drawn again
         self._dark_by_monitor = False  # the user decided: the monitor no longer turns it back on
         return bool(on)
 
@@ -963,20 +970,25 @@ class Api:
     def set_weather_look(self, options: dict) -> dict:
         """How the weather screen looks: character, layout, unit and whether the character reacts, and how often the
         weather is fetched again (minutes)."""
-        previous = {**weather.DEFAULT_LOOK, **(self._library.settings.get("weatherLook") or {})}
-        merged = {**previous, **(options or {})}
-        clean = {"character": characters.clean(merged.get("character")),
-                 "layout": merged.get("layout") if merged.get("layout") in weather.LAYOUTS else "scene",
-                 "unit": "F" if merged.get("unit") == "F" else "C", "react": bool(merged.get("react", True)),
-                 "refresh": weather.refresh_minutes(merged.get("refresh"))}
+        clean = self._clean_look(options)
         self._remember("weatherLook", clean)
         self._live.sent_key = None  # the weather screen, if up, is drawn again with the new look
         return clean
+
+    def _clean_look(self, options: dict | None) -> dict:
+        previous = {**weather.DEFAULT_LOOK, **(self._library.settings.get("weatherLook") or {})}
+        merged = {**previous, **(options or {})}
+        return {"character": characters.clean(merged.get("character")),
+                "layout": merged.get("layout") if merged.get("layout") in weather.LAYOUTS else "scene",
+                "unit": "F" if merged.get("unit") == "F" else "C", "react": bool(merged.get("react", True)),
+                "refresh": weather.refresh_minutes(merged.get("refresh"))}
 
     @_friendly
     def live_preview(self, kind: str, options: dict | None = None) -> dict:
         if kind not in ("foxclock", "weather", "gamer", "pet", "scene", "intro", "sound", "monitor", "spotify"):
             raise UserError(f"Tela ao vivo desconhecida: {kind}")
+        if options and kind in ("pet", "weather", "spotify"):
+            return self._live.preview_with(kind, self._clean_look(options) if kind == "weather" else options)
         clock = self._clean_clock(options, fox=True) if kind == "foxclock" and options else None
         _, preview = self._live.render(kind, clock) if clock else self._live.render(kind)
         return preview

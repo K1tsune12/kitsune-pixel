@@ -16,9 +16,9 @@ from PIL import Image
 
 from .live import _canvas, _fox, _put
 
-KINDS = ("deck", "ps5", "laptop", "desktop")
+KINDS = ("deck", "ps5", "laptop", "desktop", "phone")
 CHOICES = ("auto",) + KINDS
-NAMES = {"deck": "Steam Deck", "ps5": "PS5", "laptop": "Notebook", "desktop": "Desktop"}
+NAMES = {"deck": "Steam Deck", "ps5": "PS5", "laptop": "Notebook", "desktop": "Desktop", "phone": "Celular"}
 DECK_BOARDS = ("Jupiter", "Galileo")  # the LCD and the OLED Steam Deck
 LAPTOP_CHASSIS = {8, 9, 10, 11, 14, 30, 31, 32}  # SMBIOS: portable, laptop, notebook, hand held, sub notebook, tablets
 DMI = Path("/sys/class/dmi/id")
@@ -43,6 +43,8 @@ def _read(path: Path) -> str:
 
 def detect(dmi: Path = DMI, power: Path = POWER) -> str:
     """Deck and PS5 by their hardware names, then notebook or desktop by the chassis or a built-in battery."""
+    if hasattr(sys, "getandroidapilevel"):
+        return "phone"
     if sys.platform == "win32":
         return "laptop" if _windows_battery() is not None else "desktop"
     vendor, product, board = _read(dmi / "sys_vendor"), _read(dmi / "product_name"), _read(dmi / "board_name")
@@ -213,6 +215,13 @@ BADGES = {
         "LLLLLLLLLLL",
         ".LLLLLLLLL.",
     ],
+    "phone": [
+        "RRRRRRRRRRR",
+        "RSSSSSSSSKR",
+        "RSSSSSSSSSR",
+        "RSSSSSSSSKR",
+        "RRRRRRRRRRR",
+    ],
     "desktop": [
         "GGGGGGG.TTT",
         "GSSSSSG.TRT",
@@ -234,13 +243,21 @@ def badge(img: Image.Image, kind: str, cx: int, y: int, step: int) -> None:
         return
     colors = {"G": GREY, "L": LIGHT, "D": LIGHT, "K": DARK, "W": WHITE, "B": PS_BLUE, "T": (60, 60, 72),
               "S": SCREEN_BLUE if kind != "laptop" else (110, 200, 255),
-              "R": lambda rx, ry: rainbow(step * 0.12 + ry * 0.2)}
+              "R": lambda rx, ry: rainbow(step * 0.12 + (rx * 0.09 if kind == "phone" else 0) + ry * 0.2)}
     _sprite(img, rows, cx - len(rows[0]) // 2, y, colors)
 
 
 # ---------- what the pet holds while it plays ----------
 
 PROPS = {
+    "phone": ([
+        ".RR........RR.",
+        "RRRRRRRRRRRRRR",
+        "RSSSSSSSSSSSSR",
+        "RSSSSSSSSSSSKR",
+        "RSSSSSSSSSSSSR",
+        "RRRRRRRRRRRRRR",
+    ], BADGES["phone"]),
     "deck": ([
         ".GGGGGGGGGGGG.",
         "GLGGSSSSSSGGDG",
@@ -394,6 +411,86 @@ def _deck(img: Image.Image, step: int, power: float, music: bool = False) -> Non
         _put(img, thumb, 22 + press, toe)
 
 
+# the space shooter on the phone's screen, 18 x 8: 8 frames, the enemies fly in from the right
+PHONE_SCREEN = (7, 19)
+PHONE_STARS = ((1, 1, 1), (5, 6, 2), (8, 0, 1), (11, 4, 2), (14, 7, 1), (16, 2, 2))
+PHONE_SHIP = (4, 3, 2, 2, 3, 4, 5, 5)  # its row, up for one enemy and down for the other
+
+
+def _phone_game(step: int) -> Image.Image:
+    step %= 8  # the opening has more frames than the loop
+    img = Image.new("RGB", (18, 8))
+    for y in range(8):  # deep space with a violet haze
+        for x in range(18):
+            _put(img, x, y, _mix((10, 6, 34), (44, 14, 74), y / 7))
+    for x, y, laps in PHONE_STARS:  # near stars pass faster: whole laps in a loop, so it closes
+        _put(img, (x - round(step * 18 * laps / 8)) % 18, y, (120, 130, 190) if laps == 1 else (225, 230, 255))
+    for row, hit, color in ((2, 3, (255, 60, 140)), (5, 7, (110, 255, 120))):  # each is shot down on its own frame
+        age = (step - hit) % 8
+        ex = 12 if age < 2 else 12 + (8 - age) * 2
+        if age == 0:
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                _put(img, ex + dx, row + dy, (255, 255, 230) if dx == dy == 0 else (255, 190, 60))
+        elif age == 1:
+            for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+                _put(img, ex + dx, row + dy, (255, 110, 40))
+        elif ex < 18:
+            _put(img, ex, row, (255, 255, 255))
+            for dy in (-1, 0, 1):
+                _put(img, ex + 1, row + dy, color)
+        if age == 7:  # the shot that gets it, one frame earlier
+            for x in range(6, 11):
+                _put(img, x, row, (90, 245, 255) if x > 7 else (30, 130, 170))
+    y = PHONE_SHIP[step]  # the fox's ship: orange, white nose, a flame that flickers
+    for dx, dy, color in ((2, y - 1, (255, 120, 30)), (2, y + 1, (255, 120, 30)), (2, y, (255, 120, 30)),
+                          (3, y, (255, 150, 60)), (4, y, FOX_WHITE)):
+        _put(img, dx, dy, color)
+    _put(img, 1, y, (90, 200, 255))
+    if step % 2 == 0:
+        _put(img, 0, y, (40, 110, 220))
+    return img
+
+
+def _phone(img: Image.Image, step: int, power: float, music: bool = False) -> None:
+    """A gaming phone held sideways: colors run around its frame and the triggers on its top edge light up."""
+    on = power >= 0.6
+    fx, fy = 8, 1 if on and step in (3, 7) else 0  # a nod with each hit
+    _fox(img, fx, fy, blink=power < 0.2 or step % 8 == 5)
+    _headset(img, fx, fy, step, music)
+    left, top, right, bottom = 6, 18, 25, 27
+    around = 2 * (right - left + bottom - top)
+    corners = {(left, top), (right, top), (left, bottom), (right, bottom)}
+    for y in range(top, bottom + 1):
+        for x in range(left, right + 1):
+            if (x, y) in corners or not (x in (left, right) or y in (top, bottom)):
+                continue
+            # the lit frame: two bright runs chase each other around it
+            at = x - left if y == top else (right - left) + y - top if x == right else \
+                2 * (right - left) + (bottom - top) - (x - left) if y == bottom else around - (y - top)
+            turn = at / around
+            lit = 1.0 if (turn * 2 - step / 8) % 1.0 < 0.55 else 0.55
+            _put(img, x, y, rainbow(turn - step / 8, lit) if turn <= power else (30, 30, 38))
+    for x0, hit in ((8, 3), (21, 7)):  # the triggers flash with the shots
+        for x in range(x0, x0 + 3):
+            _put(img, x, top - 1, (90, 245, 255) if on and step in (hit, (hit - 1) % 8) else (70, 70, 88))
+    sx, sy = PHONE_SCREEN
+    if on:
+        img.paste(_phone_game(step), (sx, sy))
+        _screen_light(img, fx, fy, (190, 120, 255), 0.34 if step % 2 == 0 else 0.2, rows=7)
+    else:
+        fill = (8, 8, 12) if power < 0.35 else (215, 190, 255)
+        for y in range(sy, sy + 8):
+            for x in range(sx, sx + 18):
+                _put(img, x, y, fill)
+    orange = (255, 120, 30)
+    for x0, sign in ((4, 1), (27, -1)):  # the paws just hold its ends
+        for y in range(21, 26):
+            if 21 < y < 25:
+                _put(img, x0, y, orange)
+            _put(img, x0 + sign, y, orange)
+            _put(img, x0 + 2 * sign, y, FOX_WHITE if y in (22, 24) else orange)
+
+
 def _ps5(img: Image.Image, step: int, power: float, music: bool = False) -> None:
     # the console stands at the right: white wings around a black core with a blue light
     core, stand = (22, 22, 30), (45, 45, 55)
@@ -516,7 +613,7 @@ def _scene_notes(img: Image.Image, kind: str, step: int) -> None:
                 _put(img, x + rx, 9 - t * 2 + ry, color)
 
 
-SCENES = {"deck": _deck, "ps5": _ps5, "laptop": _laptop, "desktop": _desktop}
+SCENES = {"deck": _deck, "ps5": _ps5, "laptop": _laptop, "desktop": _desktop, "phone": _phone}
 
 
 def scene_frames(kind: str, music: bool = False) -> tuple[list[Image.Image], list[int]]:

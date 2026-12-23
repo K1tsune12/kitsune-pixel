@@ -101,3 +101,15 @@ def test_the_pet_plays_on_the_same_machine():
     deck, _ = pet.frames(options, {**state, "device": "deck"})
     assert bare[0].tobytes() != deck[0].tobytes()
     assert pet.key(options, state) != pet.key(options, {**state, "device": "deck"})
+
+
+def test_android_is_a_phone(monkeypatch):
+    monkeypatch.setattr(sys, "getandroidapilevel", lambda: 33, raising=False)
+    assert devices.detect() == "phone"
+
+
+def test_the_fox_plays_on_the_phone_in_a_loop_that_moves():
+    frames, durations = devices.scene_frames("phone")
+    assert len(frames) == len(durations) == devices.SCENE_FRAMES
+    assert len({frame.tobytes() for frame in frames}) == devices.SCENE_FRAMES
+    assert devices.scene_frames("phone", music=True)[0][1].tobytes() != frames[1].tobytes()

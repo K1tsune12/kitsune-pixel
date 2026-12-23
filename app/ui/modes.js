@@ -416,6 +416,9 @@
     return buf;
   }
 
+  // the phone interface draws the display's own clocks with this too
+  window.KPClocks = { styles: CLOCKS.slice(0, FOX_CLOCK), frame: clockFrame };
+
   // ---------- effects preview ----------
 
   function effectFrame(opts, t, w, h) {
@@ -1097,7 +1100,7 @@
   const GAMER_THEMES = [["arcade", "Arcade neon"], ["rpg", "RPG"], ["retro", "Retrô verde"], ["cyber", "Cyber"], ["purple", "Raposa roxa"], ["ghost", "Fantasma roxo"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop RGB"]];
   const GAMER_ROWS = [["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["vram", "VRAM"], ["gputemp", "Temp. GPU"], ["cputemp", "Temp. CPU"], ["bat", "Bateria"]];
   const GAMER_DEVICES = [["auto", "Automático"], ["deck", "Steam Deck"], ["ps5", "PS5"], ["laptop", "Notebook"], ["desktop", "Desktop"]];
-  const DEVICE_NAMES = Object.fromEntries(GAMER_DEVICES);
+  const DEVICE_NAMES = { ...Object.fromEntries(GAMER_DEVICES), phone: "Celular" };
   const GAMER_EVERY = [2, 3, 5, 10];
   const GAMER_LIMITS = { sweatBelow: [0, 25, 30, 35, 40, 50, 60, 90], fireAbove: [0, 70, 75, 80, 85, 90, 95], partyAbove: [0, 50, 60, 75, 90, 100, 120, 144] };
   const limitNow = (name) => gamerOptions()[name] ?? (M.gamerLimits || { sweatBelow: 60, fireAbove: 80, partyAbove: 100 })[name];  // not picked: what is usual on the machine
@@ -1200,6 +1203,9 @@
 
   function renderGamerStatus(info) {
     const o = info.options || gamerOptions();
+    if (info.detected === "phone" && !$('#gamerDevice [data-v="phone"]')) {
+      chips($("#gamerDevice"), [["auto", "Automático"], ["phone", "Celular"]], () => gamerOptions().device, (v) => saveGamer({ ...gamerOptions(), device: v }));
+    }
     if (info.detected) $("#gamerDeviceHint").textContent = `Este aparelho parece ser: ${DEVICE_NAMES[info.detected] || info.detected}`;
     const box = $("#gameStatus");
     box.classList.toggle("on", !!info.game);

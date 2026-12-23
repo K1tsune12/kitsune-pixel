@@ -109,6 +109,7 @@ class LiveScheduler:
         self._sound_sent_at = 0.0
         self._stream: threading.Thread | None = None
         self._stream_halt = threading.Event()  # set: the stream stops and stays stopped until the next live send
+        self._draft = threading.local()  # options being tried on a page, seen only by the thread that draws the preview
         self.stream_fps = 0.0
         self.nowplaying = nowplaying.NowPlaying()
         self._party_until = 0.0  # the birthday party is on the display until then
@@ -299,10 +300,26 @@ class LiveScheduler:
             self.monitor_history.append(monitor.sample(snap))
         return snap
 
+    # ---------- options being tried ----------
+
+    def _chosen(self, name: str) -> dict | None:
+        """A screen's options: the saved ones, or with preview_with the ones being tried."""
+        saved = self._api._library.settings.get(name)
+        draft = getattr(self._draft, "options", None)
+        return {**(saved or {}), **draft[1]} if draft and draft[0] == name else saved
+
+    def preview_with(self, kind: str, options: dict) -> dict:
+        """The preview of a screen with options that are not saved: neither the settings nor the display change."""
+        self._draft.options = ({"pet": "pet", "weather": "weatherLook", "spotify": "spotify"}[kind], options)
+        try:
+            return self.render(kind)[1]
+        finally:
+            self._draft.options = None
+
     # ---------- Spotify ----------
 
     def spotify_options(self) -> dict:
-        return spotify.clean(self._api._library.settings.get("spotify"))
+        return spotify.clean(self._chosen("spotify"))
 
     def music_on(self) -> bool:
         """A song plays and the user wants the characters to listen along (headphones on the other screens)."""
@@ -462,7 +479,7 @@ class LiveScheduler:
         return moon.phase(self._today()), south
 
     def pet_options(self) -> dict:
-        options = pet.clean(self._api._library.settings.get("pet"))
+        options = pet.clean(self._chosen("pet"))
         if not options["birthday"]:
             options["birthday"] = self.birthday_options()["date"]  # the one in the settings
         return options
@@ -889,7 +906,7 @@ class LiveScheduler:
     # ---------- weather ----------
 
     def _weather_look(self) -> dict:
-        return {**weather.DEFAULT_LOOK, **(self._api._library.settings.get("weatherLook") or {})}
+        return {**weather.DEFAULT_LOOK, **(self._chosen("weatherLook") or {})}
 
     def clock_weather(self, clock: dict) -> dict | None:
         """The weather the fox clock uses (to dress up, for the sky or for the temperature line), if it needs any."""

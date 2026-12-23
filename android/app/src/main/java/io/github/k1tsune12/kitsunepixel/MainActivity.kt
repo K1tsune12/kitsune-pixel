@@ -29,6 +29,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private var loaded = false
     private var filePick: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -41,6 +42,12 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (loaded || url == null || !url.startsWith("http://127.0.0.1")) return
+                    loaded = true
+                    view.clearHistory()  // or going back from the first page lands on the loading one
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.url.host == "127.0.0.1") return false
                     startActivity(Intent(Intent.ACTION_VIEW, request.url))
@@ -120,9 +127,15 @@ class MainActivity : Activity() {
                 setCookie(origin, "${Core.cookie}; Path=/")
                 flush()
             }
-            web.loadUrl("$origin/m/index.html")
+            openPage("$origin/m/index.html", 6)
             askBatteryOnce()
         }
+    }
+
+    /** Once in a while, right after an install, the first load goes nowhere: it is asked for again until it is there. */
+    private fun openPage(url: String, tries: Int) {
+        web.loadUrl(url)
+        web.postDelayed({ if (!loaded && tries > 1 && !isDestroyed) openPage(url, tries - 1) }, 4000)
     }
 
     /** What the interface asks of the phone: the settings pages it cannot open by itself. */

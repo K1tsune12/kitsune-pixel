@@ -29,7 +29,7 @@ PORTS = range(47390, 47400)  # the usual one first; another app could hold it
 RECONNECT_AWAKE_SECONDS = 600
 FAST_ABOVE = 6000  # bytes of a GIF worth the fast Bluetooth link
 MOODS = {"foxclock": "De olho no relógio", "clock": "De olho no relógio", "weather": "Farejando se vem chuva",
-         "pet": "Brincando com o bichinho", "sound": "Dançando no ritmo", "birthday": "De olho na tela"}
+         "pet": "Brincando com o bichinho", "scene": "Só mais uma partida…", "sound": "Dançando no ritmo", "birthday": "De olho na tela"}
 UUID_READ_DATA = "0000fa03-0000-1000-8000-00805f9b34fb"
 UUID_DEVICE_NAME = "00002a00-0000-1000-8000-00805f9b34fb"
 

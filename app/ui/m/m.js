@@ -50,7 +50,6 @@
     more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3-1-6Z"/><path d="M12 13v7"/>',
     upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/>',
-    swipe: '<path d="M8 12h11M15 8l4 4-4 4"/><path d="M5 8v8"/>',
     x: '<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/>',
     trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
     search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
@@ -449,6 +448,7 @@
     let timer = null;
     input.addEventListener("input", () => {
       paintFill();
+      S.settings.brightness = Number(input.value);
       if (onLabel) onLabel(input.value);
       clearTimeout(timer);
       timer = setTimeout(async () => {
@@ -458,6 +458,33 @@
       }, 250);
     });
     return input;
+  }
+
+  /** The brightness with a step of 1 on each side; holding a button keeps going. */
+  function brightnessBar(style = "") {
+    const bar = h(`<div class="a-bright" style="${style}"><button class="step" data-by="-1" aria-label="Menos brilho">−</button><button class="step" data-by="1" aria-label="Mais brilho">+</button><span></span></div>`);
+    const say = (v) => { $("span", bar).textContent = `${v}%`; };
+    const slider = brightnessSlider(say);
+    bar.insertBefore(slider, $("[data-by='1']", bar));
+    say(slider.value);
+    $$(".step", bar).forEach((b) => {
+      let timer = null;
+      const stop = () => { clearTimeout(timer); timer = null; };
+      const step = (wait) => {
+        slider.value = Number(slider.value) + Number(b.dataset.by);
+        slider.dispatchEvent(new Event("input"));
+        timer = setTimeout(() => { if (b.isConnected) step(90); }, wait);
+      };
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); stop(); step(450); });
+      for (const end of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(end, stop);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+    });
+    return bar;
+  }
+  function brightnessSheet(onClose) {
+    const body = h(`<div><div class="body"></div></div>`);
+    $(".body", body).append(brightnessBar("margin:8px 0 0"));
+    sheet("Brilho", body, { onClose });
   }
 
   async function togglePower(button) {
@@ -525,6 +552,7 @@
     pet: { name: "Bichinho", icon: "paw", entry: "pet", glow: "255,95,162", show: "Mostrar bichinho" },
     weather: { name: "Clima", icon: "rain", entry: "weather", glow: "90,140,255", show: "Mostrar clima" },
     spotify: { name: "Spotify", icon: "music", entry: "spotify", glow: "30,215,96", show: "Mostrar Spotify" },
+    scene: { name: "Raposa gamer", icon: "phone", entry: "scene", glow: "190,90,255", show: "Mostrar raposa gamer" },
   };
   const SCREEN_IDS = Object.keys(SCREENS);
   /** Every screen in this phone's order, and the ones its first page shows. */
@@ -547,10 +575,33 @@
   const SPOTIFY_SCENES = [["duo", "Dupla"], ["cover", "Capa"], ["vinyl", "Vinil"]];
   const label = (list, v) => (list.find((x) => x[0] === v) || [v, v])[1];
 
-  const clockOpts = () => ({ style: 0, date: true, hour24: true, color: "#ff7a1a", fox: true, character: "fox", scene: "classic", extra: "date", react: true, ...(S.settings.clock || {}) });
-  const petOpts = () => ({ character: "fox", look: "body", source: "auto", period: "now", weather: "now", mood: "happy", background: "none", dress: true, surprises: false, routine: [], ...(S.settings.pet || {}) });
-  const lookOpts = () => ({ character: "fox", layout: "scene", unit: "C", react: true, refresh: 15, ...(S.settings.weatherLook || {}) });
-  const spotifyOpts = () => ({ scene: "duo", react: true, skip: false, ...(S.settings.spotify || {}) });
+  // where each screen's options are kept, the call that saves them and the screen that shows them
+  const KEPT = { clock: ["clock", "set_clock", "foxclock"], pet: ["pet", "set_pet", "pet"], weather: ["weatherLook", "set_weather_look", "weather"], spotify: ["spotify", "set_spotify", "spotify"] };
+  let draft = null;  // {id, value, touched}: options being adjusted, not saved yet
+  const setting = (id) => (draft && draft.id === id && draft.value) || S.settings[KEPT[id][0]];
+  /** Changes some options of a screen: in the draft while there is one, or saved right away. */
+  async function keep(id, part) {
+    if (draft && draft.id === id) { draft.value = { ...OPTIONS[id](), ...part }; draft.touched = true; return; }
+    const r = await tryApi(KEPT[id][1], { ...OPTIONS[id](), ...part });
+    if (r) S.settings[KEPT[id][0]] = r;
+  }
+  const clockOpts = () => ({ style: 0, date: true, hour24: true, color: "#ff7a1a", fox: true, character: "fox", scene: "classic", extra: "date", react: true, ...(setting("clock") || {}) });
+  const ROUTINE = [  // the week the core starts with
+    { days: [1, 1, 1, 1, 1, 0, 0], from: "08:00", to: "10:00", mood: "coffee" }, { days: [1, 1, 1, 1, 1, 0, 0], from: "10:00", to: "22:00", mood: "work" },
+    { days: [0, 0, 0, 0, 0, 1, 1], from: "10:00", to: "00:00", mood: "gaming" }, { days: [1, 1, 1, 1, 1, 1, 1], from: "00:00", to: "07:00", mood: "sleep" }];
+  const petOpts = () => ({ character: "fox", look: "body", source: "auto", period: "now", weather: "now", mood: "happy", background: "none", dress: true, surprises: false, routine: ROUTINE, ...(setting("pet") || {}) });
+  const lookOpts = () => ({ character: "fox", layout: "scene", unit: "C", react: true, refresh: 15, ...(setting("weather") || {}) });
+  const spotifyOpts = () => ({ scene: "duo", react: true, skip: false, ...(setting("spotify") || {}) });
+
+  const OPTIONS = { clock: clockOpts, pet: petOpts, weather: lookOpts, spotify: spotifyOpts };
+
+  /** One of the display's own clocks, drawn like the panel does. */
+  function panelClock(o) {
+    const times = [...Array(8)].map((_, i) => i * 500 + 500);
+    return { width: 32, height: 32, frames: times.map(() => ""), durations: times.map(() => 500), _total: 4000,
+      _rgb: times.map((t) => window.KPClocks.frame({ ...o, date: false }, t, 32, 32)) };
+  }
+  const clockPreview = () => (clockOpts().fox === false ? Promise.resolve(panelClock(clockOpts())) : livePreview("foxclock"));
 
   async function weatherNow(force) {
     if (S.weather && !force) return S.weather;
@@ -558,17 +609,18 @@
     return S.weather;
   }
 
-  /** The preview of a live screen as it is set now (null: the panel draws it by itself). */
+  /** The preview of a live screen as it is set now, or as it is being adjusted. */
   async function screenPreview(id) {
-    if (id === "clock") return clockOpts().fox === false ? null : livePreview("foxclock");
-    if (id === "spotify") return livePreview("spotify");
+    if (id === "clock" && clockOpts().fox === false) return panelClock(clockOpts());
+    if (draft && draft.id === id && draft.value) return livePreview(KEPT[id][2], draft.value);
+    if (id === "clock") return livePreview("foxclock");
     return livePreview(id);
   }
 
   /** A short line about how a screen is set, for cards and tiles. */
   function screenNote(id, plain) {
     if (!plain && showingScreen() === id) return "No painel agora";
-    if (id === "clock") { const o = clockOpts(); return o.fox === false ? "Relógio da tela" : `${label(CLOCK_SCENES, o.scene)} · ${label(CLOCK_EXTRAS, o.extra)}`; }
+    if (id === "clock") { const o = clockOpts(); return o.fox === false ? window.KPClocks.styles[o.style][0] : `${label(CLOCK_SCENES, o.scene)} · ${label(CLOCK_EXTRAS, o.extra)}`; }
     if (id === "pet") { const o = petOpts(); return o.source === "mood" ? label(PET_MOODS, o.mood) : label(PET_SOURCES, o.source); }
     if (id === "weather") {
       const w = S.weather;
@@ -576,6 +628,7 @@
       return w && w.weather && w.weather.temp !== undefined ? `${Math.round(w.weather.temp)}° · ${S.settings.weatherPlace.name}` : S.settings.weatherPlace.name;
     }
     if (id === "spotify") return label(SPOTIFY_SCENES, spotifyOpts().scene);
+    if (id === "scene") return "Jogando no celular";
     return "";
   }
 
@@ -585,20 +638,83 @@
     return SCREENS[k] ? k : null;
   }
 
+  // ---------- the pet's week ----------
+
+  const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+  const minutes = (t) => { const [a, b] = String(t).split(":").map(Number); return a * 60 + b; };
+  const moodColor = (m) => (PET_MOODS.find((x) => x[0] === m) || [])[2] || "transparent";
+  /** The mood of the last moment that covers a minute of a day (0 is Monday), as the core sees it. */
+  function moodAt(rules, day, minute) {
+    let found = null;
+    for (const r of rules) {
+      const a = minutes(r.from), b = minutes(r.to);
+      const hit = a < b ? r.days[day] && minute >= a && minute < b
+        : a > b ? (r.days[day] && minute >= a) || (r.days[(day + 6) % 7] && minute < b) : r.days[day];
+      if (hit) found = r.mood;
+    }
+    return found;
+  }
+  function daysLabel(days) {
+    const on = days.map((d, i) => (d ? i : -1)).filter((i) => i >= 0), key = days.join("");
+    if (key === "1111111") return "Todos os dias";
+    if (key === "1111100") return "Seg a sex";
+    if (key === "0000011") return "Fim de semana";
+    return on.map((i) => DAYS[i]).join(", ");
+  }
+
+  /** The week in colors and its moments; a tap on one opens it. */
+  function routineEditor(get, set) {
+    const box = h(`<div class="sec routine"><div class="cap">A semana dele</div><div class="week"></div><div class="stack" data-rules></div><button class="btn ghost" data-new>${ic("plus", "s")}Novo momento</button><p class="hint">Fora desses horários ele segue a hora do dia. Se dois momentos se cruzam, vale o de baixo.</p></div>`);
+    const draw = () => {
+      const rules = get() || [], today = (new Date().getDay() + 6) % 7;
+      $(".week", box).innerHTML = DAYS.map((name, day) => {
+        const stops = [];
+        for (let i = 0; i < 48; i++) stops.push(`${moodColor(moodAt(rules, day, i * 30))} ${(i / 48) * 100}% ${((i + 1) / 48) * 100}%`);
+        return `<span class="${day === today ? "today" : ""}">${name}</span><i style="background-image:linear-gradient(90deg,${stops.join(",")})"></i>`;
+      }).join("") + `<span></span><small><b>0h</b><b>6h</b><b>12h</b><b>18h</b><b>24h</b></small>`;
+      $("[data-rules]", box).innerHTML = rules.map((r, i) => `<button class="list-row" data-i="${i}"><i class="sw" style="background:${moodColor(r.mood)}"></i><span class="t">${esc(label(PET_MOODS, r.mood))}<small>${daysLabel(r.days)} · ${r.from === r.to ? "o dia todo" : `${r.from} às ${r.to}`}</small></span>${ic("right", "s")}</button>`).join("");
+      $("[data-new]", box).classList.toggle("hidden", rules.length >= 16);
+    };
+    const open = (index) => {
+      const rules = get() || [], isNew = index === rules.length;
+      const r = isNew ? { days: [1, 1, 1, 1, 1, 1, 1], from: "12:00", to: "13:00", mood: "happy" } : { ...rules[index], days: [...rules[index].days] };
+      const body = h(`<div></div>`);
+      const days = h(`<div class="days">${DAYS.map((n, i) => `<button data-d="${i}" class="${r.days[i] ? "on" : ""}">${n}</button>`).join("")}</div>`);
+      days.onclick = (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const i = Number(b.dataset.d); r.days[i] = r.days[i] ? 0 : 1; b.classList.toggle("on", !!r.days[i]); };
+      const hours = h(`<div class="hours2"><label>Das<input class="field" type="time" value="${r.from}" data-from></label><label>Até<input class="field" type="time" value="${r.to}" data-to></label></div>`);
+      const act = h(`<div class="row-btns">${isNew ? "" : `<button class="btn ghost" data-del>${ic("trash", "s")}Apagar</button>`}<button class="btn main" data-ok>${ic("check", "s")}Pronto</button></div>`);
+      body.append(section("Dias", days), section("Horário", hours), section("Como ele fica", chipsRow(PET_MOODS, () => r.mood, (v) => { r.mood = v; })), act);
+      const s = sheet(isNew ? "Novo momento" : "Mudar momento", body);
+      const put = async (next) => { await set(next); draw(); s.close(); };
+      $("[data-ok]", act).onclick = () => {
+        if (!r.days.some(Boolean)) { toast("Marque pelo menos um dia"); return; }
+        r.from = $("[data-from]", hours).value || r.from;
+        r.to = $("[data-to]", hours).value || r.to;
+        const next = rules.slice();
+        next[index] = r;
+        put(next);
+      };
+      if (!isNew) $("[data-del]", act).onclick = () => put(rules.filter((_, i) => i !== index));
+    };
+    $("[data-rules]", box).onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) open(Number(b.dataset.i)); };
+    $("[data-new]", box).onclick = () => open((get() || []).length);
+    draw();
+    return box;
+  }
+
   /** The options of a live screen. changed() runs after each change (to redraw a preview). */
   function screenOptions(id, changed) {
     const box = h(`<div></div>`);
     const after = () => { dropLive(); if (changed) changed(); };
     if (id === "clock") {
       const save = async (part) => {
-        const r = await tryApi("set_clock", { ...clockOpts(), ...part });
-        if (r) S.settings.clock = r;
+        await keep("clock", part);
         after();
       };
       const draw = () => {
         box.innerHTML = "";
         const o = clockOpts(), fox = o.fox !== false;
-        box.append(section("Estilo", seg([["fox", "Raposa"], ["panel", "Da tela"]], () => (fox ? "fox" : "panel"), async (v) => { await save({ fox: v === "fox" }); draw(); })));
+        box.append(section("Tipo de relógio", seg([["fox", "Com bichinho"], ["panel", "Sem bichinho"]], () => (fox ? "fox" : "panel"), async (v) => { await save({ fox: v === "fox" }); draw(); })));
         if (fox) {
           box.append(section("Quem", charPicker(() => clockOpts().character, (v) => save({ character: v }))));
           const scenes = h(`<div class="scenes"></div>`);
@@ -619,22 +735,31 @@
           box.lastChild.append(toggle("24 horas", "", () => clockOpts().hour24, (v) => save({ hour24: v })),
             toggle("Reage ao clima", "Guarda-chuva na chuva, gorro no frio", () => clockOpts().react, (v) => save({ react: v })));
         } else {
-          box.append(section("Desenho", chipsRow([...Array(8)].map((_, i) => [String(i), `Modelo ${i + 1}`]), () => String(clockOpts().style), (v) => save({ style: Number(v) }))));
+          const faces = h(`<div class="scenes faces"></div>`);
+          faces.innerHTML = window.KPClocks.styles.map(([n], i) => `<button data-v="${i}" class="${i === o.style ? "on" : ""}"><canvas class="led"></canvas>${esc(n)}</button>`).join("");
+          const drawFaces = () => $$("canvas", faces).forEach((c, i) => paint(c, panelClock({ ...clockOpts(), style: i })));
+          faces.onclick = async (e) => {
+            const b = e.target.closest("[data-v]");
+            if (!b) return;
+            $$("button", faces).forEach((x) => x.classList.toggle("on", x === b));
+            await save({ style: Number(b.dataset.v) });
+          };
+          box.append(section("Modelo", faces));
+          requestAnimationFrame(drawFaces);
           const sw = h(`<div class="swatches"></div>`);
           sw.innerHTML = CLOCK_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === o.color ? "on" : ""}"></button>`).join("");
-          sw.onclick = async (e) => { const b = e.target.closest("[data-c]"); if (!b) return; $$("button", sw).forEach((x) => x.classList.toggle("on", x === b)); await save({ color: b.dataset.c }); };
+          sw.onclick = async (e) => { const b = e.target.closest("[data-c]"); if (!b) return; $$("button", sw).forEach((x) => x.classList.toggle("on", x === b)); await save({ color: b.dataset.c }); drawFaces(); };
           box.append(section("Cor", sw));
           box.append(h(`<div class="sec stack"></div>`));
           box.lastChild.append(toggle("Data", "", () => clockOpts().date, (v) => save({ date: v, extra: v ? "date" : "none" })),
-            toggle("24 horas", "", () => clockOpts().hour24, (v) => save({ hour24: v })));
-          box.append(h(`<p class="hint" style="padding:0 20px">Esse relógio é desenhado pela própria tela, sem prévia aqui.</p>`));
+            toggle("24 horas", "", () => clockOpts().hour24, async (v) => { await save({ hour24: v }); drawFaces(); }));
+          box.append(h(`<p class="hint" style="padding:0 20px">São os relógios que já vêm no painel. A prévia é aproximada.</p>`));
         }
       };
       draw();
     } else if (id === "pet") {
       const save = async (part) => {
-        const r = await tryApi("set_pet", part);
-        if (r) S.settings.pet = r;
+        await keep("pet", part);
         after();
       };
       const sub = h(`<div></div>`);
@@ -644,7 +769,7 @@
         if (o.source === "time") sub.append(section("Momento", chipsRow(PET_PERIODS, () => petOpts().period, (v) => save({ period: v }))));
         if (o.source === "weather") sub.append(section("Tempo", chipsRow(PET_WEATHERS, () => petOpts().weather, (v) => save({ weather: v }))));
         if (o.source === "mood") sub.append(section("Humor", chipsRow(PET_MOODS, () => petOpts().mood, (v) => save({ mood: v }))));
-        if (o.source === "routine") sub.append(h(`<p class="hint" style="padding:0 20px">A rotina tem ${(o.routine || []).length} momentos na semana. Por enquanto ela é montada na tela completa (Ajustes).</p>`));
+        if (o.source === "routine") sub.append(routineEditor(() => petOpts().routine, (routine) => save({ routine })));
         if (o.source === "auto") sub.append(h(`<p class="hint" style="padding:0 20px">Vive sozinho: feliz de manhã, brincando à tarde, tranquilo à noite e dormindo de madrugada.</p>`));
       };
       box.append(section("Quem", charPicker(() => petOpts().character, (v) => save({ character: v }))));
@@ -659,8 +784,7 @@
       box.append(t);
     } else if (id === "weather") {
       const save = async (part) => {
-        const r = await tryApi("set_weather_look", part);
-        if (r) S.settings.weatherLook = r;
+        await keep("weather", part);
         after();
       };
       const place = h(`<button class="list-row">${ic("pin2")}<span class="t"><span data-name></span><small data-sub></small></span><span class="muted" style="font-size:13px">trocar</span></button>`);
@@ -696,8 +820,7 @@
       box.append(t);
     } else if (id === "spotify") {
       const save = async (part) => {
-        const r = await tryApi("set_spotify", part);
-        if (r) S.settings.spotify = r;
+        await keep("spotify", part);
         after();
       };
       const song = h(`<div class="sec"></div>`);
@@ -734,6 +857,8 @@
       t.append(toggle("Os bichinhos ouvem junto", "Fones e dancinha no ritmo", () => spotifyOpts().react, (v) => save({ react: v })),
         toggle("Pular quando nada toca", "Na playlist, ele some se o Spotify estiver fechado", () => spotifyOpts().skip, (v) => save({ skip: v })));
       box.append(t);
+    } else if (id === "scene") {
+      box.append(h(`<p class="hint" style="padding:0 20px">Ela joga sozinha no celular gamer. Com o Spotify tocando, os fones acendem no ritmo.</p>`));
     }
     return box;
   }
@@ -941,7 +1066,7 @@
     return it ? it.name : "GIF";
   }
   function entryPreview(e) {
-    if (e.live) return e.live === "clock" ? (clockOpts().fox === false ? Promise.resolve(null) : livePreview("foxclock")) : livePreview(e.live);
+    if (e.live) return e.live === "clock" ? clockPreview() : livePreview(e.live);
     return itemPreview(e.item);
   }
   function cycleSeconds() {
@@ -1275,7 +1400,7 @@
   async function nowPreview() {
     const l = S.live || {};
     const k = l.pinned || l.showing;
-    if (k === "clock") return clockOpts().fox === false ? null : livePreview("foxclock");
+    if (k === "clock") return clockPreview();
     if (k && ["foxclock", "weather", "pet", "spotify", "gamer", "sound", "scene", "monitor"].includes(k)) return livePreview(k);
     if (S.lastItem && l.paused) return itemPreview(S.lastItem);
     const first = S.playlist.find(Boolean);
@@ -1302,6 +1427,8 @@
     const slider = brightnessSlider((v) => { $("[data-pct]", card).textContent = `${v}%`; });
     $(".bright", card).insertBefore(slider, $("[data-pct]", card));
     $("[data-pct]", card).textContent = `${slider.value}%`;
+    // no room for the steps on this card: the number opens them
+    $("[data-pct]", card).onclick = () => brightnessSheet(render);
     $("[data-pow]", card).onclick = (e) => togglePower(e.currentTarget);
     $("[data-pin]", card).onclick = backToPlaylist;
     $("[data-link]", card).onclick = connectSaved;
@@ -1349,10 +1476,7 @@
     const hero = h(`<div class="a-hero"><div class="ledframe"><canvas class="led"></canvas></div></div>`);
     const now = h(`<div class="a-now"><div><span class="cap">No painel agora</span><b data-now></b></div><button class="chip" data-pin>${ic("list", "xs")}Playlist</button></div>`);
     $("[data-pin]", now).onclick = () => (connected() ? backToPlaylist() : connectSaved());
-    const bright = h(`<div class="a-bright">${ic("sun", "s")}<span data-pct></span></div>`);
-    const slider = brightnessSlider((v) => { $("[data-pct]", bright).textContent = `${v}%`; });
-    bright.insertBefore(slider, $("[data-pct]", bright));
-    $("[data-pct]", bright).textContent = `${slider.value}%`;
+    const bright = brightnessBar();
     const shelf = h(`<div class="shelf"><div class="cap">Telas ao vivo</div><div class="tiles"></div></div>`);
     const tiles = $(".tiles", shelf);
     const ids = homeScreens();
@@ -1410,15 +1534,11 @@
     $("[data-pow]", chrome).onclick = (e) => togglePower(e.currentTarget);
     $("[data-set]", chrome).onclick = () => go("settings");
     $(".who", chrome).onclick = () => { if (!connected() && !linking()) connectSaved(); };
-    $("[data-sun]", chrome).onclick = () => {
-      const body = h(`<div><div class="body"><div class="a-bright" style="margin:8px 0 0">${ic("sun", "s")}<span data-pct></span></div></div></div>`);
-      const slider = brightnessSlider((v) => { $("[data-pct]", body).textContent = `${v}%`; });
-      $(".a-bright", body).insertBefore(slider, $("[data-pct]", body));
-      $("[data-pct]", body).textContent = `${slider.value}%`;
-      sheet("Brilho", body);
-    };
+    $("[data-sun]", chrome).onclick = () => brightnessSheet();
     const track = h(`<div class="stories"></div>`);
-    page.append(track, chrome);
+    const list = h(`<button class="fab b-list">${ic("list", "s")}Playlist<small></small></button>`);
+    list.onclick = () => go("playlist");
+    page.append(track, chrome, list);
 
     const stories = STORIES.map((id) => {
       if (SCREENS[id]) {
@@ -1428,11 +1548,11 @@
           <div class="stage"><div class="ledframe"><canvas class="led"></canvas></div></div>
           <div class="title"><small data-sub></small><h2>${esc(sc.name)}</h2></div>
           <div class="opts" data-opts></div>
-          <div class="ctrl"><div class="side"><button class="round" data-add>${ic("plus")}</button>Playlist</div>
+          <div class="ctrl"><div class="side"><button class="round" data-add>${ic("plus")}</button>Adicionar</div>
             <button class="bigbtn" data-show>${ic("send")}</button>
-            <div class="side"><button class="round" data-edit>${ic("sliders")}</button>Ajustar</div></div>
-          <div class="swipe">${ic("swipe", "xs")}deslize pras outras telas</div></section>`);
+            <div class="side"><button class="round" data-edit>${ic("sliders")}</button>Ajustar</div></div></section>`);
         const canvas = $("canvas", el);
+        if (!KEPT[id]) $("[data-edit]", el).parentElement.style.visibility = "hidden";  // nothing to adjust
         el.refresh = async () => {
           paint(canvas, (await screenPreview(id)) || FOX_PREVIEW, true);
           $("[data-sub]", el).textContent = showingScreen() === id ? "Tela ao vivo · no painel agora" : "Tela ao vivo";
@@ -1441,22 +1561,39 @@
         $("[data-add]", el).onclick = () => addToPlaylist([{ live: sc.entry, time: 15 }]);
         $("[data-show]", el).onclick = (e) => showScreen(id, e.currentTarget);
         $("[data-edit]", el).onclick = () => {
+          draft = { id, value: null, touched: false };
           const body = h(`<div><div class="peek"><div class="ledframe"><canvas class="led"></canvas></div></div></div>`);
           const peek = async () => paint($(".peek canvas", body), (await screenPreview(id)) || FOX_PREVIEW);
-          body.append(screenOptions(id, () => { el.refresh(); peek(); }));
+          body.append(screenOptions(id, peek));
           peek();
-          const go2 = h(`<div class="row-btns"><button class="btn main">${ic("send", "s")}${esc(sc.show)}</button></div>`);
-          $("button", go2).onclick = async (e) => { if (await showScreen(id, e.currentTarget)) s.close(); };
-          body.append(go2);
-          const s = sheet(`Ajustar ${sc.name.toLowerCase()}`, body);
+          // nothing goes to the display from here: it is saved, seen on the story, and sent from there
+          const done = h(`<div class="row-btns"><button class="btn main">${ic("check", "s")}Salvar</button></div>`);
+          $("button", done).onclick = async (e) => {
+            const mine = draft, button = e.currentTarget;
+            if (mine.value) {
+              button.setAttribute("disabled", "");
+              const r = await tryApi(KEPT[id][1], mine.value);
+              button.removeAttribute("disabled");
+              if (!r) return;
+              S.settings[KEPT[id][0]] = r;
+              mine.touched = false;
+            }
+            s.close();
+          };
+          body.append(done);
+          const s = sheet(`Ajustar ${sc.name}`, body, { onClose: () => {
+            if (draft && draft.touched) toast("Nada mudou: faltou tocar em Salvar");
+            draft = null;
+            dropLive();
+            el.refresh();
+          } });
         };
         return el;
       }
       if (id === "gifs") {
         const el = h(`<section class="story"><div class="glow" style="background:radial-gradient(420px 380px at 50% 30%, rgba(157,123,255,.2), transparent 70%)"></div>
           <div class="list"><div class="title" style="padding:0 0 14px"><small>Biblioteca</small><h2>GIFs</h2></div><div class="film" data-film style="padding:0 4px"></div></div>
-          <div class="ctrl"><div class="side"><button class="round" data-imp>${ic("upload")}</button>Importar</div><button class="bigbtn" data-open>${ic("grid")}</button><div class="side"><button class="round" data-text>${ic("type")}</button>Texto</div></div>
-          <div class="swipe">${ic("swipe", "xs")}toque num GIF pra mostrar</div></section>`);
+          <div class="ctrl"><div class="side"><button class="round" data-imp>${ic("upload")}</button>Importar</div><button class="bigbtn" data-open>${ic("grid")}</button><div class="side"><button class="round" data-text>${ic("type")}</button>Texto</div></div></section>`);
         el.refresh = () => {
           const film = $("[data-film]", el);
           film.innerHTML = S.items.slice(0, 12).map((it) => `<button data-id="${esc(it.id)}"><canvas class="led"></canvas>${esc(it.name)}</button>`).join("");
@@ -1470,8 +1607,7 @@
       }
       const el = h(`<section class="story"><div class="glow" style="background:radial-gradient(420px 380px at 50% 30%, rgba(255,90,140,.18), transparent 70%)"></div>
         <div class="list"><div class="title" style="padding:0 0 14px"><small data-sub></small><h2>Playlist</h2></div><div class="film" data-film style="padding:0 4px"></div></div>
-        <div class="ctrl"><div class="side"><button class="round" data-back>${ic("list")}</button>Voltar a ela</div><button class="bigbtn" data-open>${ic("pencil")}</button><div class="side"><button class="round" data-timer>${ic("timer")}</button>Timer</div></div>
-        <div class="swipe">${ic("swipe", "xs")}a volta da tela, lugar por lugar</div></section>`);
+        <div class="ctrl"><div class="side"><button class="round" data-back>${ic("list")}</button>Voltar a ela</div><button class="bigbtn" data-open>${ic("pencil")}</button><div class="side"><button class="round" data-timer>${ic("timer")}</button>Timer</div></div></section>`);
       el.refresh = () => {
         $("[data-sub]", el).textContent = `${S.playlist.filter(Boolean).length} de 12 · volta de ${fmtSeconds(cycleSeconds())}`;
         const film = $("[data-film]", el);
@@ -1488,7 +1624,10 @@
 
     let index = Math.max(0, STORIES.indexOf(focus || P.story));
     const ticks = $$(".ticks i", chrome);
-    const drawTicks = () => ticks.forEach((t, i) => { t.className = i === index ? "on" : i < index ? "done" : ""; });
+    const drawTicks = () => {
+      ticks.forEach((t, i) => { t.className = i === index ? "on" : i < index ? "done" : ""; });
+      list.classList.toggle("hidden", STORIES[index] === "playlist");
+    };
     track.addEventListener("scroll", () => {
       const i = Math.round(track.scrollLeft / track.clientWidth);
       if (i !== index) { index = i; P.story = STORIES[i]; savePrefs(); drawTicks(); }
@@ -1498,6 +1637,7 @@
     const draw = () => {
       $("[data-st]", chrome).innerHTML = deviceLine(true);
       $("[data-pow]", chrome).classList.toggle("on", connected() && !(S.device.info && S.device.info.screenOn === false));
+      $("small", list).textContent = `${S.playlist.filter(Boolean).length} de 12`;
       stories.forEach((s) => s.refresh());
     };
     draw();

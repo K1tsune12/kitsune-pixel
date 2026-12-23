@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app import live, modes, pet, remote, spotify, weather
 from app.api import Api
-from app.library import DISPLAY_TIMES, LIVE_ENTRIES
+from app.library import DISPLAY_TIMES, LIVE_ENTRIES, Library
 
 UI = Path(__file__).parent.parent / "app" / "ui" / "m"
 JS = (UI / "m.js").read_text(encoding="utf-8")
@@ -45,3 +45,44 @@ def test_the_page_loads_files_that_exist():
     page = (UI / "index.html").read_text(encoding="utf-8")
     for src in re.findall(r'(?:src|href)="([^"]+)"', page):
         assert (UI / src).resolve().is_file(), src
+
+
+def test_every_adjusted_screen_is_saved_by_a_call_that_exists():
+    kept = re.search(r"const KEPT = \{(.*?)\};", JS, re.S).group(1)
+    calls = re.findall(r'"(set_\w+)"', kept)
+    assert len(calls) == 4
+    for name in calls:
+        assert callable(getattr(Api, name)) and name not in remote.BLOCKED
+
+
+def test_trying_options_changes_neither_the_settings_nor_the_display(tmp_path):
+    api = Api(Library(tmp_path))
+    api._live.sent_key = "up"
+    for kind, options in (("pet", {"source": "mood", "mood": "party"}), ("spotify", {"scene": "vinyl"})):
+        before = dict(api._library.settings)
+        plain = api.live_preview(kind)["frames"]
+        assert api.live_preview(kind, options)["frames"] != plain
+        assert dict(api._library.settings) == before
+    assert api._live.sent_key == "up"
+    assert api._live.spotify_options()["scene"] != "vinyl"
+
+
+def test_turning_the_display_off_stops_the_live_stream_first(tmp_path):
+    api = Api(Library(tmp_path))
+    seen = []
+
+    async def set_power(on):
+        seen.append((on, api._live._stream_halt.is_set(), api._busy.locked()))
+
+    api._device.set_power = set_power
+    api._live._stream_halt.clear()
+    assert api.set_power(False) is False
+    assert seen == [(False, True, True)]  # no frame of the song can light it again
+    assert not api._busy.locked()
+
+
+def test_the_routine_the_page_starts_with_is_the_cores():
+    body = re.search(r"const ROUTINE = \[.*?\n(.*?)\];\n  const petOpts", JS, re.S).group(1)
+    rules = re.findall(r'days: \[([\d, ]+)\], from: "([\d:]+)", to: "([\d:]+)", mood: "(\w+)"', body)
+    assert [{"days": [int(d) for d in days.split(",")], "from": a, "to": b, "mood": mood}
+            for days, a, b, mood in rules] == pet.DEFAULT_ROUTINE
