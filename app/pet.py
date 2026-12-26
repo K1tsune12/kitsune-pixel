@@ -663,13 +663,24 @@ def _st_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
         _put(img, 5, hy + 13, light)
 
 
+ST_PARTY_HAT = ("...WW...",
+                "...WW...",
+                "...VV...",
+                "...PV...",
+                "..VPPD..",
+                "..VVPP..",
+                ".PVVVPD.",
+                ".PPVVVD.",
+                "WWWWWWWW")
+
+
 def _st_party_hat(img, hy) -> None:
-    colors = ((255, 90, 140), (255, 220, 70))
-    for row, (a, b) in enumerate(((7, 10), (7, 10), (8, 9), (8, 9))):
-        for x in range(a, b + 1):
-            _put(img, x, hy + 4 - row, colors[row // 2])
-    _put(img, 8, hy, (255, 255, 255))
-    _put(img, 9, hy, (255, 255, 255))
+    """A tall cone with slanted stripes between the ears; the pet stands lower at a party to make room for it."""
+    colors = {"W": (255, 255, 255), "V": (150, 80, 240), "D": (105, 50, 185), "P": (255, 130, 205)}
+    for y, row in enumerate(ST_PARTY_HAT):
+        for x, ch in enumerate(row):
+            if ch in colors:
+                _put(img, 5 + x, hy - 3 + y, colors[ch])
 
 
 def _st_headband(img, hy) -> None:
@@ -921,6 +932,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         dy = 4  # its ears would poke into the umbrella
     else:
         dy = (3 if stand else 4) if umbrella and look == "body" else 0
+    if stand and mood == "party":
+        dy = 3  # room for its hat
     sleeping = mood == "sleep"
     curl = sleeping and stand and not umbrella  # it lies down to sleep; under the umbrella it stays on its feet
     if curl:

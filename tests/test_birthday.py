@@ -120,3 +120,19 @@ def test_the_party_hat_points_up():
     pet._party_hat(img, 4, 8)
     widths = [w for w in (sum(img.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(32)) if w]
     assert widths == sorted(widths) and widths[0] < widths[-1]
+
+
+def test_the_standing_pets_party_hat_is_a_whole_cone():
+    from PIL import Image
+
+    from app import pet
+
+    img = Image.new("RGB", (32, 32))
+    pet._st_party_hat(img, 3)  # where the head is at a party
+    widths = [sum(img.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(9)]
+    assert widths == sorted(widths) and widths[0] == 2 and widths[-1] == 8
+
+    state = {"mood": "party", "period": "afternoon", "weather": None, "game": None}
+    for frame in pet.frames({"character": "fox", "look": "body"}, state)[0]:
+        rows = [y for y in range(32) if frame.getpixel((8, y)) == (255, 255, 255)]
+        assert rows[:2] in ([0, 1], [1, 2])  # the pompom is never cut off, breathing or not
