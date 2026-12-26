@@ -109,3 +109,14 @@ def test_no_party_over_something_shown_by_hand(party):
     live.took_over()  # a GIF, a drawing or a timer the user put up
     live.tick()
     assert not live._party_until
+
+
+def test_the_party_hat_points_up():
+    from PIL import Image
+
+    from app import pet
+
+    img = Image.new("RGB", (32, 32))
+    pet._party_hat(img, 4, 8)
+    widths = [w for w in (sum(img.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(32)) if w]
+    assert widths == sorted(widths) and widths[0] < widths[-1]

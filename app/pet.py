@@ -331,9 +331,9 @@ def _party_hat(img, hx, hy) -> None:
     colors = ((255, 90, 140), (255, 220, 70))
     base = hy + 6
     for row in range(6):
-        half = row // 2
+        half = 2 - row // 2  # wide on the head, the point up
         y = base - 1 - row
-        for x in range(hx + 11 - half - 1, hx + 13 + half):
+        for x in range(hx + 11 - half, hx + 13 + half):
             _put(img, x, y, colors[(row // 2) % 2])
     _put(img, hx + 11, base - 7, (255, 255, 255))
     _put(img, hx + 12, base - 7, (255, 255, 255))
