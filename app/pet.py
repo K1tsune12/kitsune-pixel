@@ -319,24 +319,10 @@ def _between(img, hx, hy, mood, step, game, hat=True, music=False) -> None:
     elif mood in ("chill",) or (mood == "gaming" and game == "play"):
         t = step % 16
         _glyph(img, NOTE, cx, top + 1 - t // 8, _fade((120, 200, 255), _pulse(step)))
-    elif mood == "party" and hat:
-        _party_hat(img, hx, hy)
     elif mood == "gaming" and game == "party":
         if step % 8 in (2, 3):
             for x, y in ((cx - 2, top + 2), (cx + 5, top + 2), (cx + 1, top)):
                 _put(img, x, y, (255, 225, 110))
-
-
-def _party_hat(img, hx, hy) -> None:
-    colors = ((255, 90, 140), (255, 220, 70))
-    base = hy + 6
-    for row in range(6):
-        half = 2 - row // 2  # wide on the head, the point up
-        y = base - 1 - row
-        for x in range(hx + 11 - half, hx + 13 + half):
-            _put(img, x, y, colors[(row // 2) % 2])
-    _put(img, hx + 11, base - 7, (255, 255, 255))
-    _put(img, hx + 12, base - 7, (255, 255, 255))
 
 
 # --- things it wears or holds (head origin hx, hy; body pieces depend on the look) ---
@@ -663,26 +649,6 @@ def _st_headphones(img, hy, step, gamer: bool, music: bool = False) -> None:
         _put(img, 5, hy + 13, light)
 
 
-ST_PARTY_HAT = ("...WW...",
-                "...WW...",
-                "...VV...",
-                "...PV...",
-                "..VPPD..",
-                "..VVPP..",
-                ".PVVVPD.",
-                ".PPVVVD.",
-                "WWWWWWWW")
-
-
-def _st_party_hat(img, hy) -> None:
-    """A tall cone with slanted stripes between the ears; the pet stands lower at a party to make room for it."""
-    colors = {"W": (255, 255, 255), "V": (150, 80, 240), "D": (105, 50, 185), "P": (255, 130, 205)}
-    for y, row in enumerate(ST_PARTY_HAT):
-        for x, ch in enumerate(row):
-            if ch in colors:
-                _put(img, 5 + x, hy - 3 + y, colors[ch])
-
-
 def _st_headband(img, hy) -> None:
     for x in range(3, 15):
         _put(img, x, hy + 6, (235, 60, 70))
@@ -888,7 +854,7 @@ def _standing_extras(img, mood, flags, game, step, hy, dy, holding, umbrella, ey
         if game == "fire":
             _flames(img, step)
     elif mood == "party":
-        _st_party_hat(img, hy)
+        characters.party_hat(img, 5, hy - 3)
     if not umbrella:
         if not (music and mood not in MUSIC_SKIPS):  # the song's notes have that space
             # beside the head, in the free space over the back; under a cloud, the sun or the moon, a little lower, so
@@ -932,8 +898,8 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         dy = 4  # its ears would poke into the umbrella
     else:
         dy = (3 if stand else 4) if umbrella and look == "body" else 0
-    if stand and mood == "party":
-        dy = 3  # room for its hat
+    if mood == "party" and look == "body":
+        dy = 3 if stand else max(dy, 3)  # room for its hat
     sleeping = mood == "sleep"
     curl = sleeping and stand and not umbrella  # it lies down to sleep; under the umbrella it stays on its feet
     if curl:
@@ -1005,8 +971,9 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
             night.fireflies(img, frame, front=False)
         before = img.copy() if shake else None
         if name == characters.MASCOT and mascot is not None:
-            _mascot(img, mascot, look, breath)
-            hx, hy = 4, (8 if look == "face" else 0) + breath
+            low_by = breath + (3 if mood == "party" and look == "body" else 0)
+            _mascot(img, mascot, look, low_by)
+            hx, hy = 4, (8 if look == "face" else 0) + low_by
         else:
             hx, hy = bigpet.draw(img, name if bigpet.spec_for(name) else "fox", look, eyes, breath, sway, dy,
                                  rosy=mood in ROSY)
@@ -1051,7 +1018,9 @@ def frames(options: dict, state: dict, mascot=None) -> tuple[list[Image.Image], 
         if music and mood not in MUSIC_SKIPS and mood != "gaming":  # with whatever it holds, it listens along
             (_face_headphones(img, hy, step, gamer=False, music=True) if foxface
              else _headphones(img, hx, hy, step, gamer=False, music=True))
-        if not umbrella:
+        if mood == "party":  # between the ears, over the umbrella; the fox's big face has a higher forehead
+            characters.party_hat(img, hx + 8, hy - (7 if foxface else 2))
+        elif not umbrella:
             hat = flags.get("beanie") and mood not in ("gaming", "chill", "party") and not own_picture
             if hat and look == "face" and not foxface:
                 _between(img, hx, hy - 3, mood, step, game, music=music)  # over the pompom

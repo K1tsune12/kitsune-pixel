@@ -662,6 +662,27 @@ def sparkles(img: Image.Image, x: int, y: int, step: int) -> None:
         _put(img, x + sx, y + sy + 1, c)
 
 
+PARTY_HAT = ("...WW...",
+             "...WW...",
+             "...VV...",
+             "...PV...",
+             "..VPPD..",
+             "..VVPP..",
+             ".PVVVPD.",
+             ".PPVVVD.",
+             "WWWWWWWW")
+PARTY_HAT_COLORS = {"W": (255, 255, 255), "V": (150, 80, 240), "D": (105, 50, 185), "P": (255, 130, 205)}
+
+
+def party_hat(img: Image.Image, x: int, y: int, tilt: int = 0) -> None:
+    """The party hat of every character: a cone 8 wide and 9 tall with slanted stripes; x, y is its top left corner.
+    tilt leans its point one pixel."""
+    for row, line in enumerate(PARTY_HAT):
+        for col, ch in enumerate(line):
+            if ch != ".":
+                _put(img, x + col + (tilt if row < 4 else 0), y + row, PARTY_HAT_COLORS[ch])
+
+
 def umbrella(img: Image.Image, x: int, y: int, color=(255, 90, 120)) -> None:
     """Over a character standing at (x, y): the canopy just above its head."""
     cx = x + 8

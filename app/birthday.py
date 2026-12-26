@@ -28,7 +28,6 @@ PLATE = (200, 205, 220)
 CANDLE = ((80, 200, 255), (255, 200, 40), (120, 230, 120))
 FLAME = ((255, 230, 120), (255, 150, 40))
 HEART = (255, 70, 120)
-HAT = (((255, 70, 120), (255, 200, 40)), ((80, 200, 255), (255, 255, 255)))
 
 FONT = {  # 3x5 capitals and digits; an accent sits on the row above
     "A": [".X.", "X.X", "XXX", "X.X", "X.X"], "B": ["XX.", "X.X", "XX.", "X.X", "XX."],
@@ -127,15 +126,6 @@ def _head(img, name: str, x: int, y: int, happy: bool) -> None:
     img.paste(sprite, (x, y), sprite)
 
 
-def _hat(img, cx: int, top: int, colors, tilt: int) -> None:
-    """A party cone, striped, with a pompom; tilt leans it one pixel."""
-    for i in range(6):
-        half = i // 2
-        for x in range(cx - half, cx + half + 1):
-            _put(img, x + (tilt if i < 3 else 0), top + i, colors[(i // 2) % 2])
-    _put(img, cx + tilt, top - 1, (255, 255, 255))
-
-
 def _cake(img, t: int, x0: int = 9, top: int = 22) -> None:
     for y in range(top, top + 7):
         for x in range(x0, x0 + 14):
@@ -176,8 +166,8 @@ def frames(name: str = "", lang: str = "pt"):
         happy = t % 8 >= 4
         _head(img, "fox", -3, 7 + (t % 4 == 1), happy)
         _head(img, "wolf", 19, 7 + (t % 4 == 3), happy)
-        _hat(img, 5, 4 + (t % 4 == 1), HAT[0], (t // 4) % 2)  # between the ears
-        _hat(img, 27, 4 + (t % 4 == 3), HAT[1], -((t // 4) % 2))
+        characters.party_hat(img, 1, 3 + (t % 4 == 1), (t // 4) % 2)  # between the ears
+        characters.party_hat(img, 23, 3 + (t % 4 == 3), -((t // 4) % 2))
         _cake(img, t)
         out.append(img)
         durations.append(120)
@@ -189,8 +179,9 @@ def frames(name: str = "", lang: str = "pt"):
         img = Image.new("RGB", (S, S))
         _confetti(img, t + 24, bottom=21)  # none over the text
         happy = (t // 5) % 4 == 3
-        _head(img, "fox", 0, 2 + (t // 3) % 2, happy)
-        _head(img, "wolf", 16, 2 + (t // 3 + 1) % 2, happy)
+        for who, x, y in (("fox", 0, 5 + (t // 3) % 2), ("wolf", 16, 5 + (t // 3 + 1) % 2)):
+            _head(img, who, x, y, happy)
+            characters.party_hat(img, x + 4, y - 4)
         for x in range(S):
             index = t + x
             if index < len(cols):

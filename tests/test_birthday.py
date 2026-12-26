@@ -111,28 +111,58 @@ def test_no_party_over_something_shown_by_hand(party):
     assert not live._party_until
 
 
+def _hats(img, leaning=False) -> int:
+    """How many whole party hats, pompom to brim, are in the picture."""
+    from app import characters
+
+    pixels = img.convert("RGB").load()
+    dots = [(x, y, characters.PARTY_HAT_COLORS[ch]) for y, row in enumerate(characters.PARTY_HAT)
+            for x, ch in enumerate(row) if ch != "."]
+    tilts = (0, 1, -1) if leaning else (0,)
+    return sum(any(all(pixels[left + x + (tilt if y < 4 else 0), top + y] == color for x, y, color in dots)
+                   for tilt in tilts) for left in range(25) for top in range(24))
+
+
 def test_the_party_hat_points_up():
-    from PIL import Image
+    from app import characters
 
-    from app import pet
-
-    img = Image.new("RGB", (32, 32))
-    pet._party_hat(img, 4, 8)
-    widths = [w for w in (sum(img.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(32)) if w]
-    assert widths == sorted(widths) and widths[0] < widths[-1]
-
-
-def test_the_standing_pets_party_hat_is_a_whole_cone():
-    from PIL import Image
-
-    from app import pet
-
-    img = Image.new("RGB", (32, 32))
-    pet._st_party_hat(img, 3)  # where the head is at a party
-    widths = [sum(img.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(9)]
+    widths = [sum(ch != "." for ch in row) for row in characters.PARTY_HAT]
     assert widths == sorted(widths) and widths[0] == 2 and widths[-1] == 8
 
-    state = {"mood": "party", "period": "afternoon", "weather": None, "game": None}
-    for frame in pet.frames({"character": "fox", "look": "body"}, state)[0]:
-        rows = [y for y in range(32) if frame.getpixel((8, y)) == (255, 255, 255)]
-        assert rows[:2] in ([0, 1], [1, 2])  # the pompom is never cut off, breathing or not
+
+def _party_state(kind=None):
+    from app import pet
+
+    return {"mood": "party", "period": "afternoon", "game": None,
+            "weather": {**pet.FAKE_WEATHER[kind], "isDay": True} if kind else None}
+
+
+def test_every_animal_wears_the_whole_party_hat():
+    """Never cut by the edge, hidden by an umbrella or left behind by the breathing, for every species and look."""
+    from app import bigpet, pet
+
+    seeds, seed = {}, 0
+    while len(seeds) < len(bigpet.SPECIES):
+        seeds.setdefault(bigpet.animal(seed)["species"], f"g{seed}")
+        seed += 1
+    for name in [*bigpet.BUILTIN, *seeds.values()]:
+        for look in pet.LOOKS:
+            for kind in (None, "rain", "cold", "hot"):
+                frames = pet.frames({"character": name, "look": look}, _party_state(kind))[0]
+                assert all(_hats(frame) == 1 for frame in frames), (name, look, kind)
+
+
+def test_the_users_own_mascot_wears_it_too():
+    from PIL import Image
+
+    from app import characters, pet
+
+    mascot = Image.new("RGBA", (16, 16), (20, 90, 60, 255))
+    for look in pet.LOOKS:
+        frames = pet.frames({"character": characters.MASCOT, "look": look}, _party_state(), mascot)[0]
+        assert all(_hats(frame) == 1 for frame in frames), look
+
+
+def test_both_wear_it_on_the_birthday():
+    frames = birthday.frames("Suki")[0]
+    assert all(_hats(frame, leaning=True) == 2 for frame in frames)
