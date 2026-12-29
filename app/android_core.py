@@ -130,6 +130,11 @@ async def _scan(bridge, timeout: float) -> dict:
     return found
 
 
+def _decode_webp(bridge, data: bytes) -> bytes | None:
+    pixels = bridge.webp(data)
+    return None if pixels is None else bytes(pixels)
+
+
 def _setup_logging(folder: Path) -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
@@ -229,6 +234,9 @@ def start(files_dir: str, bridge) -> str:
 
     from . import fullgif
     fullgif.install()  # Pillow 11 crops the frames of a GIF, and the display then blinks around them
+
+    from . import webp
+    webp.install(functools.partial(_decode_webp, bridge))  # Pillow on Android has no libwebp
 
     from . import android_media, nowplaying, remote
     from .api import Api

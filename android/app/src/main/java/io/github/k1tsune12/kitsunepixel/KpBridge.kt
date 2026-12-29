@@ -7,10 +7,14 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
 /** What the Python core asks of Android: new Bluetooth links, a scan for displays and what Spotify plays. */
@@ -28,6 +32,28 @@ class KpBridge(private val context: Context) {
     fun nowPlaying(): String? = music.now()
 
     fun cover(): ByteArray? = music.cover()
+
+    /** A still WebP as its RGBA bytes, or null when Android cannot read it. Pillow has no libwebp here (app/webp.py). */
+    fun webp(data: ByteArray): ByteArray? {
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPremultiplied = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+        }
+        return try {
+            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+            try {
+                if (bitmap.config != Bitmap.Config.ARGB_8888) return null
+                ByteArray(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(ByteBuffer.wrap(it)) }
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (e: OutOfMemoryError) {
+            Log.w("KpWebP", "a picture too big for this phone's memory")
+            null
+        }
+    }
 
     /** Looks for iDotMatrix displays (names starting with IDM-) for timeoutMs. Returns a JSON list. */
     fun scan(timeoutMs: Long): String {
