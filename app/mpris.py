@@ -22,6 +22,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import deckify
+from .pictures import open_picture
 
 log = logging.getLogger(__name__)
 
@@ -126,7 +127,7 @@ def read_cover(address: str) -> Image.Image | None:
             data = response.read(COVER_BYTES + 1)
     if len(data) > COVER_BYTES:
         return None
-    with Image.open(io.BytesIO(data)) as picture:
+    with open_picture(io.BytesIO(data)) as picture:
         return picture.convert("RGB") if max(picture.size) <= COVER_SIDE else None
 
 

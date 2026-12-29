@@ -16,9 +16,8 @@ import time
 import uuid
 from pathlib import Path
 
-from PIL import Image
-
 from . import convert
+from .pictures import open_picture
 
 log = logging.getLogger(__name__)
 
@@ -190,7 +189,7 @@ class Library:
         target = folder / ("source" + ext)
         target.write_bytes(data)
         try:
-            with Image.open(target) as img:
+            with open_picture(target) as img:
                 img.verify()
             source = self.cache.get(str(target))
         except Exception as error:

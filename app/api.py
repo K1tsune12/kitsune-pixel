@@ -22,6 +22,7 @@ from . import birthday, characters, convert, dance, desktop, devices, fullgif, g
 from .device import DeviceError, DeviceService
 from .library import SLOT_COUNT, SUPPORTED_EXTENSIONS, Library
 from .paths import VERSION, downloads_dir
+from .pictures import open_picture
 
 log = logging.getLogger(__name__)
 
@@ -1068,7 +1069,7 @@ class Api:
             webview.FileDialog.OPEN, file_types=(f"{self._words('images')} ({patterns})", f"{self._words('all')} (*.*)"))
         if not paths:
             return None
-        with Image.open(paths[0]) as picture:
+        with open_picture(paths[0]) as picture:
             return self._set_mascot(picture)
 
     @_friendly
@@ -1076,7 +1077,7 @@ class Api:
         """The mascot from a picture the browser remote uploaded."""
         data = base64.b64decode(data_base64.split(",", 1)[-1])
         try:
-            with Image.open(io.BytesIO(data)) as picture:
+            with open_picture(io.BytesIO(data)) as picture:
                 return self._set_mascot(picture)
         except OSError:
             raise UserError("Não consegui abrir essa imagem") from None

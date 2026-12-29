@@ -11,6 +11,8 @@ import logging
 
 from PIL import Image
 
+from .pictures import open_picture
+
 log = logging.getLogger(__name__)
 
 COVER_LOOKS = 4  # at a song change Spotify can still have the old cover up, or none
@@ -42,7 +44,7 @@ class Reader:
             try:
                 data = bytes(self._bridge.cover() or b"")
                 if data and data != self._bytes:  # the same picture stays the same object: it was already made small
-                    with Image.open(io.BytesIO(data)) as picture:
+                    with open_picture(io.BytesIO(data)) as picture:
                         self._cover = picture.convert("RGB")
                     self._bytes = data
                 elif not data and self._looks > 1 and self._cover is not None:

@@ -29,10 +29,9 @@ import logging
 import threading
 import time
 
-from PIL import Image
-
 from . import (audio, birthday, characters, dance, devices, gamer, live, modes, monitor, moon, night, nowplaying,
                pet, spotify, telemetry, weather)
+from .pictures import open_picture
 
 log = logging.getLogger(__name__)
 
@@ -519,7 +518,7 @@ class LiveScheduler:
             return None
         if getattr(self, "_mascot_stamp", None) != stamp:
             try:
-                with Image.open(path) as picture:
+                with open_picture(path) as picture:
                     self._mascot = picture.convert("RGBA")
                 self._mascot_stamp = stamp
             except OSError:

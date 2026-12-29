@@ -24,6 +24,8 @@ from PIL import GifImagePlugin, Image, ImageChops, ImageCms, ImageEnhance, Image
 from idotmatrix.modules.gif import AUTO_COLOR_STEPS, GifModule
 from idotmatrix.util.quality import _TO_LAB, color_score
 
+from .pictures import open_picture
+
 log = logging.getLogger(__name__)
 
 # the device plays frames with less than this as if they had this, like browsers do
@@ -163,7 +165,7 @@ def decode(path: str) -> Source:
     """Reads every frame of a GIF/WebP/APNG (or one frame of a still image) as full RGBA frames."""
     from PIL import GifImagePlugin
     GifImagePlugin.LOADING_STRATEGY = GifImagePlugin.LoadingStrategy.RGB_ALWAYS
-    with Image.open(path) as img:
+    with open_picture(path) as img:
         width, height = img.size
         frame_count = getattr(img, "n_frames", 1)
         kept = min(frame_count, MAX_SOURCE_FRAMES)

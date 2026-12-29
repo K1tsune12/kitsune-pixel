@@ -16,6 +16,7 @@ import time
 from PIL import Image
 
 from . import mpris
+from .pictures import open_picture
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ async def _cover_windows(props) -> Image.Image | None:
     await reader.load_async(size)
     data = bytearray(size)
     reader.read_bytes(data)
-    with Image.open(io.BytesIO(bytes(data))) as picture:
+    with open_picture(io.BytesIO(bytes(data))) as picture:
         return picture.convert("RGB")
 
 
