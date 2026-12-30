@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.k1tsune12.kitsunepixel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.5.3"
+        versionCode = 6
+        versionName = "1.5.4"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
