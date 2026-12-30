@@ -1,0 +1,11 @@
+# Opens a pull request when a new Pillow is out (it brings the fixes for the security alerts). Only Pillow: the other
+# packages are updated by hand. Android has its own Pillow, pinned in android/app/build.gradle.kts.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "pillow"
+    open-pull-requests-limit: 1
